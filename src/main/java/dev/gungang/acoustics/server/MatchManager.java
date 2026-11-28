@@ -277,7 +277,7 @@ public final class MatchManager {
             LogUtils.getLogger().info("[GunGang] Result saved: {}",file.toAbsolutePath());
         } catch(Exception error) { LogUtils.getLogger().error("[GunGang] Could not save match result",error); }
         if(propHunt!=null)propHunt.close();propHunt=null;
-        if(baseDefense!=null)baseDefense.close();baseDefense=null;
+        if(baseDefense!=null){baseDefense.finish(winner);baseDefense.close();}baseDefense=null;
         if(freeForAll!=null)freeForAll.close();freeForAll=null;
         bots=false;floor.reset();NormandyBeacon.get(server).restore(server);presence.clear(); send(result);if(bomb!=null)bomb.close();bomb=null;if(escort!=null)escort.close();escort=null;EscortTracks.showMarkers(); map=null; running=false;
     }

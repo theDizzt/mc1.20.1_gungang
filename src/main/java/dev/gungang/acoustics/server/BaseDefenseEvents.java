@@ -9,6 +9,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 public final class BaseDefenseEvents {
     @SubscribeEvent public static void commands(net.minecraftforge.event.RegisterCommandsEvent event){
         var root=Commands.literal("defense").then(Commands.literal("shop").executes(c->run(c,false,"","")));
+        root.then(Commands.literal("stats").executes(c->{var match=MatchManager.baseDefense();if(match==null){c.getSource().sendFailure(net.minecraft.network.chat.Component.literal("진행 중인 기지방어 경기가 없습니다."));return 0;}var p=c.getSource().getPlayerOrException();c.getSource().sendSuccess(()->net.minecraft.network.chat.Component.literal(match.statistics(p)),false);return 1;}));
         root.then(Commands.literal("mission").executes(c->{var match=MatchManager.baseDefense();if(match==null)return 0;c.getSource().sendSuccess(()->net.minecraft.network.chat.Component.literal(match.missions().details()),false);return 1;}));
         root.then(Commands.literal("repairfacility").executes(c->{
             var p=c.getSource().getPlayerOrException();var match=MatchManager.baseDefense();

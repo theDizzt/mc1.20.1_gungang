@@ -19,6 +19,15 @@ public final class BaseDefenseMatch {
     private final Loadouts catalog;
     private final BaseDefensePlan plan;
     private final UUID session=UUID.randomUUID();
+    private final BaseDefenseRecord record=new BaseDefenseRecord();
+    private final Map<UUID,Integer> disconnected=new HashMap<>();
+    public void count(UUID id,String key,long amount){record.count(id,wave,key,amount);}
+    public String statistics(ServerPlayer p){return record.summary(p.getUUID(),money.getOrDefault(p.getUUID(),0L));}
+    public void leave(ServerPlayer p){if(participant(p)){disconnected.put(p.getUUID(),server.getTickCount()+config.reconnectGraceSeconds*20);count(p.getUUID(),"disconnects",1);}}
+    public boolean canReconnect(ServerPlayer p){return !closed&&disconnected.containsKey(p.getUUID())&&server.getTickCount()<disconnected.get(p.getUUID());}
+    public void reconnected(ServerPlayer p){disconnected.remove(p.getUUID());record.add(p);count(p.getUUID(),"reconnects",1);}
+    private String outcome;
+    public void finish(String result){if(outcome==null)outcome=result;if(!money.isEmpty())record.save(session,map.id(),outcome,wave,health,elapsed/20,money,config,plan);}
     private final Map<UUID,Integer> shopSequences=new HashMap<>();
     private final Map<UUID,Long> shopRequests=new HashMap<>();
     private final BaseDefenseFacilities facilities;
@@ -26,8 +35,8 @@ public final class BaseDefenseMatch {
     public BaseDefenseMissions missions(){return missions;}
     public void rewardMission(int amount){rewardAll(amount);}
     public void announceMission(String message){announce(message);}
-    public void repaired(double amount){missions.repaired(amount);}
-    public void spend(ServerPlayer p,int price){requirePlayer(p);if(money.get(p.getUUID())<price)throw new IllegalArgumentException("돈이 부족합니다. 필요 $"+price);money.compute(p.getUUID(),(id,balance)->balance-price);}
+    public void repaired(ServerPlayer p,double amount){count(p.getUUID(),"repairMilliHealth",Math.round(amount*1000));missions.repaired(amount);}
+    public void spend(ServerPlayer p,int price){requirePlayer(p);if(money.get(p.getUUID())<price)throw new IllegalArgumentException("돈이 부족합니다. 필요 $"+price);money.compute(p.getUUID(),(id,balance)->balance-price);count(p.getUUID(),"spent",price);}
     public UUID session(){return session;}
     public BaseDefenseFacilities facilities(){return facilities;}
     public Vec3 basePosition(){return base();}
@@ -90,7 +99,7 @@ public final class BaseDefenseMatch {
     public boolean participant(ServerPlayer p){return money.containsKey(p.getUUID())&&LobbyManager.team(p.getUUID()).equals("ALPHA");}
     private List<ServerPlayer> players(){return server.getPlayerList().getPlayers().stream().filter(this::participant).toList();}
     private List<ServerPlayer> living(){return players().stream().filter(p->p.isAlive()&&!p.isSpectator()&&p.serverLevel()==level).toList();}
-    public void add(ServerPlayer p){money.putIfAbsent(p.getUUID(),(long)config.startingMoney);bought.putIfAbsent(p.getUUID(),new Loadouts.Weapon[2]);}
+    public void add(ServerPlayer p){record.add(p);money.putIfAbsent(p.getUUID(),(long)config.startingMoney);bought.putIfAbsent(p.getUUID(),new Loadouts.Weapon[2]);}
     public void equip(ServerPlayer p){
         if(!participant(p))return;
         LobbyManager.clearPlayerInventory(p);
@@ -112,11 +121,12 @@ public final class BaseDefenseMatch {
         }
         if(!running)return;
         elapsed++;
-        if(players().isEmpty()){LobbyManager.finish("BRAVO");return;}
+        if(players().isEmpty()&&disconnected.values().stream().noneMatch(deadline->server.getTickCount()<deadline)){LobbyManager.finish("BRAVO");return;}
+        count(null,"runningTicks",1);for(var p:players())count(p.getUUID(),"onlineTicks",1);
         if(--remaining<=0){
             if(resting){resting=false;remaining=WAVE_TICKS;kills=0;missionPaid=false;spawnClock=0;missions.start(wave);announce("웨이브 "+wave+"/16 시작 · 처치 임무 "+quota()+"명");}
             else {
-                missions.endWave();clearEnemies();rewardAll(config.waveReward);announce("웨이브 "+wave+" 방어 성공 · 각자 $"+config.waveReward);
+                count(null,"cleared",1);count(null,"clearBaseHealth",health);missions.endWave();clearEnemies();rewardAll(config.waveReward);announce("웨이브 "+wave+" 방어 성공 · 각자 $"+config.waveReward);
                 if(wave==WAVES){LobbyManager.finish("ALPHA");return;}
                 wave++;resting=true;remaining=config.intermissionSeconds*20;
                 for(var p:living()){p.setHealth(p.getMaxHealth());equip(p);}
@@ -149,7 +159,7 @@ public final class BaseDefenseMatch {
             if(enemy.gunFailed()){announce("적 총기 API 오류로 기지방어를 중단했습니다. 서버 로그와 enemyWeapon을 확인하세요.");LobbyManager.finish("ABORTED");return;}
             var deployment=deployments.get(enemy);
             if(deployment==null)continue;
-            if(elapsed%20==0&&deployment.waypoint>=deployment.entrance.route().size()&&enemy.distanceToSqr(base)<36)health=Math.max(0,health-deployment.group.baseDamage());
+            if(elapsed%20==0&&deployment.waypoint>=deployment.entrance.route().size()&&enemy.distanceToSqr(base)<36){int damage=Math.min(health,deployment.group.baseDamage());health-=damage;count(null,"baseDamage",damage);}
         }
         if(medical&&elapsed%40==0)for(var p:defenders)if(p.distanceToSqr(base)<144)p.heal(5);
         if(elapsed%20==0)level.sendParticles(medical?ParticleTypes.HEART:ParticleTypes.HAPPY_VILLAGER,base.x,base.y+1,base.z,3,1,.5,1,0);
@@ -199,7 +209,7 @@ public final class BaseDefenseMatch {
             enemy.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).setBaseValue(group.movementSpeed());
             enemy.role(group.role());
             enemy.setCustomName(Component.literal(group.name()+" · W"+wave));
-            if(level.addFreshEntity(enemy)){enemies.add(enemy);deployments.put(enemy,new Deployment(entrance,group,enemy.position()));return true;}
+            if(level.addFreshEntity(enemy)){count(null,"spawned",1);enemies.add(enemy);deployments.put(enemy,new Deployment(entrance,group,enemy.position()));return true;}
             enemy.discard();
         }
         if(!spawnWarning)com.mojang.logging.LogUtils.getLogger().warn("[GunGang] PVE spawn blocked map={} wave={} group={} entrances={}",map.id(),wave,group.name(),entrances.stream().map(BaseDefensePlan.Entrance::id).toList());
@@ -210,12 +220,12 @@ public final class BaseDefenseMatch {
         var deployment=deployments.remove(enemy);
         if(killer instanceof ServerPlayer player&&participant(player)){
             int reward=deployment==null||deployment.group.killReward()==null?config.killReward:deployment.group.killReward();
-            money.compute(player.getUUID(),(id,balance)->balance+reward);kills++;
-            if(!missionPaid&&kills>=quota()){missionPaid=true;rewardAll(config.missionReward);announce("처치 임무 완료 · 각자 $"+config.missionReward);}
+            money.compute(player.getUUID(),(id,balance)->balance+reward);count(player.getUUID(),"kills",1);count(player.getUUID(),"killIncome",reward);if(deployment!=null)count(player.getUUID(),"kills:"+deployment.group.role(),1);kills++;
+            if(!missionPaid&&kills>=quota()){missionPaid=true;count(null,"killMissions",1);rewardAll(config.missionReward);announce("처치 임무 완료 · 각자 $"+config.missionReward);}
         }
     }
     private int quota(){return plan.wave(wave).missionKills();}
-    private void rewardAll(int amount){for(var p:players())money.compute(p.getUUID(),(id,balance)->balance+amount);}
+    private void rewardAll(int amount){for(var p:players()){money.compute(p.getUUID(),(id,balance)->balance+amount);count(p.getUUID(),"teamIncome",amount);}}
     private void announce(String text){for(var p:players())p.sendSystemMessage(Component.literal(text));}
     public void shop(ServerPlayer p){
         requirePlayer(p);sendShop(p,true,"",false);
@@ -275,8 +285,8 @@ public final class BaseDefenseMatch {
         if(money.get(p.getUUID())<price)throw new IllegalArgumentException("돈이 부족합니다. 필요 $"+price);
         if(facility!=null)facilities.buy(p,facility);
         else if(weapon!=null){LobbyManager.grantDefenseWeapon(p,weapon,primary?0:40);bought.get(p.getUUID())[primary?0:1]=weapon;}
-        else switch(kind){case "repair"->{int amount=Math.min(maxHealth-health,250);health+=amount;repaired(amount);}case "fortify"->{maxHealth+=500;health+=500;fortifications++;}case "medical"->medical=true;default->{}}
-        money.compute(p.getUUID(),(key,balance)->balance-price);
+        else switch(kind){case "repair"->{int amount=Math.min(maxHealth-health,250);health+=amount;repaired(p,amount);}case "fortify"->{maxHealth+=500;health+=500;fortifications++;}case "medical"->medical=true;default->{}}
+        money.compute(p.getUUID(),(key,balance)->balance-price);count(p.getUUID(),"spent",price);count(p.getUUID(),"purchase:"+kind+":"+id,1);
         p.sendSystemMessage(Component.literal("구매 완료 · 잔액 $"+money.get(p.getUUID())));
     }
     private void clearEnemies(){
@@ -285,7 +295,7 @@ public final class BaseDefenseMatch {
         blockedSince=-1;spawnWarning=false;
     }
     public void close(){
-        closed=true;missions.endWave();facilities.close();clearEnemies();bar.removeAllPlayers();
+        if(closed)return;finish("ABORTED");closed=true;disconnected.clear();missions.endWave();facilities.close();clearEnemies();bar.removeAllPlayers();
         for(var id:money.keySet()){var p=server.getPlayerList().getPlayer(id);if(p!=null)GungangNetwork.send(p,new GungangNetwork.DefenseShopView(ServerFiles.GSON.toJson(new BaseDefenseShop.View(session,false,false,false,0,0,0,false,"경기 종료",0,List.of()))));}
         money.clear();bought.clear();shopSequences.clear();shopRequests.clear();
     }

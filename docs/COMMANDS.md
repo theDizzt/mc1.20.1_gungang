@@ -6,6 +6,7 @@
 
 - [전체 명령어와 권한](#reference)
 - [AI 봇 설정과 켜기·끄기](BOTS.md)
+- [기지방어 개인 전적 (`/gungang defense stats`)](BASE-DEFENSE.md#5단계-재접속과-상세-전적) — 현재 경기 개인 기록
 - [기지방어 상점과 구매 (`/gungang defense shop`, `buy`)](BASE-DEFENSE.md#시작과-구매) — 경기 참가자, OP 불필요
 - [기지방어 맵 설정 확인 (`/gungang defense check <맵ID>`, OP 2) · 진행 상태 (`status`)](BASE-DEFENSE.md#2단계-맵별-배치와-웨이브-편성)
 - [기지방어 시설 배치 (`place wall|turret|supply`) · 수리 (`repairfacility`) · 임무 (`mission`)](BASE-DEFENSE.md#3단계-구매-화면과-배치-시설)

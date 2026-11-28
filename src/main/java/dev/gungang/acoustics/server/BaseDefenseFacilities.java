@@ -32,7 +32,7 @@ public final class BaseDefenseFacilities {
     public static AABB bounds(net.minecraft.world.level.Level level,BlockPos pos,Kind kind){double y=PlacementSurface.height(level,pos);return new AABB(pos.getX(),y,pos.getZ(),pos.getX()+1,y+(kind==Kind.WALL?2:1.25),pos.getZ()+1);}
     public void place(ServerPlayer p,Kind kind){
         require(p);var inventory=kits.getOrDefault(p.getUUID(),List.of());var kit=inventory.stream().filter(k->k.kind()==kind).findFirst().orElseThrow(()->new IllegalArgumentException("먼저 상점에서 시설 키트를 구매하세요."));
-        placed.removeIf(e->e.isRemoved()||!e.isAlive());
+        placed.removeIf(e->{if(!e.isRemoved()&&e.isAlive())return false;match.count(e.owner(),"facilityLosses",1);return true;});
         if(placed.size()>=config.maxFacilities)throw new IllegalArgumentException("전체 설치 한도 "+config.maxFacilities+"개에 도달했습니다.");
         var pos=GadgetManager.target(p,6);if(pos==null)throw new IllegalArgumentException("6블록 이내의 바닥 윗면을 바라보세요.");
         var box=bounds(level,pos,kind);var center=box.getCenter();
@@ -45,7 +45,7 @@ public final class BaseDefenseFacilities {
         entity.setup(kind,p.getUUID(),health(kind),kit.health());entity.moveTo(pos.getX()+.5,box.minY,pos.getZ()+.5,p.getYRot(),0);
         entity.setCustomName(Component.literal(kind.label));entity.setCustomNameVisible(true);placed.add(entity);
         if(!level.addFreshEntity(entity)){placed.remove(entity);entity.discard();throw new IllegalArgumentException("시설을 배치하지 못했습니다.");}
-        inventory.remove(kit);p.sendSystemMessage(Component.literal(kind.label+" 배치 완료 · 웅크리고 우클릭하면 회수"));
+        inventory.remove(kit);match.count(p.getUUID(),"placements",1);p.sendSystemMessage(Component.literal(kind.label+" 배치 완료 · 웅크리고 우클릭하면 회수"));
     }
     private void require(ServerPlayer p){if(!match.participant(p)||!p.isAlive()||p.isSpectator()||p.serverLevel()!=level||SafeZones.contains(p))throw new IllegalArgumentException("기지방어 전투 참가자만 사용할 수 있습니다.");}
     public void interact(ServerPlayer p,BaseDefenseFacility facility){
@@ -53,13 +53,13 @@ public final class BaseDefenseFacilities {
         if(!owns(facility)||!facility.isAlive()||facility.isRemoved()||p.distanceToSqr(facility)>25||!p.hasLineOfSight(facility))throw new IllegalArgumentException("시설 가까이에서 사용하세요.");
         if(p.isShiftKeyDown()){
             if(!p.getUUID().equals(facility.owner()))throw new IllegalArgumentException("설치자만 시설을 회수할 수 있습니다.");
-            kits.computeIfAbsent(p.getUUID(),id->new ArrayList<>()).add(new Kit(facility.kind(),facility.getHealth()));placed.remove(facility);facility.discard();
+            kits.computeIfAbsent(p.getUUID(),id->new ArrayList<>()).add(new Kit(facility.kind(),facility.getHealth()));placed.remove(facility);facility.discard();match.count(p.getUUID(),"recoveries",1);
             p.sendSystemMessage(Component.literal("시설 회수 완료 · 내구도를 유지한 키트로 보관됩니다."));return;
         }
         if(facility.kind()!=Kind.SUPPLY){p.sendSystemMessage(Component.literal(facility.kind().label+" · 내구도 "+(int)facility.getHealth()+"/"+(int)facility.getMaxHealth()+" · 설치자: 웅크리고 우클릭하여 회수"));return;}
         long now=level.getGameTime(),ready=supplied.getOrDefault(p.getUUID(),0L);
         if(now<ready)throw new IllegalArgumentException("보급 대기 "+((ready-now+19)/20)+"초");
-        match.resupply(p);supplied.put(p.getUUID(),now+config.supplyCooldownSeconds*20L);
+        match.resupply(p);match.count(p.getUUID(),"resupplies",1);supplied.put(p.getUUID(),now+config.supplyCooldownSeconds*20L);
         p.sendSystemMessage(Component.literal("보급 완료 · 구매한 주무기 탄약 보충 및 체력 +25"));
     }
     public List<BaseDefenseFacility> entities(){return placed.stream().filter(e->e.isAlive()&&!e.isRemoved()).toList();}
@@ -69,15 +69,15 @@ public final class BaseDefenseFacilities {
         var target=entities().stream().filter(e->e.getBoundingBox().clip(from,to).isPresent()&&p.hasLineOfSight(e)).min(Comparator.comparingDouble(p::distanceToSqr)).orElseThrow(()->new IllegalArgumentException("5블록 이내의 아군 시설을 바라보세요."));
         double amount=Math.min(config.facilityRepairAmount,target.getMaxHealth()-target.getHealth());
         if(amount<=0)throw new IllegalArgumentException("시설 내구도가 가득 찼습니다.");
-        match.spend(p,config.facilityRepairPrice);target.heal((float)amount);repaired.put(p.getUUID(),now+20);match.repaired(amount);
+        match.spend(p,config.facilityRepairPrice);target.heal((float)amount);repaired.put(p.getUUID(),now+20);match.repaired(p,amount);
         p.sendSystemMessage(Component.literal("시설 내구도 +"+(int)amount+" · $"+config.facilityRepairPrice+" 사용"));
     }
     public LivingEntity target(BaseDefenseSoldier soldier){return entities().stream().filter(e->soldier.distanceToSqr(e)<18*18&&soldier.hasLineOfSight(e)).min(Comparator.comparingDouble(soldier::distanceToSqr)).orElse(null);}
     public void tick(boolean fighting){
-        placed.removeIf(e->e.isRemoved()||!e.isAlive());
+        placed.removeIf(e->{if(!e.isRemoved()&&e.isAlive())return false;match.count(e.owner(),"facilityLosses",1);return true;});
         for(var facility:List.copyOf(placed)){
             var pos=BlockPos.containing(facility.getX(),Math.ceil(facility.getY()-.0001),facility.getZ());
-            if(!PlacementSurface.supports(level,pos,facility.getY())){facility.discard();placed.remove(facility);continue;}
+            if(!PlacementSurface.supports(level,pos,facility.getY())){facility.discard();placed.remove(facility);match.count(facility.owner(),"facilityLosses",1);continue;}
             if(fighting&&facility.kind()==Kind.TURRET&&level.getGameTime()%config.turretIntervalTicks==0)fire(facility);
         }
     }

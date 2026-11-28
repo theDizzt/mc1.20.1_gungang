@@ -33,5 +33,6 @@
   "turretRange": 24,
   "supplyCooldownSeconds": 30,
   "facilityRepairPrice": 50,
-  "facilityRepairAmount": 50
+  "facilityRepairAmount": 50,
+  "reconnectGraceSeconds": 120
 }

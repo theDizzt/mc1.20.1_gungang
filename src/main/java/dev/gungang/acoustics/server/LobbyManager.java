@@ -182,10 +182,24 @@ public final class LobbyManager {
         if (enabled) { add(p); broadcast(false); }
         else send(p,false); // Team station colors are needed even before the lobby is opened.
         p.setGameMode(GameType.ADVENTURE);
+        reconnectDefense(p);
+    }
+    private static boolean reconnectDefense(ServerPlayer p){
+        var defense=MatchManager.baseDefense();
+        if(defense==null||activeMap==null||!defense.canReconnect(p))return false;
+        add(p);setTeam(p,"ALPHA");defense.reconnected(p);
+        var entry=PLAYERS.get(p.getUUID());teleportSpawn(p,entry);
+        clearPlayerInventory(p);
+        int duration=respawnTicks();
+        RESPAWNING.put(p.getUUID(),new Respawning(server.getTickCount()+duration,duration,null,p.level().dimension(),p.position()));
+        p.setGameMode(GameType.SPECTATOR);
+        p.sendSystemMessage(Component.literal("기지방어 재접속 · 자금·구매 무기·시설을 복구했습니다. 부활 대기 후 복귀합니다."));
+        broadcast(false);return true;
     }
     @SubscribeEvent public static void leave(PlayerEvent.PlayerLoggedOutEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
         Emotes.forget(p.getUUID());
+        if(MatchManager.baseDefense()!=null)MatchManager.baseDefense().leave(p);
         if(MatchManager.propHunt()!=null)MatchManager.propHunt().leave(p);
         if(MatchManager.freeForAll()!=null)MatchManager.freeForAll().leave(p);
         Entry entry = PLAYERS.remove(p.getUUID());
@@ -663,7 +677,7 @@ public final class LobbyManager {
         broadcast(false);
     }
     private static void joinMatch(ServerPlayer p, String requested) {
-        if(MatchManager.baseDefense()!=null)throw new IllegalStateException("기지방어 도중 신규 참가는 다음 경기부터 가능합니다.");
+        if(MatchManager.baseDefense()!=null){if(reconnectDefense(p))return;throw new IllegalStateException("기지방어 신규 참가 또는 유예 시간이 지난 재접속은 다음 경기부터 가능합니다.");}
         if(MatchManager.realPropHunt()!=null)throw new IllegalStateException("숨바꼭질 도중에는 참가할 수 없습니다. 다음 경기를 기다려 주세요.");
         if (!enabled || activeMap == null || (!phase.equals("RUNNING") && !phase.equals("PREPARING")))
             throw new IllegalStateException("참여할 진행 중인 경기가 없습니다.");
@@ -1384,6 +1398,7 @@ public final class LobbyManager {
     static boolean beginRespawn(ServerPlayer victim, net.minecraft.world.entity.LivingEntity killer,boolean suicide) {
         var entry=PLAYERS.get(victim.getUUID());
         if((!phase.equals("RUNNING")&&!(suicide&&phase.equals("PREPARING")))||entry==null||(!entry.team.equals("ALPHA")&&!entry.team.equals("BRAVO"))||RESPAWNING.containsKey(victim.getUUID())) return false;
+        if(MatchManager.baseDefense()!=null)MatchManager.baseDefense().count(victim.getUUID(),"deaths",1);
         var message=suicide?MatchManager.deathZoneMessage(victim):MatchManager.deathMessage(victim,killer);
         int duration=respawnTicks();
         boolean self=suicide||killer==null||killer==victim;

@@ -35,7 +35,7 @@ public final class BaseDefenseMissions {
             var carrier=state.carrier==null?null:players.stream().filter(p->p.getUUID().equals(state.carrier)).findFirst().orElse(null);
             if(state.carrier!=null&&carrier==null){state.carrier=null;match.announceMission("운반자가 이탈하여 보급품이 원래 위치로 돌아갑니다.");}
             if(carrier!=null){
-                if(carrier.distanceToSqr(match.basePosition())<=9){state.carrier=null;state.progress++;complete(state);}
+                if(carrier.distanceToSqr(match.basePosition())<=9){state.carrier=null;state.progress++;match.count(carrier.getUUID(),"deliveries",1);complete(state);}
                 continue;
             }
             if(state.cargo==null||state.cargo.isRemoved()){
@@ -56,7 +56,7 @@ public final class BaseDefenseMissions {
     }
     private void complete(State state){
         if(state.paid||state.progress<state.rules.target())return;
-        state.paid=true;match.rewardMission(state.rules.reward());match.announceMission("추가 임무 완료: "+state.rules.id()+" · 각자 $"+state.rules.reward());
+        state.paid=true;match.count(null,"mission:"+state.rules.id(),1);match.rewardMission(state.rules.reward());match.announceMission("추가 임무 완료: "+state.rules.id()+" · 각자 $"+state.rules.reward());
     }
     public String summary(){
         if(states.isEmpty())return "추가 임무 없음";

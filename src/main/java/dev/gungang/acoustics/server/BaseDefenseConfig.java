@@ -18,12 +18,14 @@ public final class BaseDefenseConfig {
     public int wallHealth=500,turretHealth=250,supplyHealth=200;
     public int turretDamage=7,turretIntervalTicks=8,turretRange=24,supplyCooldownSeconds=30;
     public int facilityRepairPrice=50,facilityRepairAmount=50;
+    public int reconnectGraceSeconds=120;
     public static BaseDefenseConfig load(){
         Path path=ServerFiles.root().resolve("server/base-defense.json");
         try{
             BaseDefenseConfig c;
             if(Files.exists(path))c=ServerFiles.GSON.fromJson(Files.readString(path,StandardCharsets.UTF_8),BaseDefenseConfig.class);
             else {c=new BaseDefenseConfig();Files.createDirectories(path.getParent());Files.writeString(path,ServerFiles.GSON.toJson(c),StandardCharsets.UTF_8);}
+            if(c!=null&&(c.reconnectGraceSeconds<0||c.reconnectGraceSeconds>600))throw new IllegalArgumentException("재접속 유예는 0~600초입니다.");
             if(c==null)throw new IllegalArgumentException("빈 설정");
             for(int n:new int[]{c.startingMoney,c.killReward,c.waveReward,c.missionReward,c.primaryPrice,c.secondaryPrice,c.repairPrice,c.fortifyPrice,c.medicalPrice,c.wallPrice,c.turretPrice,c.supplyPrice})
                 if(n<0||n>1000000)throw new IllegalArgumentException("금액은 0~1000000");
