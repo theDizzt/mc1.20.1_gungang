@@ -84,10 +84,10 @@ public record BaseDefensePlan(Point base,List<Entrance> entrances,List<Wave> wav
     public static BaseDefensePlan defaults(ArenaMap map,BaseDefenseConfig config){
         var waves=new ArrayList<Wave>();
         for(int n=1;n<=16;n++){
-            var groups=new ArrayList<Group>();groups.add(new Group("소총병","",4,60+n*5,.23,5+n,null,List.of(),"rifleman"));
-            if(n>=3)groups.add(new Group("돌격병","",2,70+n*5,.30,8+n,150,List.of(),"assault"));
-            if(n>=6)groups.add(new Group("저격병","",1,50+n*3,.19,5+n,200,List.of(),"sniper"));
-            if(n>=9)groups.add(new Group("중장갑병","",1,160+n*10,.17,12+n,250,List.of(),"heavy"));
+            var groups=new ArrayList<Group>();groups.add(new Group("좀비","",4,60+n*5,.23,5+n,null,List.of(),"rifleman"));
+            if(n>=3)groups.add(new Group("질주 좀비","",2,70+n*5,.30,8+n,150,List.of(),"assault"));
+            if(n>=6)groups.add(new Group("마른 좀비","",1,50+n*3,.19,5+n,200,List.of(),"sniper"));
+            if(n>=9)groups.add(new Group("중장갑 좀비","",1,160+n*10,.17,12+n,250,List.of(),"heavy"));
             waves.add(new Wave(n,Math.max(30,160-n*7),Math.min(config.maxEnemies,3+n),5+n*2,groups));
         }
         return new BaseDefensePlan(Point.of(map.alphaSpawn()),List.of(new Entrance("main",Point.of(map.bravoSpawn()),List.of())),waves);

@@ -1,5 +1,5 @@
 {
-  "startingMoney": 1000,
+  "startingMoney": 60,
   "killReward": 100,
   "waveReward": 300,
   "missionReward": 500,
@@ -10,7 +10,8 @@
   "medicalPrice": 900,
   "baseHealth": 1000,
   "maxEnemies": 12,
-  "intermissionSeconds": 30,
+  "intermissionSeconds": 60,
+  "preparationSeconds": 60,
   "enemyWeapon": "",
   "primaryPrices": {},
   "secondaryPrices": {},

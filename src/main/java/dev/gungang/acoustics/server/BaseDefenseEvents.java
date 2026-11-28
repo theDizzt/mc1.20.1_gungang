@@ -31,7 +31,7 @@ public final class BaseDefenseEvents {
                     }catch(RuntimeException failure){c.getSource().sendFailure(net.minecraft.network.chat.Component.literal(String.valueOf(failure.getMessage())));return 0;}
                 })));
         var buy=Commands.literal("buy");
-        for(String kind:java.util.List.of("primary","secondary","facility"))buy.then(Commands.literal(kind).then(Commands.argument("id",StringArgumentType.word()).executes(c->run(c,true,kind,StringArgumentType.getString(c,"id")))));
+        for(String kind:java.util.List.of("primary","secondary","facility","ammo"))buy.then(Commands.literal(kind).then(Commands.argument("id",StringArgumentType.word()).executes(c->run(c,true,kind,StringArgumentType.getString(c,"id")))));
         root.then(Commands.literal("place").then(Commands.argument("kind",StringArgumentType.word()).suggests((c,b)->net.minecraft.commands.SharedSuggestionProvider.suggest(java.util.List.of("wall","turret","supply"),b)).executes(c->{
             var p=c.getSource().getPlayerOrException();var match=MatchManager.baseDefense();
             try{if(match==null)throw new IllegalArgumentException("기지방어 경기가 없습니다.");match.facilities().place(p,BaseDefenseFacility.Kind.parse(StringArgumentType.getString(c,"kind")));return 1;}

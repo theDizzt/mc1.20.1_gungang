@@ -27,8 +27,8 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
     @Override protected void init(){
         boolean focused=search!=null&&search.isFocused();int l=left()+12,w=body()-24;
         button("임무",l+w-60,23,60,16,true,ACCENT,()->BaseDefensePlacement.request("mission","",""));
-        String[] keys={"primary","secondary","facility","upgrade"},names={"주무기","보조무기","배치 시설","기지 강화"};
-        for(int i=0;i<4;i++){String key=keys[i];tabButton(names[i],l+i*(w/4),58,w/4-3,20,category.equals(key),()->{category=key;page=0;rebuildWidgets();});}
+        String[] keys={"primary","secondary","ammo","facility","upgrade"},names={"주무기","보조무기","탄약","배치 시설","기지 강화"};
+        for(int i=0;i<keys.length;i++){String key=keys[i];tabButton(names[i],l+i*(w/keys.length),58,w/keys.length-3,20,category.equals(key),()->{category=key;page=0;rebuildWidgets();});}
         search=new EditBox(font,l,82,w-72,18,Component.literal("이름 / ID 검색"));search.setMaxLength(64);search.setValue(query);
         search.setResponder(value->{query=value;page=0;rebuildWidgets();});addRenderableWidget(search);if(focused)setFocused(search);
         closeButton(l+w-67,82,67,18);
@@ -50,7 +50,7 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
         int pages=Math.max(1,(rows().size()+capacity()-1)/capacity());int next=Math.max(0,Math.min(pages-1,page+(delta<0?1:-1)));if(next!=page){page=next;rebuildWidgets();}return true;
     }
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
-        shell(g,"$"+view.money()+" · 웨이브 "+view.wave()+"/16 · "+(view.near()?"구매 가능":"구매: 기지 반경 12블록으로 이동"));
+        shell(g,"팀 자금 $"+view.money()+" · 웨이브 "+view.wave()+"/16 · "+(view.near()?"구매 가능":"구매: 기지 반경 12블록으로 이동"));
         int l=left()+12,w=body()-24;var rows=rows();
         for(int i=0;i<capacity()&&page*capacity()+i<rows.size();i++){
             var row=rows.get(page*capacity()+i);int y=107+i*42;

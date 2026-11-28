@@ -751,7 +751,7 @@ public final class LobbyManager {
     private static void prepareReady(ArenaMap arena,DeathmatchRules deathmatch,EscortRoute route){
         // Validate guns, economy and spawn distance before changing lobby state.
         var preparedDefense=selectedMode.equals(BaseDefenseMatch.MODE)?new BaseDefenseMatch(server,arena):null;
-        if(preparedDefense!=null)defensePreparationSeconds=preparedDefense.config.preparationSeconds;
+        if(preparedDefense!=null)defensePreparationSeconds=BaseDefenseMatch.PREPARATION_SECONDS;
         activeMode=selectedMode;activeMap=arena;
         if(defenseMode())for(var p:server.getPlayerList().getPlayers()){
             var e=PLAYERS.get(p.getUUID());if(e!=null&&(e.team.equals("ALPHA")||e.team.equals("BRAVO"))){setTeam(p,"ALPHA");e.primary="";e.secondary="";}
@@ -769,7 +769,7 @@ public final class LobbyManager {
             clearInventory(p,e);
             teleportSpawn(p, e); p.setGameMode(e.team.equals("SPECTATOR") ? GameType.SPECTATOR : GameType.byName(activeMap.gameMode()));
             if (!e.team.equals("SPECTATOR")) {
-                if(MatchManager.baseDefense()!=null){MatchManager.baseDefense().equip(p);p.sendSystemMessage(Component.literal("기지방어 · 무기 선택 키 또는 /gungang defense shop 으로 상점을 열어 무기를 구매하세요. 1웨이브 시작 전에는 잔액이 마이너스가 되어도 구매할 수 있습니다."));continue;}
+                if(MatchManager.baseDefense()!=null){MatchManager.baseDefense().equip(p);p.sendSystemMessage(Component.literal("기지방어 · 무기 선택 키 또는 /gungang defense shop 으로 상점을 열어 팀 자금으로 무기와 탄약을 구매하세요."));continue;}
                 if(MatchManager.propHunt()!=null){MatchManager.propHunt().equip(p);equipment(p,false);continue;}
                 String[] choice=choices.get(p.getUUID());
                 var primary=catalog().primary().stream().filter(w->w.id().equals(choice[0])).findFirst().orElse(catalog().primary().get(0));
@@ -886,6 +886,7 @@ public final class LobbyManager {
     }
     private static void giveSlot9(ServerPlayer p) {
         if(loadouts==null||loadouts.slot9()==null)return;
+        if(MatchManager.baseDefense()!=null)return; // 기지방어 rations bought ammunition: no infinite ammo box
         for(int i=0;i<p.getInventory().getContainerSize();i++) {
             var stack=p.getInventory().getItem(i);var tag=stack.getTag();
             if(tag!=null&&((tag.contains(TAG)&&tag.getInt(TAG)==8)||(tag.contains("GunGangFreeSlot")&&tag.getInt("GunGangFreeSlot")==8)))p.getInventory().setItem(i,ItemStack.EMPTY);
@@ -1108,6 +1109,11 @@ public final class LobbyManager {
         if (!remember) LoadoutSlots.preserve(p,displaced);
         CompoundBow.syncAmmo(p);
         p.inventoryMenu.broadcastChanges();
+    }
+    /** The issued stack of a loadout slot (0 primary, 40 secondary), wherever the player moved it; empty if none. */
+    static ItemStack issuedStack(ServerPlayer p,int slot){
+        for(int i=0;i<p.getInventory().getContainerSize();i++){var s=p.getInventory().getItem(i);if(issued(s)&&s.getTag().getInt(TAG)==slot)return s;}
+        return ItemStack.EMPTY;
     }
     static void grantDefenseWeapon(ServerPlayer p,Loadouts.Weapon weapon,int slot){
         grant(p,weapon,slot,false);var e=PLAYERS.get(p.getUUID());if(e!=null){if(slot==0)e.primary=weapon.id();else e.secondary=weapon.id();}

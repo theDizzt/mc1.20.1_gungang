@@ -27,16 +27,16 @@ public final class BaseDefenseRecord {
         var c=p.counters;
         return "기지방어 전적 · 처치 "+c.getOrDefault("kills",0L)+" · 사망 "+c.getOrDefault("deaths",0L)
             +" · 수입 $"+(c.getOrDefault("killIncome",0L)+c.getOrDefault("teamIncome",0L))
-            +" · 지출 $"+c.getOrDefault("spent",0L)+" · 잔액 $"+balance
+            +" · 지출 $"+c.getOrDefault("spent",0L)+" · 팀 자금 $"+balance
             +" · 설치 "+c.getOrDefault("placements",0L)+" · 운반 "+c.getOrDefault("deliveries",0L)
             +" · 수리 "+(c.getOrDefault("repairMilliHealth",0L)/1000.0);
     }
-    public void save(UUID session,String map,String outcome,int wave,int health,int seconds,Map<UUID,Long> balances,BaseDefenseConfig config,BaseDefensePlan plan){
+    public void save(UUID session,String map,String outcome,int wave,int health,int seconds,long teamMoney,BaseDefenseConfig config,BaseDefensePlan plan){
         if(saved)return;
         var result=new LinkedHashMap<String,Object>();
         result.put("schemaVersion",1);result.put("session",session);result.put("map",map);result.put("started",started);result.put("ended",Instant.now().toString());
         result.put("outcome",outcome);result.put("reachedWave",wave);result.put("baseHealth",health);result.put("runningSeconds",seconds);
-        result.put("players",players);result.put("balances",new LinkedHashMap<>(balances));result.put("waves",waves);result.put("config",config);result.put("plan",plan);
+        result.put("players",players);result.put("teamMoney",teamMoney);result.put("waves",waves);result.put("config",config);result.put("plan",plan);
         try{
             Path dir=ServerFiles.root().resolve("result/base-defense");Files.createDirectories(dir);
             Path file=dir.resolve(session+".json"),temp=dir.resolve(session+".tmp");
