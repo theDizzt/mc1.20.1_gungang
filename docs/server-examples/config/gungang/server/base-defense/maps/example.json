@@ -1,0 +1,467 @@
+{
+  "base": {
+    "x": 0.5,
+    "y": 64,
+    "z": 0.5
+  },
+  "entrances": [
+    {
+      "id": "west",
+      "spawn": {
+        "x": -40.5,
+        "y": 64,
+        "z": 20.5
+      },
+      "route": [
+        {
+          "x": -24.5,
+          "y": 64,
+          "z": 20.5
+        },
+        {
+          "x": -12.5,
+          "y": 64,
+          "z": 8.5
+        }
+      ]
+    },
+    {
+      "id": "east",
+      "spawn": {
+        "x": 40.5,
+        "y": 64,
+        "z": -20.5
+      },
+      "route": [
+        {
+          "x": 24.5,
+          "y": 64,
+          "z": -20.5
+        },
+        {
+          "x": 12.5,
+          "y": 64,
+          "z": -8.5
+        }
+      ]
+    }
+  ],
+  "waves": [
+    {
+      "number": 1,
+      "spawnIntervalTicks": 153,
+      "maxEnemies": 4,
+      "missionKills": 7,
+      "groups": [
+        {
+          "name": "소총병",
+          "weapon": "",
+          "weight": 3,
+          "health": 65,
+          "movementSpeed": 0.23,
+          "baseDamage": 6,
+          "entrances": []
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "spawnIntervalTicks": 146,
+      "maxEnemies": 5,
+      "missionKills": 9,
+      "groups": [
+        {
+          "name": "소총병",
+          "weapon": "",
+          "weight": 3,
+          "health": 70,
+          "movementSpeed": 0.23,
+          "baseDamage": 7,
+          "entrances": []
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "spawnIntervalTicks": 139,
+      "maxEnemies": 6,
+      "missionKills": 11,
+      "groups": [
+        {
+          "name": "소총병",
+          "weapon": "",
+          "weight": 3,
+          "health": 75,
+          "movementSpeed": 0.23,
+          "baseDamage": 8,
+          "entrances": []
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "spawnIntervalTicks": 132,
+      "maxEnemies": 7,
+      "missionKills": 13,
+      "groups": [
+        {
+          "name": "소총병",
+          "weapon": "",
+          "weight": 3,
+          "health": 80,
+          "movementSpeed": 0.23,
+          "baseDamage": 9,
+          "entrances": []
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "spawnIntervalTicks": 125,
+      "maxEnemies": 8,
+      "missionKills": 15,
+      "groups": [
+        {
+          "name": "소총병",
+          "weapon": "",
+          "weight": 3,
+          "health": 85,
+          "movementSpeed": 0.23,
+          "baseDamage": 10,
+          "entrances": []
+        },
+        {
+          "name": "강화 소총병",
+          "weapon": "",
+          "weight": 1,
+          "health": 145,
+          "movementSpeed": 0.18,
+          "baseDamage": 15,
+          "killReward": 180,
+          "entrances": [
+            "east"
+          ]
+        }
+      ]
+    },
+    {
+      "number": 6,
+      "spawnIntervalTicks": 118,
+      "maxEnemies": 9,
+      "missionKills": 17,
+      "groups": [
+        {
+          "name": "소총병",
+          "weapon": "",
+          "weight": 3,
+          "health": 90,
+          "movementSpeed": 0.23,
+          "baseDamage": 11,
+          "entrances": []
+        },
+        {
+          "name": "강화 소총병",
+          "weapon": "",
+          "weight": 1,
+          "health": 150,
+          "movementSpeed": 0.18,
+          "baseDamage": 16,
+          "killReward": 180,
+          "entrances": [
+            "east"
+          ]
+        }
+      ]
+    },
+    {
+      "number": 7,
+      "spawnIntervalTicks": 111,
+      "maxEnemies": 10,
+      "missionKills": 19,
+      "groups": [
+        {
+          "name": "소총병",
+          "weapon": "",
+          "weight": 3,
+          "health": 95,
+          "movementSpeed": 0.23,
+          "baseDamage": 12,
+          "entrances": []
+        },
+        {
+          "name": "강화 소총병",
+          "weapon": "",
+          "weight": 1,
+          "health": 155,
+          "movementSpeed": 0.18,
+          "baseDamage": 17,
+          "killReward": 180,
+          "entrances": [
+            "east"
+          ]
+        }
+      ]
+    },
+    {
+      "number": 8,
+      "spawnIntervalTicks": 104,
+      "maxEnemies": 11,
+      "missionKills": 21,
+      "groups": [
+        {
+          "name": "소총병",
+          "weapon": "",
+          "weight": 3,
+          "health": 100,
+          "movementSpeed": 0.23,
+          "baseDamage": 13,
+          "entrances": []
+        },
+        {
+          "name": "강화 소총병",
+          "weapon": "",
+          "weight": 1,
+          "health": 160,
+          "movementSpeed": 0.18,
+          "baseDamage": 18,
+          "killReward": 180,
+          "entrances": [
+            "east"
+          ]
+        }
+      ]
+    },
+    {
+      "number": 9,
+      "spawnIntervalTicks": 97,
+      "maxEnemies": 12,
+      "missionKills": 23,
+      "groups": [
+        {
+          "name": "소총병",
+          "weapon": "",
+          "weight": 3,
+          "health": 105,
+          "movementSpeed": 0.23,
+          "baseDamage": 14,
+          "entrances": []
+        },
+        {
+          "name": "강화 소총병",
+          "weapon": "",
+          "weight": 1,
+          "health": 165,
+          "movementSpeed": 0.18,
+          "baseDamage": 19,
+          "killReward": 180,
+          "entrances": [
+            "east"
+          ]
+        }
+      ]
+    },
+    {
+      "number": 10,
+      "spawnIntervalTicks": 90,
+      "maxEnemies": 12,
+      "missionKills": 25,
+      "groups": [
+        {
+          "name": "소총병",
+          "weapon": "",
+          "weight": 3,
+          "health": 110,
+          "movementSpeed": 0.23,
+          "baseDamage": 15,
+          "entrances": []
+        },
+        {
+          "name": "강화 소총병",
+          "weapon": "",
+          "weight": 2,
+          "health": 170,
+          "movementSpeed": 0.18,
+          "baseDamage": 20,
+          "killReward": 180,
+          "entrances": [
+            "east"
+          ]
+        }
+      ]
+    },
+    {
+      "number": 11,
+      "spawnIntervalTicks": 83,
+      "maxEnemies": 12,
+      "missionKills": 27,
+      "groups": [
+        {
+          "name": "소총병",
+          "weapon": "",
+          "weight": 3,
+          "health": 115,
+          "movementSpeed": 0.23,
+          "baseDamage": 16,
+          "entrances": []
+        },
+        {
+          "name": "강화 소총병",
+          "weapon": "",
+          "weight": 2,
+          "health": 175,
+          "movementSpeed": 0.18,
+          "baseDamage": 21,
+          "killReward": 180,
+          "entrances": [
+            "east"
+          ]
+        }
+      ]
+    },
+    {
+      "number": 12,
+      "spawnIntervalTicks": 76,
+      "maxEnemies": 12,
+      "missionKills": 29,
+      "groups": [
+        {
+          "name": "소총병",
+          "weapon": "",
+          "weight": 3,
+          "health": 120,
+          "movementSpeed": 0.23,
+          "baseDamage": 17,
+          "entrances": []
+        },
+        {
+          "name": "강화 소총병",
+          "weapon": "",
+          "weight": 2,
+          "health": 180,
+          "movementSpeed": 0.18,
+          "baseDamage": 22,
+          "killReward": 180,
+          "entrances": [
+            "east"
+          ]
+        }
+      ]
+    },
+    {
+      "number": 13,
+      "spawnIntervalTicks": 69,
+      "maxEnemies": 12,
+      "missionKills": 31,
+      "groups": [
+        {
+          "name": "소총병",
+          "weapon": "",
+          "weight": 3,
+          "health": 125,
+          "movementSpeed": 0.23,
+          "baseDamage": 18,
+          "entrances": []
+        },
+        {
+          "name": "강화 소총병",
+          "weapon": "",
+          "weight": 2,
+          "health": 185,
+          "movementSpeed": 0.18,
+          "baseDamage": 23,
+          "killReward": 180,
+          "entrances": [
+            "east"
+          ]
+        }
+      ]
+    },
+    {
+      "number": 14,
+      "spawnIntervalTicks": 62,
+      "maxEnemies": 12,
+      "missionKills": 33,
+      "groups": [
+        {
+          "name": "소총병",
+          "weapon": "",
+          "weight": 3,
+          "health": 130,
+          "movementSpeed": 0.23,
+          "baseDamage": 19,
+          "entrances": []
+        },
+        {
+          "name": "강화 소총병",
+          "weapon": "",
+          "weight": 2,
+          "health": 190,
+          "movementSpeed": 0.18,
+          "baseDamage": 24,
+          "killReward": 180,
+          "entrances": [
+            "east"
+          ]
+        }
+      ]
+    },
+    {
+      "number": 15,
+      "spawnIntervalTicks": 55,
+      "maxEnemies": 12,
+      "missionKills": 35,
+      "groups": [
+        {
+          "name": "소총병",
+          "weapon": "",
+          "weight": 3,
+          "health": 135,
+          "movementSpeed": 0.23,
+          "baseDamage": 20,
+          "entrances": []
+        },
+        {
+          "name": "강화 소총병",
+          "weapon": "",
+          "weight": 2,
+          "health": 195,
+          "movementSpeed": 0.18,
+          "baseDamage": 25,
+          "killReward": 180,
+          "entrances": [
+            "east"
+          ]
+        }
+      ]
+    },
+    {
+      "number": 16,
+      "spawnIntervalTicks": 48,
+      "maxEnemies": 12,
+      "missionKills": 37,
+      "groups": [
+        {
+          "name": "소총병",
+          "weapon": "",
+          "weight": 3,
+          "health": 140,
+          "movementSpeed": 0.23,
+          "baseDamage": 21,
+          "entrances": []
+        },
+        {
+          "name": "강화 소총병",
+          "weapon": "",
+          "weight": 2,
+          "health": 200,
+          "movementSpeed": 0.18,
+          "baseDamage": 26,
+          "killReward": 180,
+          "entrances": [
+            "east"
+          ]
+        }
+      ]
+    }
+  ]
+}

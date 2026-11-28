@@ -1,0 +1,17 @@
+{
+  "startingMoney": 1000,
+  "killReward": 100,
+  "waveReward": 300,
+  "missionReward": 500,
+  "primaryPrice": 600,
+  "secondaryPrice": 300,
+  "repairPrice": 250,
+  "fortifyPrice": 700,
+  "medicalPrice": 900,
+  "baseHealth": 1000,
+  "maxEnemies": 12,
+  "intermissionSeconds": 30,
+  "enemyWeapon": "",
+  "primaryPrices": {},
+  "secondaryPrices": {}
+}

@@ -31,6 +31,7 @@ public final class ClientSetup {
         event.registerBlockEntityRenderer(dev.gungang.acoustics.server.PartyBlocks.ENTITY.get(),PartyRenderer::new);
         event.registerBlockEntityRenderer(dev.gungang.acoustics.server.ShutterBlocks.ENTITY.get(),ShutterRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.BotEntity.TYPE.get(),BotRenderer::new);
+        event.registerEntityRenderer(dev.gungang.acoustics.server.BaseDefenseSoldier.TYPE.get(),BaseDefenseSoldierRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.PropEntity.TYPE.get(),PropRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.PropSummonEntity.TYPE.get(),PropSummonRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.EscortBlocks.CART.get(),EscortRenderer::new);
