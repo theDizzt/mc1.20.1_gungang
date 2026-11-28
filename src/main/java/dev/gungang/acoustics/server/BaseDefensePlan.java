@@ -24,8 +24,11 @@ public record BaseDefensePlan(Point base,List<Entrance> entrances,List<Wave> wav
         }
     }
     /** weight is a relative chance at each deployment, not a finite soldier count. */
-    public record Group(String name,String weapon,int weight,double health,double movementSpeed,int baseDamage,Integer killReward,List<String> entrances) {
+    public record Group(String name,String weapon,int weight,double health,double movementSpeed,int baseDamage,Integer killReward,List<String> entrances,String role) {
+        public Group(String name,String weapon,int weight,double health,double movementSpeed,int baseDamage,Integer killReward,List<String> entrances){this(name,weapon,weight,health,movementSpeed,baseDamage,killReward,entrances,"rifleman");}
         public Group {
+            role=role==null?"rifleman":role.toLowerCase(Locale.ROOT);
+            if(!Set.of("rifleman","assault","sniper","heavy").contains(role))throw new IllegalArgumentException("병과는 rifleman/assault/sniper/heavy 중 하나입니다.");
             if(name==null||name.isBlank()||name.length()>40)throw new IllegalArgumentException("병력 name은 1~40자입니다.");
             weapon=weapon==null?"":weapon;
             if(!weapon.isEmpty()&&!weapon.matches("[a-z0-9_-]{1,48}"))throw new IllegalArgumentException(name+": 무기 ID를 확인하세요.");
@@ -35,12 +38,22 @@ public record BaseDefensePlan(Point base,List<Entrance> entrances,List<Wave> wav
             entrances=entrances==null?List.of():List.copyOf(entrances);
         }
     }
-    public record Wave(int number,int spawnIntervalTicks,int maxEnemies,int missionKills,List<Group> groups) {
+    public record Mission(String id,String type,Point location,int target,int reward) {
+        public Mission {
+            if(id==null||!id.matches("[a-z0-9_-]{1,48}")||!Set.of("delivery","repair").contains(type==null?"":type)||target<1||target>("delivery".equals(type)?8:10000)||reward<0||reward>1000000)
+                throw new IllegalArgumentException("임무 id/type/target/reward를 확인하세요. delivery 목표 1~8, repair 목표 1~10000, 보상 0~1000000");
+        }
+    }
+    public record Wave(int number,int spawnIntervalTicks,int maxEnemies,int missionKills,List<Group> groups,List<Mission> missions) {
+        public Wave(int number,int spawnIntervalTicks,int maxEnemies,int missionKills,List<Group> groups){this(number,spawnIntervalTicks,maxEnemies,missionKills,groups,null);}
         public Wave {
             if(number<1||number>16||spawnIntervalTicks<20||spawnIntervalTicks>1200||maxEnemies<1||maxEnemies>32||missionKills<1||missionKills>10000)
                 throw new IllegalArgumentException("웨이브 "+number+": number 1~16, spawnIntervalTicks 20~1200, maxEnemies 1~32, missionKills 1~10000을 확인하세요.");
             if(groups==null||groups.isEmpty()||groups.size()>16)throw new IllegalArgumentException("웨이브 "+number+": groups는 1~16개입니다.");
             groups=List.copyOf(groups);
+            missions=missions==null?List.of(new Mission("objective",number%2==1?"delivery":"repair",null,number%2==1?1:150,500)):List.copyOf(missions);
+            if(missions.size()>4)throw new IllegalArgumentException("추가 임무는 웨이브당 최대 4개입니다.");
+            var ids=new HashSet<String>();for(var mission:missions)if(!ids.add(mission.id()))throw new IllegalArgumentException("중복 임무 ID: "+mission.id());
         }
     }
     public BaseDefensePlan {
@@ -56,6 +69,10 @@ public record BaseDefensePlan(Point base,List<Entrance> entrances,List<Wave> wav
         for(int i=0;i<16;i++){
             var wave=waves.get(i);if(wave.number()!=i+1)throw new IllegalArgumentException("웨이브 1~16을 중복/누락 없이 작성하세요.");
             for(var group:wave.groups())for(String entrance:group.entrances())if(!ids.contains(entrance))throw new IllegalArgumentException("웨이브 "+wave.number()+" / "+group.name()+": 없는 진입로 "+entrance);
+            for(var mission:wave.missions())if(mission.location()!=null){
+                double distance=mission.location().vector().distanceToSqr(base.vector());
+                if(distance>2048*2048||mission.type().equals("delivery")&&distance<144)throw new IllegalArgumentException("임무 "+mission.id()+": 운반 시작점은 기지에서 12~2048블록 거리여야 합니다.");
+            }
         }
     }
     static List<Point> points(Entrance entrance){var points=new ArrayList<>(entrance.route());points.add(entrance.spawn());return points;}
@@ -66,8 +83,13 @@ public record BaseDefensePlan(Point base,List<Entrance> entrances,List<Wave> wav
     }
     public static BaseDefensePlan defaults(ArenaMap map,BaseDefenseConfig config){
         var waves=new ArrayList<Wave>();
-        for(int n=1;n<=16;n++)waves.add(new Wave(n,Math.max(30,160-n*7),Math.min(config.maxEnemies,3+n),5+n*2,
-                List.of(new Group("적 소총병","",1,60+n*5,.23,5+n,null,List.of()))));
+        for(int n=1;n<=16;n++){
+            var groups=new ArrayList<Group>();groups.add(new Group("소총병","",4,60+n*5,.23,5+n,null,List.of(),"rifleman"));
+            if(n>=3)groups.add(new Group("돌격병","",2,70+n*5,.30,8+n,150,List.of(),"assault"));
+            if(n>=6)groups.add(new Group("저격병","",1,50+n*3,.19,5+n,200,List.of(),"sniper"));
+            if(n>=9)groups.add(new Group("중장갑병","",1,160+n*10,.17,12+n,250,List.of(),"heavy"));
+            waves.add(new Wave(n,Math.max(30,160-n*7),Math.min(config.maxEnemies,3+n),5+n*2,groups));
+        }
         return new BaseDefensePlan(Point.of(map.alphaSpawn()),List.of(new Entrance("main",Point.of(map.bravoSpawn()),List.of())),waves);
     }
     public static BaseDefensePlan load(ArenaMap map,BaseDefenseConfig config){

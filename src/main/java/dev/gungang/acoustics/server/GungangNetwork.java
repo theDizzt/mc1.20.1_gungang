@@ -93,7 +93,15 @@ public final class GungangNetwork {
     public record WeaponPatchRequest(String action, String json) { }
     /** Longest lobby action value: the game options JSON, with room for every mode's section and a long excluded-block list. */
     static final int ACTION_VALUE=8192;
+    public record DefenseShopView(String json){}
+    public record DefenseShopAction(java.util.UUID session,int sequence,String action,String kind,String id){}
     public static void register() {
+        CHANNEL.registerMessage(57,DefenseShopView.class,(p,b)->b.writeUtf(p.json,524288),b->new DefenseShopView(b.readUtf(524288)),(p,context)->{
+            var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.BaseDefenseShopScreen.receive(p.json)));ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(58,DefenseShopAction.class,(p,b)->{b.writeUUID(p.session);b.writeVarInt(p.sequence);b.writeUtf(p.action,16);b.writeUtf(p.kind,16);b.writeUtf(p.id,48);},b->new DefenseShopAction(b.readUUID(),b.readVarInt(),b.readUtf(16),b.readUtf(16),b.readUtf(48)),(p,context)->{
+            var ctx=context.get();ctx.enqueueWork(()->BaseDefenseShop.request(ctx.getSender(),p.session,p.sequence,p.action,p.kind,p.id));ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(56,ParticlePattern.class,(p,b)->{b.writeByte(p.kind);b.writeDouble(p.x);b.writeDouble(p.y);b.writeDouble(p.z);b.writeFloat(p.radius);b.writeVarInt(p.count);b.writeInt(p.first);b.writeInt(p.second);b.writeFloat(p.scale);},
                 b->new ParticlePattern(b.readUnsignedByte(),b.readDouble(),b.readDouble(),b.readDouble(),b.readFloat(),b.readVarInt(),b.readInt(),b.readInt(),b.readFloat()),(p,context)->{
                     var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.PatternParticles.receive(p)));ctx.setPacketHandled(true);

@@ -8,6 +8,7 @@
 - [AI 봇 설정과 켜기·끄기](BOTS.md)
 - [기지방어 상점과 구매 (`/gungang defense shop`, `buy`)](BASE-DEFENSE.md#시작과-구매) — 경기 참가자, OP 불필요
 - [기지방어 맵 설정 확인 (`/gungang defense check <맵ID>`, OP 2) · 진행 상태 (`status`)](BASE-DEFENSE.md#2단계-맵별-배치와-웨이브-편성)
+- [기지방어 시설 배치 (`place wall|turret|supply`) · 수리 (`repairfacility`) · 임무 (`mission`)](BASE-DEFENSE.md#3단계-구매-화면과-배치-시설)
 - [전적·XP·레벨 조회와 수정](#progression)
 - [공간마법사: 영역 선택·등록·되돌리기](#area)
 - [modify: 맵·무기·아이템·블록 설정 편집](#modify)

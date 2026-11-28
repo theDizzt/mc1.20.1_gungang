@@ -32,7 +32,7 @@ public final class Turrets {
      * A deployed turret's bullet. The owner is only credited: the turret keeps firing while its owner is dead, spectating
      * the respawn camera, protected or in a safe zone, so those owner states must not cancel its hits.
      */
-    public static boolean shot(net.minecraft.world.damagesource.DamageSource source){return source.getDirectEntity() instanceof TurretEntity;}
+    public static boolean shot(net.minecraft.world.damagesource.DamageSource source){return source.getDirectEntity() instanceof TurretEntity||source.getDirectEntity() instanceof BaseDefenseFacility f&&f.kind()==BaseDefenseFacility.Kind.TURRET;}
     private static final Map<UUID,TurretEntity> OWNED=new HashMap<>();
     static void load(Map<String,com.google.gson.JsonObject> overrides,boolean apply)throws java.io.IOException {
         var c=GadgetConfig.read("turret",Config.class,new Config(7,24,120,200,120,4,20,3,5),overrides,apply);

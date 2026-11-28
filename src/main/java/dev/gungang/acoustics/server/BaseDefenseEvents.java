@@ -9,6 +9,12 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 public final class BaseDefenseEvents {
     @SubscribeEvent public static void commands(net.minecraftforge.event.RegisterCommandsEvent event){
         var root=Commands.literal("defense").then(Commands.literal("shop").executes(c->run(c,false,"","")));
+        root.then(Commands.literal("mission").executes(c->{var match=MatchManager.baseDefense();if(match==null)return 0;c.getSource().sendSuccess(()->net.minecraft.network.chat.Component.literal(match.missions().details()),false);return 1;}));
+        root.then(Commands.literal("repairfacility").executes(c->{
+            var p=c.getSource().getPlayerOrException();var match=MatchManager.baseDefense();
+            try{if(match==null)throw new IllegalArgumentException("기지방어 경기가 없습니다.");match.facilities().repair(p);return 1;}
+            catch(IllegalArgumentException e){c.getSource().sendFailure(net.minecraft.network.chat.Component.literal(e.getMessage()));return 0;}
+        }));
         root.then(Commands.literal("status").executes(c->{
             var match=MatchManager.baseDefense();
             if(match==null){c.getSource().sendFailure(net.minecraft.network.chat.Component.literal("진행 중인 기지방어 경기가 없습니다."));return 0;}
@@ -24,7 +30,12 @@ public final class BaseDefenseEvents {
                     }catch(RuntimeException failure){c.getSource().sendFailure(net.minecraft.network.chat.Component.literal(String.valueOf(failure.getMessage())));return 0;}
                 })));
         var buy=Commands.literal("buy");
-        for(String kind:java.util.List.of("primary","secondary"))buy.then(Commands.literal(kind).then(Commands.argument("id",StringArgumentType.word()).executes(c->run(c,true,kind,StringArgumentType.getString(c,"id")))));
+        for(String kind:java.util.List.of("primary","secondary","facility"))buy.then(Commands.literal(kind).then(Commands.argument("id",StringArgumentType.word()).executes(c->run(c,true,kind,StringArgumentType.getString(c,"id")))));
+        root.then(Commands.literal("place").then(Commands.argument("kind",StringArgumentType.word()).suggests((c,b)->net.minecraft.commands.SharedSuggestionProvider.suggest(java.util.List.of("wall","turret","supply"),b)).executes(c->{
+            var p=c.getSource().getPlayerOrException();var match=MatchManager.baseDefense();
+            try{if(match==null)throw new IllegalArgumentException("기지방어 경기가 없습니다.");match.facilities().place(p,BaseDefenseFacility.Kind.parse(StringArgumentType.getString(c,"kind")));return 1;}
+            catch(IllegalArgumentException e){c.getSource().sendFailure(net.minecraft.network.chat.Component.literal(e.getMessage()));return 0;}
+        })));
         for(String kind:java.util.List.of("repair","fortify","medical"))buy.then(Commands.literal(kind).executes(c->run(c,true,kind,"")));
         event.getDispatcher().register(Commands.literal("gungang").then(root.then(buy)));
     }

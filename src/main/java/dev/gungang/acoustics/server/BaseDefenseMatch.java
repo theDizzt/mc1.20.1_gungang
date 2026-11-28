@@ -18,6 +18,24 @@ public final class BaseDefenseMatch {
     private final ArenaMap map;
     private final Loadouts catalog;
     private final BaseDefensePlan plan;
+    private final UUID session=UUID.randomUUID();
+    private final Map<UUID,Integer> shopSequences=new HashMap<>();
+    private final Map<UUID,Long> shopRequests=new HashMap<>();
+    private final BaseDefenseFacilities facilities;
+    private final BaseDefenseMissions missions;
+    public BaseDefenseMissions missions(){return missions;}
+    public void rewardMission(int amount){rewardAll(amount);}
+    public void announceMission(String message){announce(message);}
+    public void repaired(double amount){missions.repaired(amount);}
+    public void spend(ServerPlayer p,int price){requirePlayer(p);if(money.get(p.getUUID())<price)throw new IllegalArgumentException("돈이 부족합니다. 필요 $"+price);money.compute(p.getUUID(),(id,balance)->balance-price);}
+    public UUID session(){return session;}
+    public BaseDefenseFacilities facilities(){return facilities;}
+    public Vec3 basePosition(){return base();}
+    public boolean protectedPlacement(Vec3 point){
+        var spawn=map.alphaSpawn();
+        return point.distanceToSqr(base())<9||point.distanceToSqr(spawn.x(),spawn.y(),spawn.z())<9
+                ||plan.entrances().stream().anyMatch(e->point.distanceToSqr(e.spawn().vector())<36);
+    }
     private final Map<BaseDefensePlan.Group,Loadouts.Weapon> groupWeapons=new HashMap<>();
     private final Map<BaseDefenseSoldier,Deployment> deployments=new IdentityHashMap<>();
     private static final TicketType<net.minecraft.world.level.ChunkPos> TICKET=TicketType.create("gungang_base_defense",Comparator.comparingLong(net.minecraft.world.level.ChunkPos::toLong),40);
@@ -46,6 +64,7 @@ public final class BaseDefenseMatch {
         plan=BaseDefensePlan.load(map,config);
         validatePoint(plan.base(),"base");
         for(var entrance:plan.entrances())for(var p:BaseDefensePlan.points(entrance))validatePoint(p,"진입로 "+entrance.id());
+        for(var w:plan.waves())for(var mission:w.missions())if(mission.location()!=null)validatePoint(mission.location(),"임무 "+mission.id());
         for(var w:plan.waves())for(var group:w.groups()){
             String id=group.weapon().isEmpty()?config.enemyWeapon:group.weapon();
             var weapon=catalog.primary().stream().filter(candidate->id.isEmpty()||candidate.id().equals(id)).filter(candidate->BotGun.supports(candidate.stack())).findFirst()
@@ -53,6 +72,8 @@ public final class BaseDefenseMatch {
             groupWeapons.put(group,weapon);
         }
         maxHealth=health=config.baseHealth;
+        facilities=new BaseDefenseFacilities(this,level,config);
+        missions=new BaseDefenseMissions(this,level,plan);
     }
     private void validatePoint(BaseDefensePlan.Point p,String label){
         var pos=net.minecraft.core.BlockPos.containing(p.vector());
@@ -76,33 +97,35 @@ public final class BaseDefenseMatch {
         var weapons=bought.get(p.getUUID());
         for(int i=0;i<2;i++)if(weapons[i]!=null)LobbyManager.grantDefenseWeapon(p,weapons[i],i==0?0:40);
     }
-    public void start(){if(started)return;started=true;announce("기지방어 시작 · 웨이브 1/16 · 5분 동안 기지를 지키세요.");}
+    public void start(){if(started)return;started=true;missions.start(wave);announce("기지방어 시작 · 웨이브 1/16 · 5분 동안 기지를 지키세요.");}
     public int seconds(){return (remaining+19)/20;}
     public int wave(){return wave;}
     public String status(){return "기지방어 "+wave+"/16 · "+(!started?"준비":resting?"정비":"방어")+" · 기지 "+health+"/"+maxHealth+" · 적 "+enemies.size();}
     public void tick(boolean running){
         if(closed)return;
+        facilities.tick(running&&!resting);
         if(server.getTickCount()%20==0){
+            refreshChunks();
             var viewers=players();for(var p:List.copyOf(bar.getPlayers()))if(!viewers.contains(p))bar.removePlayer(p);
-            for(var p:viewers){bar.addPlayer(p);p.displayClientMessage(Component.literal("$"+money.get(p.getUUID())+(resting||!started?" · 무기와 기지를 정비하세요":" · 임무: 적 "+kills+"/"+quota()+" 처치"+(missionPaid?" (완료)":""))+" · /gungang defense shop"),true);}
+            for(var p:viewers){bar.addPlayer(p);p.displayClientMessage(Component.literal("$"+money.get(p.getUUID())+(resting||!started?" · 무기와 기지를 정비하세요":" · 적 "+kills+"/"+quota()+(missionPaid?" 완료":"")+" · "+missions.summary())+" · /gungang defense shop"),true);}
             bar.setName(Component.literal(status()+(started?" · "+MatchManager.format(seconds()):"")));bar.setProgress(Math.max(0,health/(float)maxHealth));
         }
         if(!running)return;
         elapsed++;
         if(players().isEmpty()){LobbyManager.finish("BRAVO");return;}
         if(--remaining<=0){
-            if(resting){resting=false;remaining=WAVE_TICKS;kills=0;missionPaid=false;spawnClock=0;announce("웨이브 "+wave+"/16 시작 · 처치 임무 "+quota()+"명");}
+            if(resting){resting=false;remaining=WAVE_TICKS;kills=0;missionPaid=false;spawnClock=0;missions.start(wave);announce("웨이브 "+wave+"/16 시작 · 처치 임무 "+quota()+"명");}
             else {
-                clearEnemies();rewardAll(config.waveReward);announce("웨이브 "+wave+" 방어 성공 · 각자 $"+config.waveReward);
+                missions.endWave();clearEnemies();rewardAll(config.waveReward);announce("웨이브 "+wave+" 방어 성공 · 각자 $"+config.waveReward);
                 if(wave==WAVES){LobbyManager.finish("ALPHA");return;}
                 wave++;resting=true;remaining=config.intermissionSeconds*20;
                 for(var p:living()){p.setHealth(p.getMaxHealth());equip(p);}
             }
         }
         if(resting)return;
+        missions.tick();
         enemies.removeIf(e->!e.isAlive()||e.isRemoved());
         deployments.keySet().retainAll(enemies);
-        if(elapsed%20==0)refreshChunks();
         var wavePlan=plan.wave(wave);
         if(++spawnClock>=wavePlan.spawnIntervalTicks()){
             spawnClock=0;
@@ -116,7 +139,9 @@ public final class BaseDefenseMatch {
         var defenders=living();var base=base();
         for(var enemy:List.copyOf(enemies)){
             if(!enemy.isAlive()||!deployments.containsKey(enemy))continue;
-            var target=defenders.stream().filter(p->p.distanceToSqr(enemy)<48*48&&enemy.hasLineOfSight(p)).min(Comparator.comparingDouble(p->p.distanceToSqr(enemy))).orElse(null);
+            net.minecraft.world.entity.LivingEntity target=defenders.stream().filter(p->p.distanceToSqr(enemy)<enemy.detectionRange()*enemy.detectionRange()&&enemy.hasLineOfSight(p)).min(Comparator.comparingDouble(p->p.distanceToSqr(enemy))).orElse(null);
+            var structure=facilities.target(enemy);
+            if(structure!=null&&(target==null||enemy.distanceToSqr(structure)<enemy.distanceToSqr(target)))target=structure;
             if(elapsed%20==0){
                 advance(enemy,target);
             }
@@ -131,11 +156,15 @@ public final class BaseDefenseMatch {
         if(health<=0)LobbyManager.finish("BRAVO");
     }
     private Vec3 base(){return plan.base().vector();}
-    private void advance(BaseDefenseSoldier enemy,ServerPlayer target){
+    private void advance(BaseDefenseSoldier enemy,net.minecraft.world.entity.LivingEntity target){
         var d=deployments.get(enemy);var route=d.entrance.route();
         while(d.waypoint<route.size()&&enemy.distanceToSqr(route.get(d.waypoint).vector())<=4)d.waypoint++;
         var destination=d.waypoint<route.size()?route.get(d.waypoint).vector():base();
-        if(target!=null&&enemy.distanceToSqr(target)<24*24||enemy.distanceToSqr(destination)<=4){
+        if(target!=null&&enemy.sniper()&&enemy.distanceToSqr(target)<100){
+            var back=enemy.position().subtract(target.position()).multiply(1,0,1).normalize().scale(6).add(enemy.position());
+            enemy.getNavigation().moveTo(back.x,back.y,back.z,1.1);d.stalled=0;d.last=enemy.position();return;
+        }
+        if(target!=null&&enemy.distanceToSqr(target)<enemy.holdRange()*enemy.holdRange()||enemy.distanceToSqr(destination)<=4){
             enemy.getNavigation().stop();d.stalled=0;d.last=enemy.position();return;
         }
         d.stalled=enemy.position().distanceToSqr(d.last)<.25?d.stalled+20:0;d.last=enemy.position();
@@ -149,6 +178,8 @@ public final class BaseDefenseMatch {
     private void holdChunk(net.minecraft.world.level.ChunkPos chunk){level.getChunkSource().addRegionTicket(TICKET,chunk,3,chunk);chunks.add(chunk);}
     private void refreshChunks(){
         var wanted=new HashSet<net.minecraft.world.level.ChunkPos>();for(var e:enemies)wanted.add(e.chunkPosition());
+        for(var facility:facilities.entities())wanted.add(facility.chunkPosition());
+        for(var cargo:missions.entities())wanted.add(cargo.chunkPosition());
         for(var old:List.copyOf(chunks))if(!wanted.contains(old)){level.getChunkSource().removeRegionTicket(TICKET,old,3,old);chunks.remove(old);}
         for(var chunk:wanted)holdChunk(chunk);
     }
@@ -166,6 +197,7 @@ public final class BaseDefenseMatch {
             enemy.setItemSlot(EquipmentSlot.MAINHAND,groupWeapons.get(group).stack());enemy.setDropChance(EquipmentSlot.MAINHAND,0);
             enemy.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(group.health());enemy.setHealth(enemy.getMaxHealth());
             enemy.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).setBaseValue(group.movementSpeed());
+            enemy.role(group.role());
             enemy.setCustomName(Component.literal(group.name()+" · W"+wave));
             if(level.addFreshEntity(enemy)){enemies.add(enemy);deployments.put(enemy,new Deployment(entrance,group,enemy.position()));return true;}
             enemy.discard();
@@ -186,34 +218,75 @@ public final class BaseDefenseMatch {
     private void rewardAll(int amount){for(var p:players())money.compute(p.getUUID(),(id,balance)->balance+amount);}
     private void announce(String text){for(var p:players())p.sendSystemMessage(Component.literal(text));}
     public void shop(ServerPlayer p){
-        requirePlayer(p);p.sendSystemMessage(Component.literal("기지방어 상점 · 잔액 $"+money.get(p.getUUID())+" · 기지 반경 12블록에서 구매"));
-        for(boolean primary:new boolean[]{true,false})for(var w:primary?catalog.primary():catalog.secondary())if(!w.commandOnly())
-            offer(p,(primary?"primary":"secondary")+" "+w.id(),w.name(),config.price(primary,w.id()));
-        offer(p,"repair","기지 수리 (+250)",config.repairPrice);offer(p,"fortify","기지 방벽 강화 (+500 내구도, 최대 3회)",config.fortifyPrice);offer(p,"medical","기지 의무시설 (반경 12, 2초마다 체력 +5)",config.medicalPrice);
+        requirePlayer(p);sendShop(p,true,"",false);
     }
-    private void offer(ServerPlayer p,String key,String name,int price){p.sendSystemMessage(Component.literal("[구매] "+name+" · $"+price).withStyle(style->style.withColor(net.minecraft.ChatFormatting.GREEN).withClickEvent(new net.minecraft.network.chat.ClickEvent(net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND,"/gungang defense buy "+key))));}
-    private void requirePlayer(ServerPlayer p){if(!participant(p))throw new IllegalArgumentException("기지방어 참가자만 사용할 수 있습니다.");}
+    private void requirePlayer(ServerPlayer p){if(closed||!participant(p))throw new IllegalArgumentException("기지방어 참가자만 사용할 수 있습니다.");}
+    private boolean nearShop(ServerPlayer p){return participant(p)&&p.isAlive()&&!p.isSpectator()&&p.serverLevel()==level&&p.distanceToSqr(base())<=144;}
+    public void resupply(ServerPlayer p){
+        requirePlayer(p);var primary=bought.get(p.getUUID())[0];if(primary==null)throw new IllegalArgumentException("먼저 주무기를 구매하세요.");
+        LobbyManager.grantDefenseWeapon(p,primary,0);p.heal(25);
+    }
+    private void sendShop(ServerPlayer p,boolean open,String message,boolean placed){
+        if(!participant(p))return;
+        var rows=new ArrayList<BaseDefenseShop.Row>();boolean near=nearShop(p);long balance=money.get(p.getUUID());
+        for(boolean primary:new boolean[]{true,false})for(var w:primary?catalog.primary():catalog.secondary())if(!w.commandOnly()){
+            int price=config.price(primary,w.id()),unlock=config.unlock(primary,w.id());var owned=bought.get(p.getUUID())[primary?0:1];
+            String description=w.description()==null?"":w.description();if(description.length()>180)description=description.substring(0,180);
+            rows.add(new BaseDefenseShop.Row(primary?"primary":"secondary",w.id(),w.name(),description,price,unlock,0,owned!=null&&owned.id().equals(w.id()),near&&wave>=unlock&&balance>=price));
+        }
+        for(var kind:BaseDefenseFacility.Kind.values()){
+            int price=facilities.price(kind),unlock=facilities.unlock(kind);
+            String description=switch(kind){case WALL->"충돌·피격 가능한 1×1×2 방벽 · 체력 "+config.wallHealth;case TURRET->"적 병사 자동 사격 · 사거리 "+config.turretRange+" · 체력 "+config.turretHealth;case SUPPLY->"우클릭: 주무기 탄약·체력 +25 · 개인 보급 대기 "+config.supplyCooldownSeconds+"초";};
+            rows.add(new BaseDefenseShop.Row("facility",kind.key(),kind.label,description,price,unlock,facilities.stock(p.getUUID(),kind),false,near&&wave>=unlock&&balance>=price&&facilities.room(p.getUUID())));
+        }
+        rows.add(new BaseDefenseShop.Row("upgrade","repair","기지 수리","기지 내구도 +250",config.repairPrice,1,0,false,near&&health<maxHealth&&balance>=config.repairPrice));
+        rows.add(new BaseDefenseShop.Row("upgrade","fortify","기지 강화","최대·현재 내구도 +500 · "+fortifications+"/3",config.fortifyPrice,1,0,false,near&&fortifications<3&&balance>=config.fortifyPrice));
+        rows.add(new BaseDefenseShop.Row("upgrade","medical","기지 의무시설","기지 반경 12블록 · 2초마다 체력 +5",config.medicalPrice,1,0,medical,near&&!medical&&balance>=config.medicalPrice));
+        GungangNetwork.send(p,new GungangNetwork.DefenseShopView(ServerFiles.GSON.toJson(new BaseDefenseShop.View(session,true,open,placed,balance,wave,seconds(),near,message.isEmpty()?missions.summary():message,shopSequences.getOrDefault(p.getUUID(),0),rows))));
+    }
+    public void shopRequest(ServerPlayer p,int sequence,String action,String kind,String id){
+        if(!participant(p)||closed||sequence<=shopSequences.getOrDefault(p.getUUID(),0))return;
+        long now=level.getGameTime();if(now-shopRequests.getOrDefault(p.getUUID(),-100L)<2)return;
+        shopRequests.put(p.getUUID(),now);shopSequences.put(p.getUUID(),sequence);
+        String message="";boolean placed=false;
+        try{
+            switch(action){
+                case "refresh"->{}
+                case "mission"->{message=missions.summary();p.sendSystemMessage(Component.literal(missions.details()));}
+                case "buy"->{buy(p,kind.equals("upgrade")?id:kind,kind.equals("upgrade")?"":id);message="구매 완료";}
+                case "place"->{facilities.place(p,BaseDefenseFacility.Kind.parse(id));message="배치 완료";placed=true;}
+                default->throw new IllegalArgumentException("알 수 없는 상점 요청입니다.");
+            }
+        }catch(IllegalArgumentException e){message=e.getMessage();p.displayClientMessage(Component.literal(message),true);}
+        sendShop(p,false,message,placed);
+    }
     public void buy(ServerPlayer p,String kind,String id){
         requirePlayer(p);
         if(!p.isAlive()||p.isSpectator()||p.serverLevel()!=level||p.distanceToSqr(base())>144)throw new IllegalArgumentException("살아 있는 상태로 기지 반경 12블록 안에서 구매하세요.");
-        int price;Loadouts.Weapon weapon=null;boolean primary=kind.equals("primary");
+        int price;Loadouts.Weapon weapon=null;boolean primary=kind.equals("primary");BaseDefenseFacility.Kind facility=null;
         switch(kind){
-            case "primary","secondary"->{weapon=(primary?catalog.primary():catalog.secondary()).stream().filter(w->w.id().equals(id)&&!w.commandOnly()).findFirst().orElseThrow(()->new IllegalArgumentException("구매 가능한 무기 ID가 아닙니다."));weapon.stack();price=config.price(primary,id);}
+            case "primary","secondary"->{if(wave<config.unlock(primary,id))throw new IllegalArgumentException(config.unlock(primary,id)+"웨이브부터 구매할 수 있습니다.");weapon=(primary?catalog.primary():catalog.secondary()).stream().filter(w->w.id().equals(id)&&!w.commandOnly()).findFirst().orElseThrow(()->new IllegalArgumentException("구매 가능한 무기 ID가 아닙니다."));weapon.stack();price=config.price(primary,id);}
+            case "facility"->{facility=BaseDefenseFacility.Kind.parse(id);if(wave<facilities.unlock(facility))throw new IllegalArgumentException(facilities.unlock(facility)+"웨이브부터 구매할 수 있습니다.");price=facilities.price(facility);}
             case "repair"->{if(health>=maxHealth)throw new IllegalArgumentException("기지 내구도가 가득 찼습니다.");price=config.repairPrice;}
             case "fortify"->{if(fortifications>=3)throw new IllegalArgumentException("방벽 강화는 최대 3회입니다.");price=config.fortifyPrice;}
             case "medical"->{if(medical)throw new IllegalArgumentException("의무시설이 이미 설치되어 있습니다.");price=config.medicalPrice;}
             default->throw new IllegalArgumentException("알 수 없는 상품입니다.");
         }
         if(money.get(p.getUUID())<price)throw new IllegalArgumentException("돈이 부족합니다. 필요 $"+price);
-        if(weapon!=null){LobbyManager.grantDefenseWeapon(p,weapon,primary?0:40);bought.get(p.getUUID())[primary?0:1]=weapon;}
-        else switch(kind){case "repair"->health=Math.min(maxHealth,health+250);case "fortify"->{maxHealth+=500;health+=500;fortifications++;}case "medical"->medical=true;default->{}}
+        if(facility!=null)facilities.buy(p,facility);
+        else if(weapon!=null){LobbyManager.grantDefenseWeapon(p,weapon,primary?0:40);bought.get(p.getUUID())[primary?0:1]=weapon;}
+        else switch(kind){case "repair"->{int amount=Math.min(maxHealth-health,250);health+=amount;repaired(amount);}case "fortify"->{maxHealth+=500;health+=500;fortifications++;}case "medical"->medical=true;default->{}}
         money.compute(p.getUUID(),(key,balance)->balance-price);
         p.sendSystemMessage(Component.literal("구매 완료 · 잔액 $"+money.get(p.getUUID())));
     }
     private void clearEnemies(){
         for(var e:enemies)e.discard();enemies.clear();deployments.clear();
-        for(var chunk:chunks)level.getChunkSource().removeRegionTicket(TICKET,chunk,3,chunk);chunks.clear();
+        refreshChunks();
         blockedSince=-1;spawnWarning=false;
     }
-    public void close(){closed=true;clearEnemies();bar.removeAllPlayers();money.clear();bought.clear();}
+    public void close(){
+        closed=true;missions.endWave();facilities.close();clearEnemies();bar.removeAllPlayers();
+        for(var id:money.keySet()){var p=server.getPlayerList().getPlayer(id);if(p!=null)GungangNetwork.send(p,new GungangNetwork.DefenseShopView(ServerFiles.GSON.toJson(new BaseDefenseShop.View(session,false,false,false,0,0,0,false,"경기 종료",0,List.of()))));}
+        money.clear();bought.clear();shopSequences.clear();shopRequests.clear();
+    }
 }

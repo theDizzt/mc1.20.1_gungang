@@ -11,6 +11,13 @@ public final class BaseDefenseConfig {
     public int baseHealth=1000,maxEnemies=12,intermissionSeconds=30;
     public String enemyWeapon="";
     public Map<String,Integer> primaryPrices=new LinkedHashMap<>(),secondaryPrices=new LinkedHashMap<>();
+    public Map<String,Integer> primaryUnlocks=new LinkedHashMap<>(),secondaryUnlocks=new LinkedHashMap<>();
+    public int wallPrice=350,turretPrice=1200,supplyPrice=800;
+    public int wallUnlock=1,turretUnlock=3,supplyUnlock=2;
+    public int maxFacilities=24,facilitiesPerPlayer=6,buildRadius=64;
+    public int wallHealth=500,turretHealth=250,supplyHealth=200;
+    public int turretDamage=7,turretIntervalTicks=8,turretRange=24,supplyCooldownSeconds=30;
+    public int facilityRepairPrice=50,facilityRepairAmount=50;
     public static BaseDefenseConfig load(){
         Path path=ServerFiles.root().resolve("server/base-defense.json");
         try{
@@ -18,14 +25,23 @@ public final class BaseDefenseConfig {
             if(Files.exists(path))c=ServerFiles.GSON.fromJson(Files.readString(path,StandardCharsets.UTF_8),BaseDefenseConfig.class);
             else {c=new BaseDefenseConfig();Files.createDirectories(path.getParent());Files.writeString(path,ServerFiles.GSON.toJson(c),StandardCharsets.UTF_8);}
             if(c==null)throw new IllegalArgumentException("빈 설정");
-            for(int n:new int[]{c.startingMoney,c.killReward,c.waveReward,c.missionReward,c.primaryPrice,c.secondaryPrice,c.repairPrice,c.fortifyPrice,c.medicalPrice})
+            for(int n:new int[]{c.startingMoney,c.killReward,c.waveReward,c.missionReward,c.primaryPrice,c.secondaryPrice,c.repairPrice,c.fortifyPrice,c.medicalPrice,c.wallPrice,c.turretPrice,c.supplyPrice})
                 if(n<0||n>1000000)throw new IllegalArgumentException("금액은 0~1000000");
             if(c.baseHealth<100||c.baseHealth>1000000||c.maxEnemies<1||c.maxEnemies>32||c.intermissionSeconds<5||c.intermissionSeconds>300)
                 throw new IllegalArgumentException("기지 체력 100~1000000, 동시 적 1~32, 정비 5~300초");
             if(c.primaryPrices==null||c.secondaryPrices==null||c.enemyWeapon==null)throw new IllegalArgumentException("null 설정");
             for(var prices:List.of(c.primaryPrices,c.secondaryPrices))for(var n:prices.values())if(n==null||n<0||n>1000000)throw new IllegalArgumentException("잘못된 무기 가격");
+            if(c.primaryUnlocks==null||c.secondaryUnlocks==null)throw new IllegalArgumentException("해금 설정은 null일 수 없습니다.");
+            for(var unlocks:List.of(c.primaryUnlocks,c.secondaryUnlocks))for(var n:unlocks.values())if(n==null||n<1||n>16)throw new IllegalArgumentException("무기 해금 웨이브는 1~16");
+            for(int n:new int[]{c.wallUnlock,c.turretUnlock,c.supplyUnlock})if(n<1||n>16)throw new IllegalArgumentException("시설 해금 웨이브는 1~16");
+            for(int n:new int[]{c.wallHealth,c.turretHealth,c.supplyHealth})if(n<1||n>1024)throw new IllegalArgumentException("시설 체력은 1~1024");
+            if(c.facilityRepairPrice<0||c.facilityRepairPrice>1000000||c.facilityRepairAmount<1||c.facilityRepairAmount>1024)throw new IllegalArgumentException("시설 수리 가격 0~1000000, 수리량 1~1024");
+            if(c.maxFacilities<1||c.maxFacilities>32||c.facilitiesPerPlayer<1||c.facilitiesPerPlayer>12||c.buildRadius<12||c.buildRadius>128
+                    ||c.turretDamage<1||c.turretDamage>1000||c.turretIntervalTicks<4||c.turretIntervalTicks>200||c.turretRange<4||c.turretRange>48||c.supplyCooldownSeconds<5||c.supplyCooldownSeconds>600)
+                throw new IllegalArgumentException("시설 설정 범위: 전체 1~32, 개인 1~12, 반경 12~128, 포탑 피해 1~1000/간격 4~200틱/사거리 4~48, 보급 5~600초");
             return c;
         }catch(java.io.IOException|RuntimeException e){throw new IllegalArgumentException("기지방어 설정: "+e.getMessage(),e);}
     }
     public int price(boolean primary,String id){return (primary?primaryPrices:secondaryPrices).getOrDefault(id,primary?primaryPrice:secondaryPrice);}
+    public int unlock(boolean primary,String id){return (primary?primaryUnlocks:secondaryUnlocks).getOrDefault(id,1);}
 }

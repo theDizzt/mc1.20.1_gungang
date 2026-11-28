@@ -1223,6 +1223,7 @@ public final class LobbyManager {
         equipment(p, true); refreshTeammates(p);
     }
     private static void equipment(ServerPlayer p, boolean show) {
+        if(show&&MatchManager.baseDefense()!=null&&MatchManager.baseDefense().participant(p)){MatchManager.baseDefense().shop(p);return;}
         var e = PLAYERS.get(p.getUUID());
         boolean allowed = loadouts != null && canChoose(p);
         if (show && allowed) {
