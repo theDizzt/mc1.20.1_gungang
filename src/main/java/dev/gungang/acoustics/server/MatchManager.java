@@ -116,7 +116,7 @@ public final class MatchManager {
         started=ZonedDateTime.now();
         for (var p:s.getPlayerList().getPlayers()) ledger.add(p.getUUID(),ProgressionService.name(p),freeForAll!=null&&freeForAll.participant(p.getUUID())?p.getUUID().toString():LobbyManager.team(p.getUUID()));
         alphaOnPoint=bravoOnPoint=false;
-        bots=deathmatch!=null||freeForAll!=null||normandy!=null||escort!=null||bomb!=null||propHunt!=null||arena.capture()!=null&&normandy==null&&bomb==null&&escort==null&&freeForAll==null;
+        bots=baseDefense!=null||deathmatch!=null||freeForAll!=null||normandy!=null||escort!=null||bomb!=null||propHunt!=null||arena.capture()!=null&&normandy==null&&bomb==null&&escort==null&&freeForAll==null;
         if(bots)BotManager.prepare(s,arena);else BotManager.close();
         floor.prepare(s,arena);
         NormandyBeacon.get(s).activate(s,arena,0);
@@ -129,6 +129,8 @@ public final class MatchManager {
         if(baseDefense!=null){
             if(running){baseDefense.start();ticks++;for(var p:server.getPlayerList().getPlayers())if(baseDefense.participant(p))ledger.played(p.getUUID());}
             baseDefense.tick(running);
+            // Defending AI bots, after the match tick (which may have just finished the match).
+            if(bots&&map!=null){BotManager.tick(running);if(running&&map!=null)for(var id:BotManager.activeIds())ledger.played(id);}
             if(map!=null&&server.getTickCount()%4==0)send(snapshot(false,"",preparationSeconds));
             return;
         }
@@ -375,6 +377,7 @@ public final class MatchManager {
     /** The mission bots of {@code team} work toward in the running mode, or null (team deathmatch). */
     static BotObjective botObjective(String team,int slot){
         if(map==null||!bots||deathmatch!=null||freeForAll!=null)return null;
+        if(baseDefense!=null)return baseDefense.botObjective();
         if(bomb!=null)return bomb.game.phase()==BombGame.Phase.PREPARING||bomb.activePlay()?bomb.objective(team,slot):null;
         if(escort!=null) {
             if(!escort.game.winner.isEmpty())return null;

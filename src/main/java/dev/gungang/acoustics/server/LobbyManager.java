@@ -529,7 +529,7 @@ public final class LobbyManager {
         if(arena.propHunt()!=null)return List.of("PROP_HUNT");
         var modes=new ArrayList<>(arena.freeForAll()!=null?(arena.bomb()!=null?List.of("BOMB","FREE_FOR_ALL","DEATHMATCH"):List.of("FREE_FOR_ALL","DEATHMATCH")):arena.escort()!=null?List.of("ESCORT","DEATHMATCH"):LobbyRules.modes(arena.normandy() != null, arena.capture() != null, arena.bomb() != null));
         if(PropHuntRules.supported(arena))modes.add("PROP_HUNT");
-        if(DeathmatchRules.supported(arena))modes.add(BaseDefenseMatch.MODE);
+        if(BaseDefenseMatch.supported(arena))modes.add(BaseDefenseMatch.MODE);
         return modes;
     }
     /** Random selection keeps to a map's own modes; prop hunt on an ordinary map needs a deliberate pick. */
@@ -629,7 +629,7 @@ public final class LobbyManager {
         return BaseDefenseMatch.arena(files.maps().stream().filter(m->m.id().equals(id)).findFirst().orElseThrow(()->new IllegalArgumentException("없는 맵 ID: "+id)));
     }
     private static void normalizeMode() {
-        if(selectedMode.equals(BaseDefenseMatch.MODE)&&DeathmatchRules.supported(selectedArena()))return;
+        if(selectedMode.equals(BaseDefenseMatch.MODE)&&BaseDefenseMatch.supported(selectedArena()))return;
         var arena=selectedArena();
         if(arena!=null&&modes(arena).contains(selectedMode))return;
         if(arena!=null&&arena.propHunt()!=null){selectedMode="PROP_HUNT";return;}
@@ -751,6 +751,7 @@ public final class LobbyManager {
     private static void prepareReady(ArenaMap arena,DeathmatchRules deathmatch,EscortRoute route){
         // Validate guns, economy and spawn distance before changing lobby state.
         var preparedDefense=selectedMode.equals(BaseDefenseMatch.MODE)?new BaseDefenseMatch(server,arena):null;
+        if(preparedDefense!=null)defensePreparationSeconds=preparedDefense.config.preparationSeconds;
         activeMode=selectedMode;activeMap=arena;
         if(defenseMode())for(var p:server.getPlayerList().getPlayers()){
             var e=PLAYERS.get(p.getUUID());if(e!=null&&(e.team.equals("ALPHA")||e.team.equals("BRAVO"))){setTeam(p,"ALPHA");e.primary="";e.secondary="";}
@@ -768,7 +769,7 @@ public final class LobbyManager {
             clearInventory(p,e);
             teleportSpawn(p, e); p.setGameMode(e.team.equals("SPECTATOR") ? GameType.SPECTATOR : GameType.byName(activeMap.gameMode()));
             if (!e.team.equals("SPECTATOR")) {
-                if(MatchManager.baseDefense()!=null){MatchManager.baseDefense().equip(p);p.sendSystemMessage(Component.literal("기지방어 · 시작 자금으로 /gungang defense shop 에서 무기를 구매하세요."));continue;}
+                if(MatchManager.baseDefense()!=null){MatchManager.baseDefense().equip(p);p.sendSystemMessage(Component.literal("기지방어 · 무기 선택 키 또는 /gungang defense shop 으로 상점을 열어 무기를 구매하세요. 1웨이브 시작 전에는 잔액이 마이너스가 되어도 구매할 수 있습니다."));continue;}
                 if(MatchManager.propHunt()!=null){MatchManager.propHunt().equip(p);equipment(p,false);continue;}
                 String[] choice=choices.get(p.getUUID());
                 var primary=catalog().primary().stream().filter(w->w.id().equals(choice[0])).findFirst().orElse(catalog().primary().get(0));
@@ -791,7 +792,10 @@ public final class LobbyManager {
         if(phase.equals("RUNNING")&&e.team.equals("BRAVO")&&activeMap.normandy()!=null) spawn=MatchManager.attackSpawn();
         p.stopRiding(); p.teleportTo(level(activeMap), spawn.x(), spawn.y(), spawn.z(), spawn.yaw(), spawn.pitch()); p.fallDistance = 0;
     }
+    /** 기지방어 countdown before wave 1, from base-defense.json of the match being prepared. */
+    private static int defensePreparationSeconds=60;
     public static int preparationSeconds(ArenaMap arena) {
+        if(defenseMode())return defensePreparationSeconds;
         if(arena.propHunt()!=null)return 0;if(arena.freeForAll()!=null)return 0;if(arena.bomb()!=null)return arena.bomb().preparationSeconds();
         Integer custom=options().game().preparation(activeMode);
         return custom!=null?custom:arena.normandy()==null?30:45;
@@ -799,6 +803,8 @@ public final class LobbyManager {
     /** The mode of the match being prepared or played (the lobby's selection may differ once it closes). */
     private static String activeMode="CONTROL";
     static boolean defenseMode(){return activeMode.equals(BaseDefenseMatch.MODE);}
+    /** 기지방어 in the lobby's selection (lobby) or the match being prepared or played: every bot defends on ALPHA. */
+    static boolean defenseBots(){return (phase.equals("LOBBY")?selectedMode:activeMode).equals(BaseDefenseMatch.MODE);}
     /**
      * Whether the current match plays 랜덤 무기 (weapons change every few minutes). True from preparation on, before
      * WeaponRotation starts, so loadouts handed out at match start already know it.

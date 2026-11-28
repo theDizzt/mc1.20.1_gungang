@@ -78,6 +78,8 @@ public final class BotManager {
     static String side(LivingEntity entity){
         var ffa=MatchManager.freeForAll();
         if(ffa!=null)return ffa.participant(entity.getUUID())?"FFA:"+entity.getUUID():"";
+        // 기지방어 soldiers are the attacking side the defending bots fight.
+        if(entity instanceof BaseDefenseSoldier)return MatchManager.baseDefense()!=null?"BRAVO":"";
         var a=agent(entity);if(a!=null)return a.team;
         return entity instanceof ServerPlayer p?LobbyManager.team(p.getUUID()):"";
     }
@@ -106,6 +108,7 @@ public final class BotManager {
     static String lobbyTeam(){return lobby.isEmpty()?chooseTeam(-1):lobbyTeam(lobby.keySet().iterator().next());}
     /** An admin's choice, or the smaller team counting players and the bots before this one. */
     static String lobbyTeam(int slot){
+        if(LobbyManager.defenseBots())return "ALPHA"; // 기지방어: bots join the defenders, never the attacking soldiers
         String chosen=lobby.getOrDefault(slot,"");if(!chosen.isEmpty())return chosen;
         return chooseTeam(slot);
     }
@@ -152,6 +155,7 @@ public final class BotManager {
         requireLobby();int slot=BotDatabase.slot(id);
         if(!lobby.containsKey(slot))throw new IllegalStateException("로비에 추가된 봇이 아닙니다.");
         if(!Set.of("ALPHA","BRAVO").contains(value))throw new IllegalArgumentException("봇은 ALPHA / BRAVO에만 배치할 수 있습니다.");
+        if(LobbyManager.defenseBots()&&!value.equals("ALPHA"))throw new IllegalArgumentException("기지방어에서 봇은 방어팀(ALPHA)에만 배치할 수 있습니다.");
         lobby.put(slot,value);
         TeamPoints.STATE.join(id,value);
     }
@@ -372,7 +376,7 @@ public final class BotManager {
         if(arena==null||agents.isEmpty())return;
         var victim=event.getEntity();
         // Callouts: every bot on the victim's side learns that a teammate is under fire.
-        if(BotEntity.participant(victim)&&event.getSource().getEntity() instanceof LivingEntity attacker&&BotEntity.participant(attacker)){
+        if(BotEntity.participant(victim)&&event.getSource().getEntity() instanceof LivingEntity attacker&&(BotEntity.participant(attacker)||attacker instanceof BaseDefenseSoldier)){
             String side=side(victim);
             for(var a:agents)if(a.team.equals(side))a.allyHit(victim,attacker);
         }

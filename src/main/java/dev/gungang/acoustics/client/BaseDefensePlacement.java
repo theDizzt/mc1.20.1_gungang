@@ -18,6 +18,8 @@ public final class BaseDefensePlacement {
         if(!view.session().equals(session)){session=view.session();sequence=0;selected="";}
         sequence=Math.max(sequence,view.sequence());waiting=0;if(view.placed())selected="";
     }
+    /** A 기지방어 match this client takes part in (the server has sent its shop session). */
+    static boolean active(){return session!=null;}
     static void request(String action,String kind,String id){if(session!=null)GungangNetwork.CHANNEL.sendToServer(new GungangNetwork.DefenseShopAction(session,++sequence,action,kind,id));}
     static void select(String kind){selected=kind;waiting=0;arming=4;useHeld=false;}
     @SubscribeEvent(priority=EventPriority.HIGHEST) public static void input(net.minecraftforge.client.event.InputEvent.InteractionKeyMappingTriggered event){

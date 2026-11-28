@@ -6,9 +6,9 @@ import java.util.*;
 
 /** Independent economy; reloaded once before each match, never during a purchase. */
 public final class BaseDefenseConfig {
-    public int startingMoney=1000,killReward=100,waveReward=300,missionReward=500;
+    public int startingMoney=0,killReward=100,waveReward=300,missionReward=500;
     public int primaryPrice=600,secondaryPrice=300,repairPrice=250,fortifyPrice=700,medicalPrice=900;
-    public int baseHealth=1000,maxEnemies=12,intermissionSeconds=30;
+    public int baseHealth=1000,maxEnemies=12,intermissionSeconds=60,preparationSeconds=60;
     public String enemyWeapon="";
     public Map<String,Integer> primaryPrices=new LinkedHashMap<>(),secondaryPrices=new LinkedHashMap<>();
     public Map<String,Integer> primaryUnlocks=new LinkedHashMap<>(),secondaryUnlocks=new LinkedHashMap<>();
@@ -29,8 +29,8 @@ public final class BaseDefenseConfig {
             if(c==null)throw new IllegalArgumentException("빈 설정");
             for(int n:new int[]{c.startingMoney,c.killReward,c.waveReward,c.missionReward,c.primaryPrice,c.secondaryPrice,c.repairPrice,c.fortifyPrice,c.medicalPrice,c.wallPrice,c.turretPrice,c.supplyPrice})
                 if(n<0||n>1000000)throw new IllegalArgumentException("금액은 0~1000000");
-            if(c.baseHealth<100||c.baseHealth>1000000||c.maxEnemies<1||c.maxEnemies>32||c.intermissionSeconds<5||c.intermissionSeconds>300)
-                throw new IllegalArgumentException("기지 체력 100~1000000, 동시 적 1~32, 정비 5~300초");
+            if(c.baseHealth<100||c.baseHealth>1000000||c.maxEnemies<1||c.maxEnemies>32||c.intermissionSeconds<5||c.intermissionSeconds>300||c.preparationSeconds<5||c.preparationSeconds>300)
+                throw new IllegalArgumentException("기지 체력 100~1000000, 동시 적 1~32, 정비·준비 5~300초");
             if(c.primaryPrices==null||c.secondaryPrices==null||c.enemyWeapon==null)throw new IllegalArgumentException("null 설정");
             for(var prices:List.of(c.primaryPrices,c.secondaryPrices))for(var n:prices.values())if(n==null||n<0||n>1000000)throw new IllegalArgumentException("잘못된 무기 가격");
             if(c.primaryUnlocks==null||c.secondaryUnlocks==null)throw new IllegalArgumentException("해금 설정은 null일 수 없습니다.");
