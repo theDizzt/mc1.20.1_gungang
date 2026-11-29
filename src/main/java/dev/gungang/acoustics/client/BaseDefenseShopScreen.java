@@ -50,13 +50,24 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
     private int totalRows(){return (rows().size()+perRow()-1)/perRow();}
     private int maxScroll(){return Math.max(0,totalRows()-visibleRows());}
     private void scrollTo(int next){next=Math.max(0,Math.min(maxScroll(),next));if(next!=scroll){scroll=next;rebuildWidgets();}}
-    private void buy(BaseDefenseShop.Row row){pending=true;waitTicks=0;BaseDefensePlacement.request("buy",row.kind(),row.id());rebuildWidgets();}
+    /**
+     * Buying does not lock the shop: every click is its own purchase (the server checks money and limits each time),
+     * so blocks, grenades and magazines can be bought in quick succession. Shift-click buys five at once.
+     * Weapons, bought only once, still wait for the answer.
+     */
+    private void buy(BaseDefenseShop.Row row){
+        if(weaponRow(row)){pending=true;waitTicks=0;BaseDefensePlacement.request("buy",row.kind(),row.id());rebuildWidgets();return;}
+        int times=hasShiftDown()?5:1;
+        for(int i=0;i<times;i++)BaseDefensePlacement.request("buy",row.kind(),row.id());
+    }
     /** Buy / equip / equipped, under a primary's tile or row. */
     private void equipButton(BaseDefenseShop.Row row,int x,int y,int w,int h){
         if(row.equipped())button("장착 중",x,y,w,h,false,TacticalStyle.GOLD,()->{});
         else if(row.owned())button("장착",x,y,w,h,!pending,READY,()->{pending=true;waitTicks=0;BaseDefensePlacement.request("equip",row.kind(),row.id());rebuildWidgets();});
         else button(pending?"대기":"구매 $"+row.price(),x,y,w,h,!pending&&row.available(),ACCENT,()->buy(row));
     }
+    /** Weapons are bought once and then equipped; supplies (blocks, grenades ...) can be bought again up to their limit. */
+    private static boolean weaponRow(BaseDefenseShop.Row row){return row.kind().equals("primary")||row.kind().equals("secondary");}
     private void place(BaseDefenseShop.Row row){BaseDefensePlacement.select(row.id());minecraft.setScreen(null);}
     @Override protected void init(){
         boolean focused=search!=null&&search.isFocused();int l=areaLeft(),w=areaWidth();
@@ -78,13 +89,13 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
                 int cols=columns(),x=l+(i%cols)*(tileWidth()+GAP),y=TOP+(i/cols)*(tileHeight()+GAP);
                 boolean facility=row.kind().equals("facility")||row.kind().equals("supply"),weapon=row.kind().equals("primary")||row.kind().equals("secondary");
                 var tile=new Tile(x,y,tileWidth(),facility||weapon?tileHeight()-18:tileHeight(),row);
-                tile.active=!pending&&row.available()&&!row.owned();addRenderableWidget(tile);
+                tile.active=!pending&&row.available()&&!(weapon&&row.owned());addRenderableWidget(tile);
                 // Primaries: the price buys (into the owned list), the button under the tile puts an owned one in hand.
                 if(weapon)equipButton(row,x,y+tileHeight()-16,tileWidth(),16);
                 if(facility)button((row.kind().equals("supply")?"장착 (":"배치 (")+row.stock()+")",x,y+tileHeight()-16,tileWidth(),16,!pending&&row.stock()>0&&!row.id().equals("60"),READY,()->{if(row.kind().equals("supply"))BaseDefensePlacement.request("equip","supply",row.id());else place(row);});
             }else{
                 int y=TOP+i*42;
-                button(pending?"대기":row.owned()&&(row.kind().equals("primary")||row.kind().equals("secondary"))?"보유":"$"+row.price(),l+w-70,y+3,70,18,!pending&&row.available()&&!row.owned(),ACCENT,()->buy(row));
+                button(pending?"대기":row.owned()&&(row.kind().equals("primary")||row.kind().equals("secondary"))?"보유":"$"+row.price(),l+w-70,y+3,70,18,!pending&&row.available()&&!(weaponRow(row)&&row.owned()),ACCENT,()->buy(row));
                 if(row.kind().equals("primary")||row.kind().equals("secondary"))equipButton(row,l+w-70,y+23,70,16);
                 if(row.kind().equals("facility")||row.kind().equals("supply"))button((row.kind().equals("supply")?"장착 (":"배치 (")+row.stock()+")",l+w-70,y+23,70,16,!pending&&row.stock()>0&&!row.id().equals("60"),READY,()->{if(row.kind().equals("supply"))BaseDefensePlacement.request("equip","supply",row.id());else place(row);});
             }

@@ -59,7 +59,7 @@ public final class BaseDefenseConfig {
     }
     public int price(boolean primary,String id){return (primary?primaryPrices:secondaryPrices).getOrDefault(id,primary?primaryPrice:secondaryPrice);}
     public boolean sells(boolean primary,String id){var list=primary?shopPrimary:shopSecondary;return list==null||list.contains(id);}
-    public int ammoPrice(boolean primary,String id){Integer n=ammoPrices.get(id);return n!=null?n:Math.max(1,price(primary,id)/6);}
+    public int ammoPrice(boolean primary,String id){Integer n=ammoPrices.get(id);return n!=null?n:Math.max(1,price(primary,id)/12);}
     public boolean perRound(String id){return ammoPerRound.contains(id);}
     public int unlock(boolean primary,String id){return (primary?primaryUnlocks:secondaryUnlocks).getOrDefault(id,1);}
 }

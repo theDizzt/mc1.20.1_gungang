@@ -102,6 +102,16 @@ public final class BaseDefenseMatch {
         if(!participant(p)||!p.isAlive()||p.isSpectator())return;
         float actual=Math.min(amount,p.getMaxHealth()-p.getHealth());if(actual>0)count(p.getUUID(),"healMilli",Math.round(actual*1000));
     }
+    /**
+     * One ammunition unit's price. Pistols (except the Glock) and shotguns: 1/15 of the weapon's price, whatever
+     * base-defense.json says; everything else: its ammoPrices entry (or the default share).
+     */
+    int ammoPrice(boolean primary,Loadouts.Weapon w){
+        String category=w.category()==null?"":w.category(),name=w.name()==null?"":w.name();
+        boolean glock=name.contains("글록")||name.toLowerCase(Locale.ROOT).contains("glock");
+        if((category.equals("권총")&&!glock)||category.equals("산탄총"))return Math.max(1,config.price(primary,w.id())/15);
+        return config.ammoPrice(primary,w.id());
+    }
     // ---- team receipt ----
     private static final int RECEIPT_ROWS=60;
     private final int createdTick;
@@ -113,11 +123,12 @@ public final class BaseDefenseMatch {
     private String clock(){int s=Math.max(0,(server.getTickCount()-createdTick)/20);return String.format(Locale.ROOT,"%02d:%02d",s/60,s%60);}
     private void receipt(ServerPlayer p,String item,long price){
         spentTotal+=price;var totals=itemSpending.computeIfAbsent(item,k->new long[2]);totals[0]++;totals[1]+=price;
-        String name=p.getGameProfile().getName(),time=clock();var last=receipt.peekLast();
-        // Repeats in a row (turret rounds, ammo clicks) are one line with a count.
-        if(last!=null&&last.player().equals(name)&&last.item().equals(item))receipt.pollLast();
-        receipt.addLast(new BaseDefenseShop.Entry(time,name,item,last!=null&&last.player().equals(name)&&last.item().equals(item)?last.count()+1:1,
-                (last!=null&&last.player().equals(name)&&last.item().equals(item)?last.price():0)+price));
+        String name=p.getGameProfile().getName(),time=clock();
+        // Every purchase of one item by one player is a single line with a count and the total paid; buying it again
+        // moves the line to the top with the latest time.
+        BaseDefenseShop.Entry previous=null;
+        for(var it=receipt.iterator();it.hasNext();){var e=it.next();if(e.player().equals(name)&&e.item().equals(item)){previous=e;it.remove();break;}}
+        receipt.addLast(new BaseDefenseShop.Entry(time,name,item,previous==null?1:previous.count()+1,(previous==null?0:previous.price())+price));
         while(receipt.size()>RECEIPT_ROWS)receipt.pollFirst();
     }
     private BaseDefenseShop.Receipt receiptView(){
@@ -473,9 +484,12 @@ public final class BaseDefenseMatch {
         int nightElapsed=WAVE_TICKS-remaining;
         // Spread over the night until the spawn deadline, but never more than MAX_SPAWN_GAP between two spawns
         // (a small roster comes out faster than the even pace instead of one every 10+ seconds).
-        int even=1+(int)((long)nightElapsed*totalScheduled/(WAVE_TICKS-SPAWN_STOP_TICKS)),paced=1+nightElapsed/MAX_SPAWN_GAP;
-        int due=Math.min(totalScheduled,Math.max(even,paced));
-        for(int attempts=0;!spawnStopped&&!pending.isEmpty()&&spawnedScheduled<due&&enemies.size()<255&&attempts<8;attempts++){
+        // Enemies come in groups of one per starting player (2 players: 2 at a time, 3 players: 3 ...); the groups are
+        // paced as single spawns used to be.
+        int group=Math.max(1,rosterPlayers),batches=(totalScheduled+group-1)/group;
+        int even=1+(int)((long)nightElapsed*batches/(WAVE_TICKS-SPAWN_STOP_TICKS)),paced=1+nightElapsed/MAX_SPAWN_GAP;
+        int due=Math.min(totalScheduled,Math.max(even,paced)*group);
+        for(int attempts=0;!spawnStopped&&!pending.isEmpty()&&spawnedScheduled<due&&enemies.size()<255&&attempts<Math.max(8,group);attempts++){
             if(spawnKind(pending.peekFirst(),0)){pending.removeFirst();spawnedScheduled++;blockedSince=-1;spawnWarning=false;}
             else {
                 if(blockedSince<0)blockedSince=elapsed;
@@ -702,7 +716,7 @@ public final class BaseDefenseMatch {
         syncAmmo(p);var state=ammo.get(p.getUUID());
         for(int i=0;i<2;i++){
             var w=bought.get(p.getUUID())[i];if(w==null)continue;
-            boolean primary=i==0;int price=config.ammoPrice(primary,w.id()),unit=unit(w);
+            boolean primary=i==0;int price=ammoPrice(primary,w),unit=unit(w);
             String what=config.perRound(w.id())?"1발":"1탄창 ("+unit+"발)";
             rows.add(new BaseDefenseShop.Row("ammo",primary?"primary":"secondary",w.name()+" 탄약",what+" · 예비 "+state[i*2+1]+"발",price,1,0,false,near&&affordable(balance,price)));
         }
@@ -748,7 +762,7 @@ public final class BaseDefenseMatch {
             case "ammo"->{
                 int index=id.equals("secondary")?1:0;weapon=bought.get(p.getUUID())[index];
                 if(weapon==null)throw new IllegalArgumentException("먼저 "+(index==0?"주무기":"보조무기")+"를 구매하세요.");
-                price=config.ammoPrice(index==0,weapon.id());
+                price=ammoPrice(index==0,weapon);
             }
             case "facility"->{facility=BaseDefenseFacility.Kind.parse(id);if(facility!=BaseDefenseFacility.Kind.SUPPLY)throw new IllegalArgumentException("방벽과 터렛은 보조무기 탭에서 구매하세요.");if(wave<facilities.unlock(facility))throw new IllegalArgumentException(facilities.unlock(facility)+"웨이브부터 구매할 수 있습니다.");price=facilities.price(facility);}
             case "repair"->{if(objectives.nearest(p.position()).health>=objectives.nearest(p.position()).maximum)throw new IllegalArgumentException("기지 내구도가 가득 찼습니다.");price=config.repairPrice;}
