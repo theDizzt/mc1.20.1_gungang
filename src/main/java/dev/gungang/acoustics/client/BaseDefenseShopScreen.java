@@ -42,7 +42,7 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
     private int tileHeight(){return Math.max(56,Math.min(tileWidth(),90));}
     private int gridRows(){return Math.max(1,(areaBottom()-TOP+GAP)/(tileHeight()+GAP));}
     private int capacity(){return grid?columns()*gridRows():listCapacity();}
-    private List<BaseDefenseShop.Row> rows(){String needle=query.toLowerCase(Locale.ROOT);return view.rows().stream().filter(r->r.kind().equals(category)&&(r.name().toLowerCase(Locale.ROOT).contains(needle)||r.id().contains(needle))).toList();}
+    private List<BaseDefenseShop.Row> rows(){String needle=query.toLowerCase(Locale.ROOT);return view.rows().stream().filter(r->(r.kind().equals(category)||category.equals("secondary")&&r.kind().equals("supply"))&&(r.name().toLowerCase(Locale.ROOT).contains(needle)||r.id().contains(needle))).toList();}
     private int pages(){return Math.max(1,(rows().size()+capacity()-1)/capacity());}
     private void buy(BaseDefenseShop.Row row){pending=true;waitTicks=0;BaseDefensePlacement.request("buy",row.kind(),row.id());rebuildWidgets();}
     private void place(BaseDefenseShop.Row row){BaseDefensePlacement.select(row.id());minecraft.setScreen(null);}
@@ -64,14 +64,14 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
             var row=rows.get(page*capacity+i);
             if(grid){
                 int cols=columns(),x=l+(i%cols)*(tileWidth()+GAP),y=TOP+(i/cols)*(tileHeight()+GAP);
-                boolean facility=row.kind().equals("facility");
+                boolean facility=row.kind().equals("facility")||row.kind().equals("supply");
                 var tile=new Tile(x,y,tileWidth(),facility?tileHeight()-18:tileHeight(),row);
                 tile.active=!pending&&row.available();addRenderableWidget(tile);
-                if(facility)button("배치 ("+row.stock()+")",x,y+tileHeight()-16,tileWidth(),16,!pending&&row.stock()>0,READY,()->place(row));
+                if(facility)button((row.kind().equals("supply")?"장착 (":"배치 (")+row.stock()+")",x,y+tileHeight()-16,tileWidth(),16,!pending&&row.stock()>0&&!row.id().equals("60"),READY,()->{if(row.kind().equals("supply"))BaseDefensePlacement.request("equip","supply",row.id());else place(row);});
             }else{
                 int y=TOP+i*42;
                 button(pending?"대기":"$"+row.price(),l+w-70,y+3,70,18,!pending&&row.available(),ACCENT,()->buy(row));
-                if(row.kind().equals("facility"))button("배치 ("+row.stock()+")",l+w-70,y+23,70,16,!pending&&row.stock()>0,READY,()->place(row));
+                if(row.kind().equals("facility")||row.kind().equals("supply"))button((row.kind().equals("supply")?"장착 (":"배치 (")+row.stock()+")",l+w-70,y+23,70,16,!pending&&row.stock()>0&&!row.id().equals("60"),READY,()->{if(row.kind().equals("supply"))BaseDefensePlacement.request("equip","supply",row.id());else place(row);});
             }
         }
         button("‹",l,height-48,28,18,page>0,MUTED,()->{page--;rebuildWidgets();});
@@ -141,8 +141,8 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
         }
         /** Weapons show their item (fetched as in the weapon selection); other kinds a large mark. */
         private void icon(GuiGraphics g,int x,int y,int w,int h){
-            boolean weapon=row.kind().equals("primary")||row.kind().equals("secondary");
-            var stack=weapon?PreviewCache.item(row.id(),row.kind().equals("primary")):null;
+            boolean weapon=row.kind().equals("primary")||row.kind().equals("secondary")||row.kind().equals("supply");
+            var stack=row.kind().equals("supply")&&row.id().equals("60")?new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_CHESTPLATE):row.kind().equals("supply")&&row.id().equals("61")?new net.minecraft.world.item.ItemStack(GadgetItems.DEFENSE_BLOCK.get()):weapon?PreviewCache.item(row.id().equals("default")?"82":row.id(),row.kind().equals("primary")):null;
             if(stack!=null&&!stack.isEmpty()){
                 float scale=Math.max(1,Math.min((w-8)/16f,(h-14)/16f));
                 g.pose().pushPose();g.pose().translate(x+w/2f-8*scale,y+6+(h-6)/2f-8*scale,0);g.pose().scale(scale,scale,1);

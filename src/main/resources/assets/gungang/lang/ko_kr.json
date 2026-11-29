@@ -77,5 +77,6 @@
   "item.gungang.glue_gun": "글루건",
   "effect.gungang.glued": "접착",
   "entity.gungang_acoustics.glue_shot": "글루건 탄환",
-  "entity.gungang_acoustics.glue_pool": "글루 장판"
+  "entity.gungang_acoustics.glue_pool": "글루 장판",
+  "item.gungang.defense_block": "건설 블록"
 }

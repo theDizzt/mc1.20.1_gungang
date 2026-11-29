@@ -76,6 +76,7 @@ public final class GadgetManager {
             if(hunt!=null&&hunt.participant(p.getUUID())&&(!hunt.hunting()||hunt.frozen(p.getUUID())||hunt.hider(p.getUUID())))return;
             SurvivalGadgets.startJet(p,stack);return;
         }
+        if(kind.equals("defense_block")){var supplies=BaseDefenseSupplies.of(p);if(supplies!=null)try{supplies.placeBlock(p,stack);}catch(IllegalArgumentException e){p.displayClientMessage(Component.literal(e.getMessage()),true);}return;}
         if(CombatGadgets.use(p,stack,kind))return;
         if(GadgetItem.placement(kind)) {
             PREVIEW.put(p.getUUID(),new Preview(kind,p.getInventory().selected));GungangNetwork.send(p,new GungangNetwork.Gadget(kind,p));return;
@@ -145,11 +146,11 @@ public final class GadgetManager {
         if(kind.equals("turret")) {
             var pos=Turrets.target(p,Turrets.config.placementRange());
             if(!Turrets.valid(p,pos)){p.displayClientMessage(Component.literal("터렛은 블록·반블록 윗면에 설치할 수 있습니다. 위쪽 2×2×2 공간의 블록·물·다른 개체와 안전지대 여부를 확인하세요."),true);return;}
-            if(Turrets.owned(p.getUUID())!=null){p.displayClientMessage(Component.literal("터렛은 최대 1개만 설치할 수 있습니다."),true);return;}
+            if(BaseDefenseSupplies.of(p)!=null?BaseDefenseSupplies.placed(p,"turret")>=4:Turrets.owned(p.getUUID())!=null){p.displayClientMessage(Component.literal(BaseDefenseSupplies.of(p)!=null?"팀 전체 터렛은 최대 4개까지 설치할 수 있습니다.":"터렛은 최대 1개만 설치할 수 있습니다."),true);return;}
             var turret=GadgetItems.TURRET_ENTITY.get().create(p.serverLevel());if(turret==null)return;
             turret.setPos(pos.getX()+1,PlacementSurface.height(p.level(),pos),pos.getZ()+1);turret.setYRot(p.getYRot());turret.setup(p);
             if(!Turrets.claim(turret)){turret.discard();return;}
-            if(p.serverLevel().addFreshEntity(turret)){turret.deployment(stack);cancel(p);}
+            if(p.serverLevel().addFreshEntity(turret)){turret.deployment(stack);if(BaseDefenseSupplies.of(p)!=null)SecondaryRuntime.commit(p,stack);cancel(p);}
             else turret.discard();
             return;
         }
@@ -201,8 +202,8 @@ public final class GadgetManager {
         var pos=target(p,wall?GadgetConfig.barrier.range():GadgetConfig.mine.range());
         if(!valid(p,pos,wall,east)) {p.displayClientMessage(Component.literal("이 위치에는 설치할 수 없습니다."),true);return;}
         PLACED.values().removeIf(DeployableEntity::isRemoved);
-        long count=DeployableLedger.get(p.server).count(p.getUUID(),wall);
-        if(count>=(wall?GadgetConfig.barrier.maxPlaced():GadgetConfig.mine.maxPlaced())) {p.displayClientMessage(Component.literal(wall?"설치 가능한 방벽 개수를 초과했습니다.":"설치 가능한 지뢰 개수를 초과했습니다."),true);return;}
+        long count=BaseDefenseSupplies.of(p)!=null?BaseDefenseSupplies.placed(p,wall?"barrier":"landmine"):DeployableLedger.get(p.server).count(p.getUUID(),wall);
+        if(count>=(BaseDefenseSupplies.of(p)!=null?(wall?32:24):(wall?GadgetConfig.barrier.maxPlaced():GadgetConfig.mine.maxPlaced()))) {p.displayClientMessage(Component.literal(wall?"설치 가능한 방벽 개수를 초과했습니다.":"설치 가능한 지뢰 개수를 초과했습니다."),true);return;}
         var entity=GadgetItems.DEPLOYABLE.get().create(p.serverLevel());if(entity==null)return;
         entity.setPos(pos.getX()+.5,PlacementSurface.height(p.level(),pos),pos.getZ()+.5);entity.setup(p,wall,east);
         if(p.serverLevel().addFreshEntity(entity)) {track(entity);SecondaryRuntime.commit(p,stack);cancel(p);}else entity.discard();
@@ -229,6 +230,7 @@ public final class GadgetManager {
         p.getAttribute(Attributes.MOVEMENT_SPEED).removeModifier(SPEED);p.getAttribute(Attributes.ATTACK_SPEED).removeModifier(ATTACK);
     }
     public static void clearDeployables(ServerPlayer p) {
+        if(BaseDefenseSupplies.of(p)!=null)return;
         AirAssault.clear(p);
         cancel(p);BearTraps.clear(p);clearOwned(p.server,p.getUUID());
     }

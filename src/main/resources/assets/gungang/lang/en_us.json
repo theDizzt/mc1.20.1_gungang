@@ -77,5 +77,6 @@
   "item.gungang.glue_gun": "Glue Gun",
   "effect.gungang.glued": "Glued",
   "entity.gungang_acoustics.glue_shot": "Glue Round",
-  "entity.gungang_acoustics.glue_pool": "Glue Pool"
+  "entity.gungang_acoustics.glue_pool": "Glue Pool",
+  "item.gungang.defense_block": "Construction Block"
 }
