@@ -390,22 +390,33 @@ public final class BaseDefenseMatch {
                 var floor=new net.minecraft.core.BlockPos(x,y-1,z);var at=new Vec3(x+.5,y,z+.5);
                 if(objectives.excluded(at)||SafeZones.contains(level,at.x,at.y,at.z)||!level.getBlockState(floor).isFaceSturdy(level,floor,net.minecraft.core.Direction.UP)
                     ||!level.getFluidState(floor).isEmpty()||level.getBlockState(floor).is(net.minecraft.tags.BlockTags.LEAVES))continue;
-                enemy.moveTo(at.x,at.y,at.z,0,0);
-                if(!level.getWorldBorder().isWithinBounds(enemy.getBoundingBox())||!level.noCollision(enemy)||level.containsAnyLiquid(enemy.getBoundingBox()))continue;
-                if(enemy.kind()!=BaseDefenseRoster.Kind.PHANTOM){
-                    var path=enemy.getNavigation().createPath(net.minecraft.core.BlockPos.containing(site.position),2);
-                    if(path==null||!path.canReach())continue;
-                }
-                return true;
+                // No path test here: a mob not yet in the world is never on the ground, so ground navigation
+                // refuses every path for it. Stuck enemies are moved again by the correction pass in tick().
+                if(fits(enemy,at))return true;
             }
         }
         enemy.setPos(origin);return false;
     }
+    private boolean fits(BaseDefenseSoldier enemy,Vec3 at){
+        enemy.moveTo(at.x,at.y,at.z,0,0);
+        return level.getWorldBorder().isWithinBounds(enemy.getBoundingBox())&&level.noCollision(enemy)&&!level.containsAnyLiquid(enemy.getBoundingBox());
+    }
+    /**
+     * Like the 111 bee nest's bees: three fixed slots in a ring round an anchor, and the anchor itself when every slot
+     * is blocked, so a spawn always lands. The anchor is a configured entrance spawn (map data, known to be open).
+     */
+    private BaseDefensePlan.Entrance ringSpawn(BaseDefenseSoldier enemy){
+        var entrance=plan.entrances().get(level.random.nextInt(plan.entrances().size()));var anchor=entrance.spawn().vector();
+        var chunk=new net.minecraft.world.level.ChunkPos(net.minecraft.core.BlockPos.containing(anchor));holdChunk(chunk);level.getChunk(chunk.x,chunk.z);
+        int first=level.random.nextInt(3);
+        for(int i=0;i<3;i++){double a=(first+i)*2.1;if(fits(enemy,anchor.add(Math.cos(a)*1.5,0,Math.sin(a)*1.5)))return entrance;}
+        enemy.moveTo(anchor.x,anchor.y,anchor.z,0,0);return entrance;
+    }
     private boolean spawnKind(BaseDefenseRoster.Kind kind,int stage){
         if(enemies.size()>=255)return false;
         var enemy=createMonster(kind,stage,base());if(enemy==null)return false;
-        if(!randomGround(enemy)){enemy.discard();return false;}
-        if(level.addFreshEntity(enemy)){enemies.add(enemy);deployments.put(enemy,new Deployment(plan.entrances().get(0),enemy.position()));if(stage==0)count(null,"spawned",1);return true;}
+        var entrance=randomGround(enemy)?plan.entrances().get(0):ringSpawn(enemy);
+        if(level.addFreshEntity(enemy)){enemies.add(enemy);deployments.put(enemy,new Deployment(entrance,enemy.position()));if(stage==0)count(null,"spawned",1);return true;}
         enemy.discard();return false;
     }
     private BaseDefenseSoldier createMonster(BaseDefenseRoster.Kind kind,int stage,Vec3 position){
