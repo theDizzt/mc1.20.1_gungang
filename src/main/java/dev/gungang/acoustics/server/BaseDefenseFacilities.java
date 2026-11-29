@@ -69,8 +69,8 @@ public final class BaseDefenseFacilities {
         var target=entities().stream().filter(e->e.getBoundingBox().clip(from,to).isPresent()&&p.hasLineOfSight(e)).min(Comparator.comparingDouble(p::distanceToSqr)).orElseThrow(()->new IllegalArgumentException("5블록 이내의 아군 시설을 바라보세요."));
         double amount=Math.min(config.facilityRepairAmount,target.getMaxHealth()-target.getHealth());
         if(amount<=0)throw new IllegalArgumentException("시설 내구도가 가득 찼습니다.");
-        match.spend(p,config.facilityRepairPrice);target.heal((float)amount);repaired.put(p.getUUID(),now+20);match.repaired(p,amount);
-        p.sendSystemMessage(Component.literal("시설 내구도 +"+(int)amount+" · $"+config.facilityRepairPrice+" 사용"));
+        match.spend(p,config.facilityRepairPrice,"시설 수리");target.heal((float)amount);repaired.put(p.getUUID(),now+20);match.repaired(p,amount);
+        p.displayClientMessage(Component.literal("시설 내구도 +"+(int)amount+" · $"+config.facilityRepairPrice+" 사용"),true);
     }
     public LivingEntity target(BaseDefenseSoldier soldier){return entities().stream().filter(e->soldier.distanceToSqr(e)<18*18&&soldier.hasLineOfSight(e)).min(Comparator.comparingDouble(soldier::distanceToSqr)).orElse(null);}
     public void tick(boolean fighting){

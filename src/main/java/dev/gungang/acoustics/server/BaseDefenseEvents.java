@@ -57,5 +57,16 @@ public final class BaseDefenseEvents {
         if(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer victim&&attacker instanceof net.minecraft.server.level.ServerPlayer player
                 &&victim!=player&&match.participant(victim)&&match.participant(player))event.setCanceled(true);
     }
+    /** TAB statistics: final damage a participant deals to an enemy soldier. */
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public static void damage(net.minecraftforge.event.entity.living.LivingDamageEvent event){
+        var match=MatchManager.baseDefense();if(match==null||event.isCanceled()||!(event.getEntity() instanceof BaseDefenseSoldier soldier))return;
+        if(DamageCredit.attacker(soldier,event.getSource()) instanceof net.minecraft.server.level.ServerPlayer player)match.damaged(player,soldier,event.getAmount());
+    }
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public static void heal(net.minecraftforge.event.entity.living.LivingHealEvent event){
+        var match=MatchManager.baseDefense();if(match==null||event.isCanceled()||!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player))return;
+        match.healed(player,event.getAmount());
+    }
     private BaseDefenseEvents(){}
 }

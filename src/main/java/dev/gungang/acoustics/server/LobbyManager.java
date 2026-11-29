@@ -418,7 +418,9 @@ public final class LobbyManager {
                 GungangNetwork.send(sender,new GungangNetwork.MapPreview(map.id(),image,error));return;
             }
             if(action.action().equals("weaponPreview")) {
-                if(loadouts==null||!canChoose(sender))return;
+                // The 기지방어 shop shows weapon icons too, though its players cannot choose loadouts.
+                boolean shop=MatchManager.baseDefense()!=null&&MatchManager.baseDefense().participant(sender);
+                if(loadouts==null||!shop&&!canChoose(sender))return;
                 var group=action.target().equals("primary")?catalog().primary():catalog().secondary();
                 var weapon=group.stream().filter(w->w.id().equals(action.value())).findFirst().orElse(null);
                 if(weapon!=null)GungangNetwork.send(sender,new GungangNetwork.WeaponPreview(action.target()+":"+weapon.id(),weapon.stack()));

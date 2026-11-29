@@ -100,6 +100,8 @@ public final class ProgressionService {
     private static boolean saveFailureReported;
     @SubscribeEvent public static void saving(net.minecraftforge.event.TickEvent.ServerTickEvent event){
         if(event.phase!=net.minecraftforge.event.TickEvent.Phase.END||database==null||event.getServer().getTickCount()%20!=0)return;
+        // player-db.json edited by hand while the server runs: reload it (instead of overwriting it later) and resend levels.
+        if(database.refresh()){for(var p:event.getServer().getPlayerList().getPlayers())sync(p);broadcastLevels(event.getServer());}
         boolean failed=database.saveFailure()!=null;
         if(failed&&!saveFailureReported)for(var p:event.getServer().getPlayerList().getPlayers())if(p.hasPermissions(2))
             p.sendSystemMessage(Component.literal("[GunGang] 플레이어 DB 저장에 실패해 재시도 중입니다. 서버 로그와 저장 공간을 확인하세요.").withStyle(net.minecraft.ChatFormatting.RED));

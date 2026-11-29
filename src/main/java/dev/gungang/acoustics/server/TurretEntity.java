@@ -94,7 +94,7 @@ public final class TurretEntity extends LivingEntity {
                 if(defense()){
                     var match=MatchManager.baseDefense();if(match==null){stopReload();return;}
                     int added=0;for(int i=0;i<rounds;i++){
-                        if(paidRounds==0)try{match.spend(p,1);paidRounds=4;}catch(IllegalArgumentException e){p.displayClientMessage(net.minecraft.network.chat.Component.literal(e.getMessage()),true);break;}
+                        if(paidRounds==0)try{match.spend(p,1,"터렛 탄약");paidRounds=4;}catch(IllegalArgumentException e){p.displayClientMessage(net.minecraft.network.chat.Component.literal(e.getMessage()),true);break;}
                         paidRounds--;added++;
                     }
                     entityData.set(AMMO,ammo()+added);

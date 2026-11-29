@@ -54,12 +54,49 @@ final class BaseDefenseHud {
         }
         ANIMS.keySet().removeIf(index->sites.stream().noneMatch(s->s.index()==index));
         MatchTimerHud.drawAt(g,state,0,16,true);
-        text(g,HudText.gungang("필드 "+view.field()+" / 처치 "+view.killed()),-62,21,.9f,0xFFE9E5D8,1);
-        text(g,HudText.gungang("$"+String.format(java.util.Locale.ROOT,"%,d",view.money())),62,21,.9f,0xFFFFD25A,-1);
-        text(g,HudText.gungang("ROUND "+view.wave()+"/"+view.waves()+(view.resting()?" · 준비":"")),0,34,.6f,0xFFFFFFFF,0);
+        // Left of the clock: enemies on the field and total kills, each a small label over its number.
+        FIELD.set(view.field(),now);KILLED.set(view.killed(),now);MONEY.set(view.money(),now);ROUND.set(view.wave(),now);
+        text(g,HudText.gungang("필드 위 몹"),-100,15,.55f,0xFFAAA99E,0);
+        text(g,HudText.gungang("총 처치"),-64,15,.55f,0xFFAAA99E,0);
+        pop(g,HudText.gungang(String.valueOf(view.field())),-100,26,1.05f,FIELD,now,0xFFE9E5D8,0xFFFF8A6A);
+        pop(g,HudText.gungang(String.valueOf(view.killed())),-64,26,1.05f,KILLED,now,0xFFE9E5D8,0xFF7BE08A);
+        // Right of the clock: the team's money, large, flashing green/red on income/spending with a rising delta.
+        text(g,HudText.gungang("팀 자금"),60,13,.55f,0xFFAAA99E,-1);
+        pop(g,HudText.gungang("$"+String.format(java.util.Locale.ROOT,"%,d",view.money())),60,20,1.45f,MONEY,now,0xFFFFD25A,MONEY.delta>=0?0xFF7BE08A:0xFFFF6A6A,-1);
+        float age=MONEY.age(now);
+        if(MONEY.delta!=0&&age<1.1f){
+            float fade=1-age/1.1f;int alpha=Math.max(4,(int)(255*fade));
+            var delta=HudText.gungang((MONEY.delta>0?"+$":"-$")+String.format(java.util.Locale.ROOT,"%,d",Math.abs(MONEY.delta)));
+            text(g,delta,62,12-age*10,.7f,(alpha<<24)|(MONEY.delta>0?0x7BE08A:0xFF6A6A),-1);
+        }
+        pop(g,HudText.gungang("ROUND "+view.wave()+"/"+view.waves()+(view.resting()?" · 준비":"")),0,34,.6f,ROUND,now,0xFFFFFFFF,0xFFFFD84A);
         g.pose().popPose();
         roster(g,view);
-        return top+Math.round(44*scale);
+        return top+Math.round(46*scale);
+    }
+    /** A shown number and when it last changed (for the pop and colour flash), with the size of the change. */
+    private static final class Value {
+        long value=Long.MIN_VALUE,delta;long changedAt=Long.MIN_VALUE;
+        void set(long next,long now){if(value!=Long.MIN_VALUE&&next!=value){delta=next-value;changedAt=now;}value=next;}
+        float age(long now){return changedAt==Long.MIN_VALUE?99:(now-changedAt)/1e9f;}
+    }
+    private static final Value FIELD=new Value(),KILLED=new Value(),MONEY=new Value(),ROUND=new Value();
+    private static void pop(GuiGraphics g,Component text,float x,float y,float size,Value value,long now,int color,int flash){pop(g,text,x,y,size,value,now,color,flash,0);}
+    /** Text that pops (grows, then settles over 0.3 s) and flashes {@code flash} for 0.6 s whenever its value changes. */
+    private static void pop(GuiGraphics g,Component text,float x,float y,float size,Value value,long now,int color,int flash,int align){
+        float age=value.age(now),grow=age<.3f?(1-age/.3f):0;float scale=size*(1+.35f*grow*grow);
+        int shown=age<.6f?mix(flash,color,age/.6f):color;
+        var font=Minecraft.getInstance().font;float w=font.width(text);
+        // Grow about the text's own anchor (centre, or the aligned edge) and its vertical middle.
+        float ax=align==0?x:align>0?x:x,dx=align==0?-w/2:align>0?-w:0;
+        g.pose().pushPose();g.pose().translate(ax,y+4.5f*size,0);g.pose().scale(scale,scale,1);
+        g.drawString(font,text,Math.round(dx)+1,-4+1,0xA0000000,false);g.drawString(font,text,Math.round(dx),-4,shown,false);
+        g.pose().popPose();
+    }
+    private static int mix(int a,int b,float t){
+        t=Math.max(0,Math.min(1,t));int out=0;
+        for(int shift=0;shift<=24;shift+=8){int ca=a>>shift&255,cb=b>>shift&255;out|=Math.round(ca+(cb-ca)*t)<<shift;}
+        return out;
     }
     private static void outline(GuiGraphics g,int x,int y,int w,int h,int color){
         g.fill(x,y,x+w,y+1,color);g.fill(x,y+h-1,x+w,y+h,color);g.fill(x,y,x+1,y+h,color);g.fill(x+w-1,y,x+w,y+h,color);
@@ -91,11 +128,12 @@ final class BaseDefenseHud {
         var lines=new java.util.ArrayList<Line>();
         for(var r:view.roster())lines.add(new Line(HudText.gungang(r.label()),HudText.gungang("×"+r.count()+(r.units()!=r.count()?" ("+r.units()+")":"")),0xFFE9E5D8));
         lines.add(null);
-        long total=view.killReward()+view.waveReward()+view.missionReward();
+        long total=view.killReward()+view.waveReward()+view.missionReward()+view.sideReward();
         lines.add(new Line(HudText.gungang("총 몹 수"),HudText.gungang(String.valueOf(view.totalMobs())),0xFFFFFFFF));
         lines.add(new Line(HudText.gungang("처치 보상"),HudText.gungang(money(view.killReward())),0xFFAAA99E));
-        lines.add(new Line(HudText.gungang("웨이브 보상"),HudText.gungang(money(view.waveReward())),0xFFAAA99E));
-        lines.add(new Line(HudText.gungang("임무 보상"),HudText.gungang(money(view.missionReward())),0xFFAAA99E));
+        lines.add(new Line(HudText.gungang("클리어 보너스"),HudText.gungang(money(view.waveReward())),0xFFAAA99E));
+        lines.add(new Line(HudText.gungang("처치 임무"),HudText.gungang(money(view.missionReward())),0xFFAAA99E));
+        lines.add(new Line(HudText.gungang("보조 임무"),HudText.gungang(money(view.sideReward())),0xFFAAA99E));
         lines.add(new Line(HudText.gungang("예상 합계"),HudText.gungang(money(total)),0xFFFFD25A));
         var title=HudText.gungang("ROUND "+view.wave()+" 편성"+(view.resting()?" · 다음":""));
         int inner=font.width(title);

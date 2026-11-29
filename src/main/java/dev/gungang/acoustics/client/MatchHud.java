@@ -118,7 +118,13 @@ public final class MatchHud {
             g.drawString(mc.font,label,cx+7,y+21,TacticalStyle.MUTED,false);
             HudText.drawTime(g,time,cx+w-7-HudText.timeWidth(time),y+21,0xFFFFFFFF);
             int height=g.guiHeight()-y-48;
-            if(state.bomb()!=null){
+            if(BaseDefenseTab.has(state)){
+                // 기지방어: the defenders' statistics beside a minimap, laid out like the bomb mode's.
+                int map=Math.max(0,Math.min(Math.min(200,height-14),(g.guiWidth()-16)/3)),width=Math.min(480,g.guiWidth()-16-map),left=Math.max(4,(g.guiWidth()-width-8-map)/2);
+                BaseDefenseTab.table(g,state,left,y+35,width,height,page);
+                BaseDefenseTab.minimap(g,state,left+width+8,y+35+13,map);
+            }
+            else if(state.bomb()!=null){
                 // Bomb mode: the scoreboard shares the width with a square minimap on its right.
                 int map=Math.max(0,Math.min(Math.min(180,height-14),(g.guiWidth()-16)/3)),width=Math.min(480,g.guiWidth()-16-map),left=Math.max(4,(g.guiWidth()-width-8-map)/2);
                 table(g,state,left,y+35,width,height,page);
@@ -134,6 +140,7 @@ public final class MatchHud {
     static int table(GuiGraphics g,MatchSnapshot value,int x,int y,int width,int height,int requestedPage) {
         if(value.point()!=null&&"PROP_HUNT".equals(value.point().mode()))return PropHuntClient.table(g,value,x,y,width,height,requestedPage);
         if(FreeForAllHud.is(value))return FreeForAllHud.table(g,value,x,y,width,height,requestedPage);
+        if(BaseDefenseTab.has(value))return BaseDefenseTab.table(g,value,x,y,width,height,requestedPage);
         int capacity=capacity(height),pages=tablePages(value,height),p=Math.min(requestedPage,pages-1);
         int half=(width-GAP)/2,shown=1;
         var options=value.options()==null?TeamOptions.defaults():value.options();
@@ -215,6 +222,7 @@ public final class MatchHud {
     private static int tablePages(MatchSnapshot value,int height) {
         if(value.point()!=null&&"PROP_HUNT".equals(value.point().mode()))return PropHuntClient.pages(value,height);
         if(FreeForAllHud.is(value))return FreeForAllHud.pages(value,height);
+        if(BaseDefenseTab.has(value))return BaseDefenseTab.pages(value,height);
         long count=Math.max(value.players().stream().filter(r->r.team().equals("ALPHA")).count(),value.players().stream().filter(r->r.team().equals("BRAVO")).count());
         int capacity=capacity(height);return Math.max(1,(int)((count+capacity-1)/capacity));
     }

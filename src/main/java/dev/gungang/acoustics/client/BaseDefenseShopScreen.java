@@ -49,8 +49,9 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
     @Override protected void init(){
         boolean focused=search!=null&&search.isFocused();int l=areaLeft(),w=areaWidth();
         button("임무",l+w-60,23,60,16,true,ACCENT,()->BaseDefensePlacement.request("mission","",""));
-        String[] keys={"primary","secondary","ammo","facility","upgrade"},names={"주무기","보조무기","탄약","배치 시설","기지 강화"};
+        String[] keys={"primary","secondary","ammo","facility","upgrade","receipt"},names={"주무기","보조무기","탄약","배치 시설","기지 강화","영수증"};
         for(int i=0;i<keys.length;i++){String key=keys[i];tabButton(names[i],l+i*(w/keys.length),58,w/keys.length-3,20,category.equals(key),()->{category=key;page=0;rebuildWidgets();});}
+        if(receipt()){closeButton(l+w-67,82,67,18);initReceipt(l,w);return;}
         int toggles=VIEW_BUTTON*2+4;
         search=new EditBox(font,l,82,w-72-toggles-6,18,Component.literal("이름 / ID 검색"));search.setMaxLength(64);search.setValue(query);
         search.setResponder(value->{query=value;page=0;rebuildWidgets();});addRenderableWidget(search);if(focused)setFocused(search);
@@ -83,18 +84,83 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
         if(++refresh>=40&&!pending){refresh=0;BaseDefensePlacement.request("refresh","","");}
     }
     @Override public boolean mouseScrolled(double x,double y,double delta){
+        if(receipt()){int next=Math.max(0,Math.min(receiptPages()-1,page+(delta<0?1:-1)));if(next!=page){page=next;rebuildWidgets();}return true;}
         int next=Math.max(0,Math.min(pages()-1,page+(delta<0?1:-1)));if(next!=page){page=next;rebuildWidgets();}return true;
     }
-    private String status(BaseDefenseShop.Row row){return view.wave()<row.unlock()?"W"+row.unlock()+" 해금":row.owned()?"보유":"";}
+    private static String taken(BaseDefenseShop.Row row){return row.takenBy()==null?"":row.takenBy();}
+    private String status(BaseDefenseShop.Row row){return view.wave()<row.unlock()?"W"+row.unlock()+" 해금":row.owned()?"보유":!taken(row).isEmpty()?"선점됨":"";}
+    // ---- receipt tab: purchases (newest first) on the left, totals and the items spent on most on the right ----
+    private boolean receipt(){return category.equals("receipt");}
+    private static final int RECEIPT_ROW=13;
+    private int receiptCapacity(){return Math.max(1,(areaBottom()-TOP)/RECEIPT_ROW-1);}
+    private int receiptPages(){var r=view.receipt();int n=r==null?0:r.entries().size();return Math.max(1,(n+receiptCapacity()-1)/receiptCapacity());}
+    private void initReceipt(int l,int w){
+        page=Math.min(page,receiptPages()-1);
+        button("‹",l,height-48,28,18,page>0,MUTED,()->{page--;rebuildWidgets();});
+        button("›",l+w-28,height-48,28,18,page+1<receiptPages(),MUTED,()->{page++;rebuildWidgets();});
+    }
+    private static String money(long value){return "$"+String.format(Locale.ROOT,"%,d",value);}
+    private void renderReceipt(GuiGraphics g,int l,int w){
+        var r=view.receipt();
+        int listW=Math.round(w*.62f),sideX=l+listW+10,sideW=w-listW-10,itemX=l+44+Math.round(listW*.28f);
+        g.fill(l,TOP-2,l+listW,areaBottom(),0xFF191C16);
+        g.drawString(font,HudText.gungang("시간"),l+5,TOP+1,DIM,false);
+        g.drawString(font,HudText.gungang("구매자"),l+44,TOP+1,DIM,false);
+        g.drawString(font,HudText.gungang("품목"),itemX,TOP+1,DIM,false);
+        var amount=HudText.gungang("금액");g.drawString(font,amount,l+listW-5-font.width(amount),TOP+1,DIM,false);
+        g.fill(l+4,TOP+11,l+listW-4,TOP+12,0x6655564C);
+        if(r==null||r.entries().isEmpty())g.drawString(font,HudText.gungang("아직 구매 기록이 없습니다."),l+5,TOP+16,MUTED,false);
+        else{
+            int cap=receiptCapacity();
+            for(int i=0;i<cap&&page*cap+i<r.entries().size();i++){
+                var e=r.entries().get(page*cap+i);int y=TOP+15+i*RECEIPT_ROW;
+                if(i%2==1)g.fill(l,y-2,l+listW,y+RECEIPT_ROW-2,0xFF1E211A);
+                g.drawString(font,HudText.gungang(e.time()),l+5,y,MUTED,false);
+                g.drawString(font,HudText.gungang(HudText.fitGungang(e.player(),itemX-l-48)),l+44,y,INK,false);
+                var price=HudText.gungang("-"+money(e.price()));
+                g.drawString(font,price,l+listW-5-font.width(price),y,0xFFE07A5F,false);
+                String item=e.item()+(e.count()>1?" ×"+e.count():"");
+                g.drawString(font,HudText.gungang(HudText.fitGungang(item,Math.max(1,l+listW-10-font.width(price)-itemX))),itemX,y,INK,false);
+            }
+        }
+        g.drawCenteredString(font,(page+1)+" / "+receiptPages(),l+listW/2,height-44,MUTED);
+        g.fill(sideX,TOP-2,sideX+sideW,areaBottom(),0xFF191C16);
+        int y=TOP+2;
+        long earned=r==null?0:r.earned(),spent=r==null?0:r.spent();
+        y=summary(g,sideX,sideW,y,"총 수입",money(earned),READY);
+        y=summary(g,sideX,sideW,y,"총 지출",money(spent),0xFFE07A5F);
+        y=summary(g,sideX,sideW,y,"현재 팀 자금",money(view.money()),0xFFFFD25A);
+        g.fill(sideX+4,y+2,sideX+sideW-4,y+3,0x6655564C);y+=8;
+        g.drawString(font,HudText.gungang("지출 상위 품목"),sideX+5,y,ACCENT,false);y+=13;
+        if(r==null||r.top().isEmpty())g.drawString(font,HudText.gungang("-"),sideX+5,y,MUTED,false);
+        else{
+            long most=Math.max(1,r.top().get(0).spent());int rank=1;
+            for(var t:r.top()){
+                var cost=HudText.gungang(money(t.spent()));
+                g.drawString(font,HudText.gungang(HudText.fitGungang(rank+". "+t.item()+" ×"+t.count(),Math.max(1,sideW-14-font.width(cost)))),sideX+5,y,INK,false);
+                g.drawString(font,cost,sideX+sideW-5-font.width(cost),y,MUTED,false);
+                int bar=Math.round((sideW-10)*t.spent()/(float)most);
+                g.fill(sideX+5,y+10,sideX+sideW-5,y+12,0xFF23241D);g.fill(sideX+5,y+10,sideX+5+bar,y+12,ACCENT);
+                y+=18;rank++;if(y>areaBottom()-14)break;
+            }
+        }
+    }
+    private int summary(GuiGraphics g,int x,int w,int y,String label,String value,int color){
+        g.drawString(font,HudText.gungang(label),x+5,y,MUTED,false);
+        var v=HudText.gungang(value);g.pose().pushPose();g.pose().translate(x+w-5-font.width(v)*1.3f,y-1,0);g.pose().scale(1.3f,1.3f,1);
+        g.drawString(font,v,0,0,color,false);g.pose().popPose();
+        return y+16;
+    }
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         shell(g,"팀 자금 $"+view.money()+" · 웨이브 "+view.wave()+"/16 · "+(view.near()?"구매 가능":"구매: 기지 반경 12블록으로 이동"));
         int l=areaLeft(),w=areaWidth();
+        if(receipt()){renderReceipt(g,l,w);super.render(g,mx,my,partial);return;}
         if(!grid){
             var rows=rows();int capacity=capacity();
             for(int i=0;i<capacity&&page*capacity+i<rows.size();i++){
                 var row=rows.get(page*capacity+i);int y=TOP+i*42;
                 g.fill(l,y,l+w,y+40,i%2==0?0xFF20231B:0xFF191C16);
-                String suffix=status(row).isEmpty()?"":" · "+status(row);
+                String suffix=status(row).isEmpty()?"":" · "+status(row)+(taken(row).isEmpty()?"":" ("+taken(row)+")");
                 g.drawString(font,font.plainSubstrByWidth(row.name()+suffix,w-83),l+6,y+5,view.wave()<row.unlock()?MUTED:INK,false);
                 g.drawString(font,font.plainSubstrByWidth(row.description(),w-83),l+6,y+23,MUTED,false);
             }
@@ -131,12 +197,19 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
             if(edge!=0){g.fill(x,y,x+w,y+1,edge);g.fill(x,y+h-1,x+w,y+h,edge);g.fill(x,y,x+1,y+h,edge);g.fill(x+w-1,y,x+w,y+h,edge);}
             var price=HudText.gungang(pending?"대기":"$"+row.price());
             g.drawString(font,price,x+w-3-font.width(price),y+3,row.available()&&!pending?0xFFFFD25A:DIM,false);
-            String state=status(row);if(!state.isEmpty())g.drawString(font,HudText.gungang(state),x+3,y+3,locked?0xFFE07A5F:TacticalStyle.GOLD,false);
+            String state=status(row);if(!state.isEmpty()&&taken(row).isEmpty())g.drawString(font,HudText.gungang(state),x+3,y+3,locked?0xFFE07A5F:TacticalStyle.GOLD,false);
             if(row.kind().equals("facility")&&row.stock()>0){var stock=HudText.gungang("x"+row.stock());g.drawString(font,stock,x+w-3-font.width(stock),y+13,READY,false);}
             g.fill(x+1,y+h-11,x+w-1,y+h-1,0x99000000);
             var name=HudText.gungang(HudText.fitGungang(row.name(),w-6));
             g.drawString(font,name,x+3,y+h-10,locked?MUTED:row.owned()?TacticalStyle.GOLD:INK,false);
             if(locked||!row.available()&&!row.owned())g.fill(x+1,y+1,x+w-1,y+h-11,0x70101418);
+            // A teammate already holds this weapon: red frame and a tag with the holder, as in the weapon selection.
+            if(!taken(row).isEmpty()&&!row.owned()){
+                int red=0xFFB83A3A;g.fill(x,y,x+w,y+1,red);g.fill(x,y+h-1,x+w,y+h,red);g.fill(x,y,x+1,y+h,red);g.fill(x+w-1,y,x+w,y+h,red);
+                int mid=y+(h-11)/2;g.fill(x+1,mid-6,x+w-1,mid+14,0xCC5A1414);
+                g.drawCenteredString(font,"선점됨",x+w/2,mid-4,0xFFFF8A8A);
+                var who=HudText.gungang(HudText.fitGungang(taken(row),w-6));g.drawString(font,who,x+(w-font.width(who))/2,mid+5,0xFFFFC4C4,false);
+            }
             g.pose().popPose();
         }
         /** Weapons show their item (fetched as in the weapon selection); other kinds a large mark. */

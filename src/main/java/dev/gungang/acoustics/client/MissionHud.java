@@ -10,6 +10,9 @@ final class MissionHud {
 
     /** Draws the mission card and returns the y where the kill log may start. */
     static int render(GuiGraphics g, int width) {
+        var state = MatchHud.state();
+        if (state != null && state.active() && !state.result() && state.defense() != null && state.point() != null
+                && "BASE_DEFENSE".equals(state.point().mode())) return defense(g, width, state.defense());
         String mission = mission();
         if (mission == null) return TOP;
         var mc = Minecraft.getInstance();var font = mc.font;
@@ -28,6 +31,28 @@ final class MissionHud {
         return TOP + HEIGHT + 6;
     }
 
+    /** 기지방어: the main objective, then the round's kill mission and side mission with their rewards. */
+    private static int defense(GuiGraphics g, int width, dev.gungang.acoustics.server.BaseDefenseMatch.View v) {
+        var font = Minecraft.getInstance().font;
+        String main = Lang.tr("송신탑을 끝까지 사수하라");
+        var kill = HudText.gungang("처치 임무 " + v.missionKills() + "/" + v.missionQuota() + (v.missionDone() ? " 완료" : " · +$" + v.missionReward()));
+        var side = HudText.gungang("보조 임무 자동 완료 · +$" + v.sideReward());
+        String mode = LobbyScreen.modeName("BASE_DEFENSE");
+        int textWidth = Math.max(Math.max(font.width(main), font.width("MISSION") + 6 + font.width(mode)), Math.max(font.width(kill), font.width(side)));
+        textWidth = Math.min(textWidth, Math.max(60, width / 2 - 2 * PAD));
+        int h = HEIGHT + 22, w = textWidth + 2 * PAD, x = width - 8 - w;
+        ShooterHud.card(g, x, TOP, w, h, ShooterHud.EDGE, ShooterHud.SURFACE, 0xFFD0B75E);
+        g.drawString(font, "MISSION", x + PAD, TOP + 3, 0xFFFFD84A, false);
+        g.drawString(font, mode, x + PAD + font.width("MISSION") + 6, TOP + 3, 0xFFB8BCC4, false);
+        g.drawString(font, main, x + PAD, TOP + 13, 0xFFF2F2EA, false);
+        // Kill mission progress as a thin bar under its line.
+        g.drawString(font, kill, x + PAD, TOP + 24, v.missionDone() ? 0xFF7BE08A : 0xFFE9E5D8, false);
+        float share = v.missionQuota() <= 0 ? 0 : Math.min(1, v.missionKills() / (float) v.missionQuota());
+        g.fill(x + PAD, TOP + 33, x + PAD + textWidth, TOP + 34, 0xFF23241D);
+        g.fill(x + PAD, TOP + 33, x + PAD + Math.round(textWidth * share), TOP + 34, v.missionDone() ? 0xFF7BE08A : 0xFFD0B75E);
+        g.drawString(font, side, x + PAD, TOP + 36, 0xFF7BE08A, false);
+        return TOP + h + 6;
+    }
     /** The objective line for this viewer, or null when no match is shown. */
     static String mission() {
         MatchSnapshot s = MatchHud.state();

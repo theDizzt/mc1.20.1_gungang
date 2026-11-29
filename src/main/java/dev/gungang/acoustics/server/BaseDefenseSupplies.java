@@ -47,7 +47,7 @@ public final class BaseDefenseSupplies {
         if(match.protectedPlacement(box.getCenter())||SafeZones.contains(level,pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)||!level.getWorldBorder().isWithinBounds(box)||pos.getY()<level.getMinBuildHeight()||pos.getY()>=level.getMaxBuildHeight()||!level.noCollision(box.deflate(.001))||!level.getEntities(p,box,e->!e.isSpectator()).isEmpty()||box.intersects(p.getBoundingBox())||level.containsAnyLiquid(box))throw new IllegalArgumentException("송신탑·스폰·안전지대와 다른 개체를 피해 설치하세요.");
         var entity=BaseDefenseFacility.TYPE.get().create(level);if(entity==null)return;
         entity.construction(true);entity.setup(BaseDefenseFacility.Kind.WALL,p.getUUID(),100,100);
-        entity.moveTo(pos.getX()+.5,pos.getY(),pos.getZ()+.5,0,0);entity.setCustomName(Component.literal("건설 블록"));
+        entity.moveTo(pos.getX()+.5,pos.getY(),pos.getZ()+.5,0,0);
         blocks.add(entity);if(!level.addFreshEntity(entity)){blocks.remove(entity);entity.discard();return;}
         SecondaryRuntime.commit(p,stack);
     }
@@ -86,12 +86,12 @@ public final class BaseDefenseSupplies {
         var s=stock(p.getUUID());int n=count(p.getUUID(),id);
         if(n>=item.maximum())throw new IllegalArgumentException("개인 보유 한도에 도달했습니다.");
         if(!id.equals("60")){var w=weapons.get(id);if(w==null)throw new IllegalArgumentException("서버에 보조무기 정의가 없습니다: "+id);w.stack();}
-        match.spend(p,item.price());s.count.put(id,n+1);
+        match.spend(p,item.price(),item.name());s.count.put(id,n+1);
         if(id.equals("60"))s.armor=50;
         else {if(id.equals("93"))s.fuel=8;select(p,id);}
         match.count(p.getUUID(),"purchase:supply:"+id,1);
     }
-    public void refuel(ServerPlayer p){var s=stock(p.getUUID());if(count(p.getUUID(),"93")==0||s.fuel>=8)throw new IllegalArgumentException("제트팩을 보유하고 연료가 부족할 때 충전할 수 있습니다.");match.spend(p,40);s.fuel++;update(p);}
+    public void refuel(ServerPlayer p){var s=stock(p.getUUID());if(count(p.getUUID(),"93")==0||s.fuel>=8)throw new IllegalArgumentException("제트팩을 보유하고 연료가 부족할 때 충전할 수 있습니다.");match.spend(p,40,"제트팩 연료");s.fuel++;update(p);}
     public void select(ServerPlayer p,String id){
         if(!p.isAlive()||p.isSpectator()||match.dead(p.getUUID())||SurvivalGadgets.jetting(p))throw new IllegalArgumentException("살아 있고 제트팩 비행 중이 아닐 때 장착할 수 있습니다.");
         if(id.equals("default")){deselect(p);match.equip(p);return;}

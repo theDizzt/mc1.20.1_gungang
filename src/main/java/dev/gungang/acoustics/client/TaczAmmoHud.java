@@ -387,11 +387,25 @@ public final class TaczAmmoHud {
         String padding="0".repeat(places-count.length());
         var layout=layout(places);int countW=layout.countW(),countTop=layout.countTop(),barTop=layout.barTop(),rowTop=layout.rowTop();
         int iconW=Math.round(ICON_W*ICON_SCALE),iconH=Math.round(ICON_H*ICON_SCALE);
+        // Spare magazines (reserve rounds / magazine, rounded up) small between the silhouette and the count, for guns
+        // that carry their reserve on the stack (기지방어's bought ammunition); "∞" for an unlimited reserve.
+        String mags=null;
+        if(heatData==null&&capacity>0&&stack.hasTag()&&stack.getTag().contains("DummyAmmo")){
+            int reserve=stack.getTag().getInt("DummyAmmo");
+            mags=reserve>=9999?"×∞":"×"+((reserve+capacity-1)/capacity);
+        }
+        float magScale=1.4f;int magW=mags==null?0:Math.round(font.width(mags)*magScale)+6;
         g.pose().pushPose();g.pose().scale(scale,scale,1);
+        if(mags!=null){
+            float mx=right-countW-6-magW+3,my=rowTop+Math.max(0,(Math.round(ICON_H*ICON_SCALE)-Math.round(8*magScale))/2f);
+            g.pose().pushPose();g.pose().translate(mx,my,0);g.pose().scale(magScale,magScale,1);
+            g.drawString(font,mags,1,1,SHADOW,false);g.drawString(font,mags,0,0,mags.endsWith("×0")||mags.equals("×0")?0xFFFF7A7A:0xFFD8D8D0,false);
+            g.pose().popPose();
+        }
         if(texture!=null) {
             RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();
             if(alert)RenderSystem.setShaderColor(1,.3f,.3f,ICON_ALPHA);else RenderSystem.setShaderColor(1,1,1,ICON_ALPHA);
-            int ix=layout.iconX(),iy=layout.iconY();
+            int ix=layout.iconX()-magW,iy=layout.iconY();
             g.blit(texture,ix,iy,iconW,iconH,0,0,ICON_W,ICON_H,ICON_W,ICON_H);
             RenderSystem.setShaderColor(1,1,1,1);
         }

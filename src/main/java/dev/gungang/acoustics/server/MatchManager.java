@@ -128,7 +128,9 @@ public final class MatchManager {
     public static void tick(int preparationSeconds) {
         if(map==null)return;
         if(baseDefense!=null){
-            if(running){baseDefense.start();ticks++;for(var p:server.getPlayerList().getPlayers())if(baseDefense.participant(p))ledger.played(p.getUUID());}
+            // 기지방어 elapsed time counts from the first preparation tick, not from wave 1.
+            ticks++;
+            if(running){baseDefense.start();for(var p:server.getPlayerList().getPlayers())if(baseDefense.participant(p))ledger.played(p.getUUID());}
             baseDefense.tick(running);
             // Defending AI bots, after the match tick (which may have just finished the match).
             if(bots&&map!=null){BotManager.tick(running);if(running&&map!=null)for(var id:BotManager.activeIds())ledger.played(id);}

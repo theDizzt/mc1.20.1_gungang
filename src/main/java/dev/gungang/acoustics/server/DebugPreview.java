@@ -175,9 +175,14 @@ public final class DebugPreview {
                 // Players argument = tower count (1-4): towers lose health at different rates, one falls; money and kills climb.
                 int towers=Math.max(1,Math.min(4,preview.players())),max=1200/towers,round=Math.min(16,1+elapsed/20);
                 var sites=new ArrayList<BaseDefenseMatch.SiteView>();
-                for(int i=0;i<towers;i++)sites.add(new BaseDefenseMatch.SiteView(i,Math.max(0,max-elapsed*(i+1)*max/180),max));
+                for(int i=0;i<towers;i++)sites.add(new BaseDefenseMatch.SiteView(i,Math.max(0,max-elapsed*(i+1)*max/180),max,p.getX()+Math.cos(i*1.6)*30,p.getZ()+Math.sin(i*1.6)*30));
                 var roster=List.of(new BaseDefenseMatch.RosterLine("일반 좀비",21,21,105),new BaseDefenseMatch.RosterLine("일반 스켈레톤",14,14,112),new BaseDefenseMatch.RosterLine("슬라임",7,49,112));
-                defense=new BaseDefenseMatch.View(sites,Math.abs((int)(wave*8))+2,elapsed*2,1200L+elapsed*137L,round,16,elapsed%20<4,roster,84,329,300,500);
+                defense=new BaseDefenseMatch.View(sites,Math.abs((int)(wave*8))+2,elapsed*2,1200L+elapsed*137L,round,16,elapsed%20<4,roster,84,329,BaseDefenseMatch.waveReward(round),500,BaseDefenseMatch.SIDE_MISSION_REWARD,Math.min(21,elapsed/3),21,elapsed/3>=21,
+                        List.of(new BaseDefenseMatch.Stat(p.getUUID().toString(),p.getGameProfile().getName(),12+elapsed/4,1,5,1840.5+elapsed*20,64,false),
+                                new BaseDefenseMatch.Stat(UUID.nameUUIDFromBytes("gungang-debug-d1".getBytes()).toString(),"Defender_1",9,2,7,1320,12.5,false),
+                                new BaseDefenseMatch.Stat(UUID.nameUUIDFromBytes("gungang-debug-d2".getBytes()).toString(),"Defender_2",4,3,11,780,140,true)),
+                        "",null,List.of(new BaseDefenseMatch.Marker(p.getUUID().toString(),p.getX(),p.getZ(),p.getYRot())),
+                        List.of(new BaseDefenseMatch.Enemy(p.getX()+20,p.getZ()+10,false),new BaseDefenseMatch.Enemy(p.getX()-18,p.getZ()+25,false),new BaseDefenseMatch.Enemy(p.getX()+5,p.getZ()-35,true)));
                 point=new MatchSnapshot.Capture("기지방어",0,false,0,16,"BASE_DEFENSE",round);alpha=0;bravo=0;
             }
             case "ffa" -> {point=new MatchSnapshot.Capture("",0,false,0,16,"FREE_FOR_ALL",0);alpha=0;bravo=0;}
