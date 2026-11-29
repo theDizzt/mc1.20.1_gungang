@@ -83,13 +83,13 @@ public final class BaseDefenseFacilities {
     }
     private void fire(BaseDefenseFacility turret){
         Vec3 from=turret.position().add(0,1.05,0);
-        var target=level.getEntitiesOfClass(BaseDefenseSoldier.class,turret.getBoundingBox().inflate(config.turretRange),e->e.isAlive()&&turret.distanceToSqr(e)<=config.turretRange*config.turretRange)
+        var owner=level.getServer().getPlayerList().getPlayer(turret.owner());
+        var target=level.getEntitiesOfClass(BaseDefenseSoldier.class,turret.getBoundingBox().inflate(config.turretRange),e->e.isAlive()&&(!e.isInvisible()||e.hasGlowingTag()||owner!=null&&CombatGadgets.teamScanning(owner))&&turret.distanceToSqr(e)<=config.turretRange*config.turretRange)
                 .stream().sorted(Comparator.comparingDouble(turret::distanceToSqr)).filter(e->{
                     var to=e.getBoundingBox().getCenter();if(level.clip(new ClipContext(from,to,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,turret)).getType()!=HitResult.Type.MISS)return false;
                     var hit=net.minecraft.world.entity.projectile.ProjectileUtil.getEntityHitResult(level,turret,from,to,new AABB(from,to).inflate(.1),other->other!=turret&&other.isPickable()&&!other.isSpectator());return hit!=null&&hit.getEntity()==e;
                 }).findFirst().orElse(null);
         if(target==null)return;
-        var owner=level.getServer().getPlayerList().getPlayer(turret.owner());
         var key=net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DAMAGE_TYPE,new net.minecraft.resources.ResourceLocation("gungang","turret_bullet"));
         var source=new net.minecraft.world.damagesource.DamageSource(level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.DAMAGE_TYPE).getHolderOrThrow(key),turret,owner==null?turret:owner);
         Turrets.bullet(target,source,config.turretDamage);

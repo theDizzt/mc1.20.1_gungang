@@ -132,6 +132,9 @@ public final class CombatGadgets {
         // Bots are enemies like any other: a team scan shows them too.
         if(viewer.getTeam()==null||!scanActive(viewer))return view;
         var targets=new ArrayList<>(view.targets());
+        var defense=MatchManager.baseDefense();
+        if(defense!=null&&defense.participant(viewer))for(var enemy:defense.soldiers())
+            if(enemy.level()==viewer.level())targets.add(new Target(enemy.getUUID(),enemy.getX(),enemy.getY(),enemy.getZ(),enemy.getYRot(),false,0xFFFF5555));
         for(var bot:BotManager.entities()) {
             if(bot.level()!=viewer.level()||bot.getTeam()==null||viewer.getTeam().isAlliedTo(bot.getTeam()))continue;
             String name=bot.getTeam().getName();Integer fallback=bot.getTeam().getColor().getColor();

@@ -50,6 +50,7 @@ public final class M95Echo {
     }
     /** Only opposing combatants: NPCs, monsters and allied bots are never scan targets. */
     static boolean revealEnemy(ServerPlayer viewer,LivingEntity target){
+        if(target instanceof BaseDefenseSoldier)return MatchManager.baseDefense()!=null&&MatchManager.baseDefense().participant(viewer)&&target.isAlive()&&!SafeZones.contains(target);
         if(target==viewer||!BotEntity.participant(target)||target instanceof Player p&&p.isCreative()
                 ||SafeZones.contains(target)||LobbyManager.respawning(target.getUUID())||FreeForAllMatch.blocked(target))return false;
         String own=BotManager.side(viewer),other=BotManager.side(target);

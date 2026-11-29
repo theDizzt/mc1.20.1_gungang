@@ -34,7 +34,8 @@ public final class BaseDefenseRecord {
     public void save(UUID session,String map,String outcome,int wave,int health,int seconds,long teamMoney,BaseDefenseConfig config,BaseDefensePlan plan){
         if(saved)return;
         var result=new LinkedHashMap<String,Object>();
-        result.put("schemaVersion",1);result.put("session",session);result.put("map",map);result.put("started",started);result.put("ended",Instant.now().toString());
+        result.put("schemaVersion",2);result.put("rosterVersion",1);result.put("rosterPlayers",players.size());result.put("roundRosters",BaseDefenseRoster.snapshot(players.size()));
+        result.put("session",session);result.put("map",map);result.put("started",started);result.put("ended",Instant.now().toString());
         result.put("outcome",outcome);result.put("reachedWave",wave);result.put("baseHealth",health);result.put("runningSeconds",seconds);
         result.put("players",players);result.put("teamMoney",teamMoney);result.put("waves",waves);result.put("config",config);result.put("plan",plan);
         try{

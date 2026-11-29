@@ -427,6 +427,7 @@ final class BotAgent {
         if(e instanceof TurretEntity turret){String own=bot.getTeam()==null?"":bot.getTeam().getName();
             return !bot.getUUID().equals(turret.owner())&&(own.isEmpty()||!own.equals(turret.teamName()));}
         if(!(e instanceof ServerPlayer)&&!(e instanceof BotEntity)&&!(e instanceof BaseDefenseSoldier))return false;
+        if(e instanceof BaseDefenseSoldier&&e.isInvisible()&&!e.hasGlowingTag()&&!CombatGadgets.teamScanning(bot))return false;
         String side=BotManager.side(e);
         var ffa=MatchManager.freeForAll();
         if(ffa!=null&&ffa.remaining(e.getUUID())>0)return false; // protected: invulnerable and invisible
