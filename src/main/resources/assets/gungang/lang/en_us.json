@@ -65,6 +65,7 @@
   "block.gungang.slot_machine": "777 Slot Machine",
   "block.gungang.billiard_ball": "Billiard Ball",
   "block.gungang.wishing_well": "Wishing Well",
+  "item.gungang.supply_kit": "Supply Station Kit",
   "block.gungang.embezzlement_statue": "Statue of Honorary Embezzlement",
   "block.gungang.embezzlement_statue_part": "Statue of Honorary Embezzlement",
   "block.gungang.christmas_tree": "Christmas Tree",
@@ -77,5 +78,6 @@
   "item.gungang.glue_gun": "Glue Gun",
   "effect.gungang.glued": "Glued",
   "entity.gungang_acoustics.glue_shot": "Glue Round",
-  "entity.gungang_acoustics.glue_pool": "Glue Pool"
+  "entity.gungang_acoustics.glue_pool": "Glue Pool",
+  "item.gungang.defense_block": "Construction Block"
 }

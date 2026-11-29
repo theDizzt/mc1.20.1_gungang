@@ -17,7 +17,8 @@ public final class MatchReport {
         String header="GunGang match result\nDate / started: "+started+"\nEnded: "+ended+"\nMap: "+map.name()+" ("+map.id()+")\nDescription: "+map.description()+"\nDimension: "+map.dimension()+"\nMode: "+map.gameMode()+"\nTime limit: "+map.timeLimitSeconds()+" seconds\nPlay time: "+time(result.seconds())+"\nWinner: "+result.winner()+"\nScore ALPHA / BRAVO: "+result.alphaScore()+" / "+result.bravoScore()+"\n\nUUID | Team | K / D / A | Damage | Play time\n";
         var text=new StringBuilder(header);
         int modeEnd=text.indexOf("\nTime limit:");
-        text.insert(modeEnd,"\nMatch mode: "+(result.point()==null?"CUSTOM":result.point().mode()));
+        text.insert(modeEnd,"\nMatch mode: "+(result.point()==null?"CUSTOM":result.point().mode())
+                +(result.defense()!=null?"\nWaves survived: "+result.alphaScore()+" / "+result.defense().waves():""));
         for(var r:result.players()) text.append(String.format(Locale.ROOT,"%s | %s | %d / %d / %d | %.1f | %s%n",r.id(),r.team(),r.kills(),r.deaths(),r.assists(),r.damage(),time(r.playSeconds())));
         if(map.freeForAll()!=null){text.append("\n개인전 순위 | UUID | 점수\n");int rank=0;for(var r:result.players())text.append(++rank).append(" | ").append(r.id()).append(" | ").append(r.score()).append("\n");}
         Files.createDirectories(directory);

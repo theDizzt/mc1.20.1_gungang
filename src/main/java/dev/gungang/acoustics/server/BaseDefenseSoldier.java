@@ -23,6 +23,9 @@ public final class BaseDefenseSoldier extends PathfinderMob {
     private int fuse=-1;
     @Override protected void defineSynchedData(){super.defineSynchedData();entityData.define(KIND,0);entityData.define(STAGE,0);entityData.define(MAX_HP,70f);}
     public Kind kind(){return Kind.values()[entityData.get(KIND)];}
+    /** Movement on top of each kind's base speed, and ticks between attacks (fights are checked every 4 ticks). */
+    static double SPEED_BUFF=1.15;
+    static int MELEE_COOLDOWN=16,RANGED_COOLDOWN=32;
     public int stage(){return entityData.get(STAGE);}
     public double damage(){return damage;}
     public double statScale(){return scale;}
@@ -32,7 +35,7 @@ public final class BaseDefenseSoldier extends PathfinderMob {
         double divisor=kind==Kind.SLIME?1<<stage:1;
         entityData.set(MAX_HP,(float)(kind.health/divisor*factor*(kind.boss()?players:1)));
         damage=kind.damage/divisor*factor;
-        getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(kind.speed);
+        getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(kind.speed*SPEED_BUFF);
         getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(kind.boss()?.75:0);
         setHealth(getMaxHealth());setInvisible(kind==Kind.INVISIBLE);
         if(kind==Kind.INVISIBLE)addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.INVISIBILITY,Integer.MAX_VALUE,0,false,false));
@@ -57,7 +60,14 @@ public final class BaseDefenseSoldier extends PathfinderMob {
         };
     }
     @Override public void onSyncedDataUpdated(EntityDataAccessor<?> key){super.onSyncedDataUpdated(key);if(KIND.equals(key)||STAGE.equals(key))refreshDimensions();}
-    double detectionRange(){return kind()==Kind.SKELETON?40:32;}
+    /** Sight range for players (skeletons see further), for facilities, and how close a seen target must be to be chased. */
+    static double PLAYER_SIGHT=44,SKELETON_SIGHT=52,FACILITY_SIGHT=28,CHASE_RANGE=28;
+    /** Values from base-defense.json "enemies", applied when a match is set up. */
+    static void configure(BaseDefenseConfig.Enemies e){
+        SPEED_BUFF=e.speedMultiplier;MELEE_COOLDOWN=e.meleeCooldownTicks;RANGED_COOLDOWN=e.rangedCooldownTicks;
+        PLAYER_SIGHT=e.playerSight;SKELETON_SIGHT=e.skeletonSight;FACILITY_SIGHT=e.facilitySight;CHASE_RANGE=e.chaseRange;
+    }
+    double detectionRange(){return kind()==Kind.SKELETON?SKELETON_SIGHT:PLAYER_SIGHT;}
     @Override public MobType getMobType(){return kind()==Kind.SLIME||kind()==Kind.CREEPER?MobType.UNDEFINED:MobType.UNDEAD;}
     boolean inMeleeRange(LivingEntity target){double reach=(getBbWidth()+target.getBbWidth())*.5+1.1;return distanceToSqr(target)<=reach*reach;}
     public static void register(net.minecraftforge.eventbus.api.IEventBus bus){
@@ -84,7 +94,7 @@ public final class BaseDefenseSoldier extends PathfinderMob {
         if(level().getGameTime()<nextAttack)return;
         if(kind()==Kind.SKELETON){
             if(distanceToSqr(target)>32*32)return;
-            nextAttack=level().getGameTime()+40;
+            nextAttack=level().getGameTime()+RANGED_COOLDOWN;
             var arrow=ARROW.get().create(level());if(arrow==null)return;
             Vec3 from=getEyePosition(),to=target.getEyePosition().add(0,-.15,0);
             arrow.launch(this,from,to.subtract(from),damage);
@@ -93,7 +103,7 @@ public final class BaseDefenseSoldier extends PathfinderMob {
             return;
         }
         if(!inMeleeRange(target))return;
-        nextAttack=level().getGameTime()+20;
+        nextAttack=level().getGameTime()+MELEE_COOLDOWN;
         getLookControl().setLookAt(target,30,30);swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         if(target.hurt(damageSources().mobAttack(this),(float)damage)&&kind()==Kind.MAGMA){
             var match=MatchManager.baseDefense();if(match!=null)match.burn(target,this,7*scale);

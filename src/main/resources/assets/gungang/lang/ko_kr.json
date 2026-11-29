@@ -65,6 +65,7 @@
   "block.gungang.slot_machine": "777 슬롯머신",
   "block.gungang.billiard_ball": "당구공",
   "block.gungang.wishing_well": "소원의 우물",
+  "item.gungang.supply_kit": "보급소 키트",
   "block.gungang.embezzlement_statue": "명예횡령상",
   "block.gungang.embezzlement_statue_part": "명예횡령상",
   "block.gungang.christmas_tree": "크리스마스 트리",
@@ -77,5 +78,6 @@
   "item.gungang.glue_gun": "글루건",
   "effect.gungang.glued": "접착",
   "entity.gungang_acoustics.glue_shot": "글루건 탄환",
-  "entity.gungang_acoustics.glue_pool": "글루 장판"
+  "entity.gungang_acoustics.glue_pool": "글루 장판",
+  "item.gungang.defense_block": "건설 블록"
 }

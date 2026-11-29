@@ -96,9 +96,9 @@ public final class UtilityHud {
                 continue;
             }
             float remaining=gauge.remaining();if(gauge.timed())remaining-=Math.max(0,mc.level.getGameTime()-received+partial);
-            if(remaining<=0)continue;
+            if(remaining<=0&&!gauge.kind().startsWith("defense_"))continue;
             if(gauge.kind().equals("shield")&&!CombatGadgets.holdingShield(mc.player))continue;
-            String name=switch(gauge.kind()){case "bomb_plant"->Lang.tr("폭탄 설치");case "bomb_defuse"->Lang.tr("폭탄 해체");case "shield"->Lang.tr("방패");case "infrared_scanner"->Lang.tr("스캐너");case "jetpack"->Lang.tr("제트팩");case "bear_trap_recall"->Lang.tr("베어트랩 회수");case "bear_trap_root"->Lang.tr("베어트랩 속박");default->Lang.tr("아드레날린");};
+            String name=switch(gauge.kind()){case "defense_armor"->"방탄복";case "defense_fuel"->"제트팩 연료";case "defense_stock"->"보조무기 보유량";case "bomb_plant"->Lang.tr("폭탄 설치");case "bomb_defuse"->Lang.tr("폭탄 해체");case "shield"->Lang.tr("방패");case "infrared_scanner"->Lang.tr("스캐너");case "jetpack"->Lang.tr("제트팩");case "bear_trap_recall"->Lang.tr("베어트랩 회수");case "bear_trap_root"->Lang.tr("베어트랩 속박");default->Lang.tr("아드레날린");};
             var kind=gauge.timed()?AuxBar.Kind.COOLDOWN:gauge.kind().equals("shield")?AuxBar.Kind.HEALTH:AuxBar.Kind.OTHER;
             String value=gauge.timed()?AuxBar.seconds(remaining):AuxBar.ratio(remaining,gauge.maximum());
             AuxBar.draw(g,center,y,width,height,kind,remaining,gauge.maximum(),value,name,partial);

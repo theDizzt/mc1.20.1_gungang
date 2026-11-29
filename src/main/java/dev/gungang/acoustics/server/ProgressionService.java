@@ -100,6 +100,8 @@ public final class ProgressionService {
     private static boolean saveFailureReported;
     @SubscribeEvent public static void saving(net.minecraftforge.event.TickEvent.ServerTickEvent event){
         if(event.phase!=net.minecraftforge.event.TickEvent.Phase.END||database==null||event.getServer().getTickCount()%20!=0)return;
+        // player-db.json edited by hand while the server runs: reload it (instead of overwriting it later) and resend levels.
+        if(database.refresh()){for(var p:event.getServer().getPlayerList().getPlayers())sync(p);broadcastLevels(event.getServer());}
         boolean failed=database.saveFailure()!=null;
         if(failed&&!saveFailureReported)for(var p:event.getServer().getPlayerList().getPlayers())if(p.hasPermissions(2))
             p.sendSystemMessage(Component.literal("[GunGang] 플레이어 DB 저장에 실패해 재시도 중입니다. 서버 로그와 저장 공간을 확인하세요.").withStyle(net.minecraft.ChatFormatting.RED));
@@ -111,10 +113,12 @@ public final class ProgressionService {
         catch(java.io.IOException error){com.mojang.logging.LogUtils.getLogger().error("[GunGang] Final player database save failed",error);}
         finally{database=null;table=XpTable.defaults();saveFailureReported=false;}
     }
-    public static void finish(MinecraftServer server,MatchSnapshot match) {
+    public static void finish(MinecraftServer server,MatchSnapshot match) {finish(server,match,null);}
+    /** {@code fixed}: experience already earned per player id (기지방어), replacing the win/contribution formula. */
+    public static void finish(MinecraftServer server,MatchSnapshot match,Map<String,Integer> fixed) {
         if(database==null) {com.mojang.logging.LogUtils.getLogger().error("[GunGang] Player database unavailable; match statistics not saved");return;}
         try {
-            var rewards=database.match(match.players().stream().filter(row->BotDatabase.slot(row.id())<0).toList(),match.winner(),LobbyManager.options().experience());
+            var rewards=database.match(match.players().stream().filter(row->BotDatabase.slot(row.id())<0).toList(),match.winner(),LobbyManager.options().experience(),fixed);
             for(var p:server.getPlayerList().getPlayers()) {
                 Integer xp=rewards.get(p.getUUID().toString());
                 if(xp!=null) {sync(p);p.sendSystemMessage(Component.literal("[GunGang] 경기 전적 저장 · 경험치 +"+xp));}

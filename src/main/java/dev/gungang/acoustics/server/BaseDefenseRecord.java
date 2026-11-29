@@ -22,6 +22,8 @@ public final class BaseDefenseRecord {
         if(id!=null){var p=players.get(id);if(p==null)return;p.counters.merge(key,amount,Long::sum);}
         waves.computeIfAbsent(wave,n->new TreeMap<>()).merge(key,amount,Long::sum);
     }
+    public long counter(UUID id,String key){var p=players.get(id);return p==null?0:p.counters.getOrDefault(key,0L);}
+    public String name(UUID id){var p=players.get(id);return p==null||p.name==null?"?":p.name;}
     public String summary(UUID id,long balance){
         var p=players.get(id);if(p==null)return "기지방어 참가 기록이 없습니다.";
         var c=p.counters;

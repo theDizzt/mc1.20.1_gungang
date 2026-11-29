@@ -128,7 +128,9 @@ public final class MatchManager {
     public static void tick(int preparationSeconds) {
         if(map==null)return;
         if(baseDefense!=null){
-            if(running){baseDefense.start();ticks++;for(var p:server.getPlayerList().getPlayers())if(baseDefense.participant(p))ledger.played(p.getUUID());}
+            // 기지방어 elapsed time counts from the first preparation tick, not from wave 1.
+            ticks++;
+            if(running){baseDefense.start();for(var p:server.getPlayerList().getPlayers())if(baseDefense.participant(p))ledger.played(p.getUUID());}
             baseDefense.tick(running);
             // Defending AI bots, after the match tick (which may have just finished the match).
             if(bots&&map!=null){BotManager.tick(running);if(running&&map!=null)for(var id:BotManager.activeIds())ledger.played(id);}
@@ -225,10 +227,10 @@ public final class MatchManager {
         if(escort!=null){point=new MatchSnapshot.Capture("호위",0,false,0,escort.game.checkpoints.size(),"ESCORT",escort.game.completed);if(!result&&running)seconds=(escort.game.remainingTicks+19)/20;}
         if(bomb!=null){point=new MatchSnapshot.Capture("",0,false,0,map.bomb().winsRequired(),"BOMB",bomb.game.round());if(!result)seconds=(bomb.game.remainingTicks()+19)/20;}
         if(baseDefense!=null){point=new MatchSnapshot.Capture(baseDefense.status(),0,false,0,16,BaseDefenseMatch.MODE,baseDefense.wave());if(!result&&running)seconds=baseDefense.seconds();}
-        return new MatchSnapshot(!result,result,map.name(),bomb!=null?bomb.game.phase().name():running?"RUNNING":"PREPARING",seconds,!running||map.timeLimitSeconds()>0,winner,alphaScore(),bravoScore(),propHunt!=null?propHunt.rows(ledger.rows()):freeForAll==null?ledger.rows():freeForAll.rows(ledger.rows()),point,LobbyManager.options(),LobbyManager.respawns(),ticks/20,map.weather(),map.dimension(),bomb==null?null:bomb.view(),MapEnvironment.timeOfDay(map.timeOfDay()),escort==null?null:escort.view());
+        return new MatchSnapshot(!result,result,map.name(),bomb!=null?bomb.game.phase().name():running?"RUNNING":"PREPARING",seconds,!running||map.timeLimitSeconds()>0,winner,alphaScore(),bravoScore(),propHunt!=null?propHunt.rows(ledger.rows()):freeForAll==null?ledger.rows():freeForAll.rows(ledger.rows()),point,LobbyManager.options(),LobbyManager.respawns(),ticks/20,map.weather(),map.dimension(),bomb==null?null:bomb.view(),MapEnvironment.timeOfDay(map.timeOfDay()),escort==null?null:escort.view(),baseDefense==null?null:baseDefense.view());
     }
-    private static int alphaScore() { return escort!=null?escort.game.completed+(escort.game.winner.equals("ALPHA")?1:0):bomb!=null?bomb.game.alphaScore():deathmatch!=null?ledger.kills("ALPHA"):normandy==null?capture.alphaScore():4-normandy.stage(); }
-    private static int bravoScore() { return escort!=null?(escort.game.winner.equals("BRAVO")?1:0):bomb!=null?bomb.game.bravoScore():deathmatch!=null?ledger.kills("BRAVO"):normandy==null?capture.bravoScore():normandy.stage(); }
+    private static int alphaScore() { return baseDefense!=null?baseDefense.survived():escort!=null?escort.game.completed+(escort.game.winner.equals("ALPHA")?1:0):bomb!=null?bomb.game.alphaScore():deathmatch!=null?ledger.kills("ALPHA"):normandy==null?capture.alphaScore():4-normandy.stage(); }
+    private static int bravoScore() { return baseDefense!=null?0:escort!=null?(escort.game.winner.equals("BRAVO")?1:0):bomb!=null?bomb.game.bravoScore():deathmatch!=null?ledger.kills("BRAVO"):normandy==null?capture.bravoScore():normandy.stage(); }
     public static ArenaMap.Spawn attackSpawn() { return normandy==null?null:normandy.point().attackSpawn(); }
     private static void markObjective() {
         var p=normandy.point(); var c=p.center();
@@ -273,7 +275,7 @@ public final class MatchManager {
         BotLearning.matchEnd(winner,alphaScore(),bravoScore());
         BotManager.close();
         BotManager.finish(result);
-        ProgressionService.finish(server,result);
+        ProgressionService.finish(server,result,baseDefense==null?null:baseDefense.experience());
         LogUtils.getLogger().info("[GunGang] MATCH END date={} started={} map={} ({}) dimension={} winner={} score={}:{} playTime={}",ended,started,map.name(),map.id(),map.dimension(),winner,alphaScore(),bravoScore(),format(ticks/20));
         try {
             Path file=MatchReport.save(ServerFiles.root().resolve("result"),map,result,started,ended);

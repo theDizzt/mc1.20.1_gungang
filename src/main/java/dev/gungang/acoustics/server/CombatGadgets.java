@@ -160,6 +160,7 @@ public final class CombatGadgets {
     }
     public static Hud hud(ServerPlayer p) {
         var gauges=new ArrayList<Gauge>();long now=p.level().getGameTime();
+        var supplies=BaseDefenseSupplies.of(p);if(supplies!=null)supplies.gauges(p,gauges);
         for(var flag:CommandFlags.owned(p.getUUID())){
             gauges.add(new Gauge("command_flag_range",(float)flag.radius(),1,false));
             gauges.add(new Gauge("command_flag_health",flag.getHealth(),flag.getMaxHealth(),false));
@@ -190,7 +191,7 @@ public final class CombatGadgets {
             var stack=p.getInventory().getItem(i);
             if(stack.getItem() instanceof GadgetItem item&&(item.kind.equals("landmine")||item.kind.equals("barrier")||item.kind.equals("bear_trap"))) {equipped=item.kind;break;}
         }
-        return new Hud(gauges,(int)ledger.count(p.getUUID(),false),(int)ledger.count(p.getUUID(),true),GadgetConfig.mine.maxPlaced(),GadgetConfig.barrier.maxPlaced(),equipped,
+        return new Hud(gauges,supplies!=null?(int)BaseDefenseSupplies.placed(p,"landmine"):(int)ledger.count(p.getUUID(),false),supplies!=null?(int)BaseDefenseSupplies.placed(p,"barrier"):(int)ledger.count(p.getUUID(),true),supplies!=null?24:GadgetConfig.mine.maxPlaced(),supplies!=null?32:GadgetConfig.barrier.maxPlaced(),equipped,
                 BearTraps.count(p.getUUID()),GadgetConfig.bearTrap.maxPlaced(),BearTraps.recallable(p));
     }
     @SubscribeEvent public static void tick(TickEvent.PlayerTickEvent event) {

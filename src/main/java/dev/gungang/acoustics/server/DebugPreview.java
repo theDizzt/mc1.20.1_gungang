@@ -17,7 +17,7 @@ import net.minecraftforge.server.ServerLifecycleHooks;
 /** /gungang debug: sends fake match snapshots to the requesting player only, so HUDs and the TAB scoreboard can be checked without a match. */
 @Mod.EventBusSubscriber(modid=GungangAcoustics.ID)
 public final class DebugPreview {
-    private static final List<String> MODES=List.of("control","deathmatch","bomb","escort","normandy","ffa","prophunt","prophunt_hider");
+    private static final List<String> MODES=List.of("control","deathmatch","bomb","escort","normandy","ffa","prophunt","prophunt_hider","defense");
     private record Preview(String mode,int seconds,int players,int startTick) { }
     private static final Map<UUID,Preview> ACTIVE=new HashMap<>();
 
@@ -38,8 +38,39 @@ public final class DebugPreview {
         debug.then(Commands.literal("prop").then(Commands.argument("id",com.mojang.brigadier.arguments.StringArgumentType.word())
                 .suggests((c,b)->{b.suggest("random");b.suggest("tagger");b.suggest("off");PropCatalog.numbers().forEach(b::suggest);return b.buildFuture();})
                 .executes(c->prop(c.getSource(),com.mojang.brigadier.arguments.StringArgumentType.getString(c,"id")))));
+        debug.then(defense());
         debug.then(Commands.literal("off").executes(c->off(c.getSource())));
         root.then(debug);
+    }
+    /**
+     * /gungang debug defense ...: operator controls for a running 기지방어 match (the HUD alone is /gungang debug hud defense
+     * [seconds] [towers]).
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> defense(){
+        var root=Commands.literal("defense");
+        root.then(Commands.literal("status").executes(c->defense(c.getSource(),m->m.details())));
+        root.then(Commands.literal("skip").executes(c->defense(c.getSource(),BaseDefenseMatch::debugSkip)));
+        root.then(Commands.literal("wave").then(Commands.argument("number",IntegerArgumentType.integer(1,BaseDefenseMatch.WAVES))
+                .executes(c->{int n=IntegerArgumentType.getInteger(c,"number");return defense(c.getSource(),m->m.debugWave(n));})));
+        root.then(Commands.literal("money").then(Commands.argument("amount",IntegerArgumentType.integer(-1000000,1000000))
+                .executes(c->{int n=IntegerArgumentType.getInteger(c,"amount");return defense(c.getSource(),m->m.debugMoney(n));})));
+        root.then(Commands.literal("kill").executes(c->defense(c.getSource(),BaseDefenseMatch::debugKill)));
+        root.then(Commands.literal("revive").executes(c->defense(c.getSource(),BaseDefenseMatch::debugRevive)));
+        var spawn=Commands.literal("spawn");
+        for(var kind:BaseDefenseRoster.Kind.values())spawn.then(Commands.literal(kind.name().toLowerCase(Locale.ROOT)).executes(c->defense(c.getSource(),m->m.debugSpawn(kind,1)))
+                .then(Commands.argument("count",IntegerArgumentType.integer(1,32)).executes(c->{int n=IntegerArgumentType.getInteger(c,"count");return defense(c.getSource(),m->m.debugSpawn(kind,n));})));
+        root.then(spawn);
+        var tower=Commands.literal("tower");
+        for(int i=0;i<4;i++){int index=i;tower.then(Commands.literal(String.valueOf((char)('a'+i))).then(Commands.argument("health",IntegerArgumentType.integer(0,100000))
+                .executes(c->{int hp=IntegerArgumentType.getInteger(c,"health");return defense(c.getSource(),m->m.debugTower(index,hp));})));}
+        root.then(tower);
+        return root;
+    }
+    private static int defense(CommandSourceStack source,java.util.function.Function<BaseDefenseMatch,String> action){
+        var match=MatchManager.baseDefense();
+        if(match==null){source.sendFailure(Component.literal("진행 중인 기지방어 경기가 없습니다. HUD만 보려면 /gungang debug hud defense"));return 0;}
+        try{String message=action.apply(match);source.sendSuccess(()->Component.literal("[디버그] "+message),true);return 1;}
+        catch(IllegalArgumentException failure){source.sendFailure(Component.literal(String.valueOf(failure.getMessage())));return 0;}
     }
     private static boolean refuseDuringMatch(CommandSourceStack source) {
         if(!MatchManager.active())return false;
@@ -127,7 +158,7 @@ public final class DebugPreview {
         int elapsed=(p.server.getTickCount()-preview.startTick())/20,seconds=Math.max(0,preview.seconds()-elapsed);
         if(preview.mode().startsWith("prophunt")){propHunt(p,preview,elapsed);return;}
         float wave=(float)Math.sin(elapsed/3.0);
-        MatchSnapshot.Capture point;BombMatch.View bomb=null;EscortMatch.View escort=null;
+        MatchSnapshot.Capture point;BombMatch.View bomb=null;EscortMatch.View escort=null;BaseDefenseMatch.View defense=null;
         int alpha,bravo;String phase="RUNNING";boolean countdown=true;
         switch(preview.mode()) {
             case "deathmatch" -> {point=new MatchSnapshot.Capture("",0,false,0,50,"DEATHMATCH",0);alpha=Math.min(50,18+elapsed/4);bravo=Math.min(50,15+elapsed/5);}
@@ -140,6 +171,20 @@ public final class DebugPreview {
                 double distance=Math.min(100,40+elapsed*.5);
                 escort=new EscortMatch.View(distance,100,List.of(33d,66d),distance>=66?2:1,elapsed%10<6?"FORWARD":"CONTESTED",1.5,0,0,0,0);
             }
+            case "defense" -> {
+                // Players argument = tower count (1-4): towers lose health at different rates, one falls; money and kills climb.
+                int towers=Math.max(1,Math.min(4,preview.players())),max=1200/towers,round=Math.min(16,1+elapsed/20);
+                var sites=new ArrayList<BaseDefenseMatch.SiteView>();
+                for(int i=0;i<towers;i++)sites.add(new BaseDefenseMatch.SiteView(i,Math.max(0,max-elapsed*(i+1)*max/180),max,p.getX()+Math.cos(i*1.6)*30,p.getZ()+Math.sin(i*1.6)*30));
+                var roster=List.of(new BaseDefenseMatch.RosterLine("일반 좀비",21,21,105),new BaseDefenseMatch.RosterLine("일반 스켈레톤",14,14,112),new BaseDefenseMatch.RosterLine("슬라임",7,49,112));
+                defense=new BaseDefenseMatch.View(sites,Math.abs((int)(wave*8))+2,elapsed*2,1200L+elapsed*137L,round,16,elapsed%20<4,roster,84,329,BaseDefenseMatch.waveReward(round),500,BaseDefenseMatch.sideMissionReward(),Math.min(21,elapsed/3),21,elapsed/3>=21,
+                        List.of(new BaseDefenseMatch.Stat(p.getUUID().toString(),p.getGameProfile().getName(),12+elapsed/4,1,5,1840.5+elapsed*20,64,false),
+                                new BaseDefenseMatch.Stat(UUID.nameUUIDFromBytes("gungang-debug-d1".getBytes()).toString(),"Defender_1",9,2,7,1320,12.5,false),
+                                new BaseDefenseMatch.Stat(UUID.nameUUIDFromBytes("gungang-debug-d2".getBytes()).toString(),"Defender_2",4,3,11,780,140,true)),
+                        "",null,List.of(new BaseDefenseMatch.Marker(p.getUUID().toString(),p.getX(),p.getZ(),p.getYRot())),
+                        List.of(new BaseDefenseMatch.Enemy(p.getX()+20,p.getZ()+10,false),new BaseDefenseMatch.Enemy(p.getX()-18,p.getZ()+25,false),new BaseDefenseMatch.Enemy(p.getX()+5,p.getZ()-35,true)));
+                point=new MatchSnapshot.Capture("기지방어",0,false,0,16,"BASE_DEFENSE",round);alpha=0;bravo=0;
+            }
             case "ffa" -> {point=new MatchSnapshot.Capture("",0,false,0,16,"FREE_FOR_ALL",0);alpha=0;bravo=0;}
             case "normandy" -> {point=new MatchSnapshot.Capture("B 거점",-Math.min(100,elapsed*4%100),wave>0,-1,4,"NORMANDY",1);alpha=0;bravo=0;}
             default -> {
@@ -149,7 +194,7 @@ public final class DebugPreview {
         }
         var rows=preview.mode().equals("ffa")?ffaRows(p,preview.players(),elapsed):rows(p,preview.players());
         var snapshot=new MatchSnapshot(true,false,"디버그 맵",phase,seconds,countdown,"",alpha,bravo,rows,point,LobbyManager.options(),List.of(),
-                elapsed,"clear","",bomb,"day",escort);
+                elapsed,"clear","",bomb,"day",escort,defense);
         GungangNetwork.send(p,new GungangNetwork.Match(ServerFiles.GSON.toJson(snapshot)));
     }
     private static final List<String> PROPS=List.of("minecraft:barrel","minecraft:oak_log","minecraft:flower_pot","minecraft:crafting_table",

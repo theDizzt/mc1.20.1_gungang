@@ -55,6 +55,7 @@ public final class SecondaryRuntime {
         tag.putLong("GunGangCooldownEnd",DEADLINES.getOrDefault(player.getUUID(),Map.of()).getOrDefault(weapon.id(),0L));
         if(CombatGadgets.is(stack,"command_flag"))tag.putInt("GunGangCooldownTicks",ExtraGadgetConfig.ticks(ExtraGadgetConfig.commandFlag.cooldownSeconds()));
         CombatGadgets.configure(player,stack);
+        var supplies=BaseDefenseSupplies.of(player);if(supplies!=null)supplies.configure(player,stack,weapon.id());
     }
     /**
      * Stored uses of a charged secondary (74 Hermes' Boots). Its {@code GunGangCooldownEnd} is then the time every
@@ -83,7 +84,7 @@ public final class SecondaryRuntime {
         return Math.max(0,refill-(long)(maxCharges(stack)-1)*stack.getTag().getInt("GunGangCooldownTicks"));
     }
     /** The 38 magic book locks every secondary while it is carried. */
-    public static boolean ready(Player player,ItemStack stack) { return !FreeForAllMatch.blocked(player)&&!MagicBookItem.carried(player)&&!ToeItem.blocksSecondary(player,stack)&&remaining(player,stack)==0; }
+    public static boolean ready(Player player,ItemStack stack) { return BaseDefenseSupplies.ready(player,stack)&&!FreeForAllMatch.blocked(player)&&!MagicBookItem.carried(player)&&!ToeItem.blocksSecondary(player,stack)&&remaining(player,stack)==0; }
     public static void commit(Player player,ItemStack stack) {
         if(!secondary(stack)||player.level().isClientSide)return;
         BotLearning.event(player,"secondary_cooldown_commit:"+BotLearning.weapon(stack));
@@ -91,10 +92,11 @@ public final class SecondaryRuntime {
         long end=(maxCharges(stack)>1?Math.max(now,tag.getLong("GunGangCooldownEnd")):now)+tag.getInt("GunGangCooldownTicks");
         tag.putLong("GunGangCooldownEnd",end);
         DEADLINES.computeIfAbsent(player.getUUID(),id->new HashMap<>()).put(tag.getString("GunGangSecondaryId"),end);
+        BaseDefenseSupplies.consumed(player,stack,end);
         player.inventoryMenu.broadcastChanges();
     }
     static void turretDestroyed(Player player,ItemStack deployed) {
-        if(!secondary(deployed))return;
+        if(!secondary(deployed)||BaseDefenseSupplies.of(player)!=null)return;
         deployed.getOrCreateTag().putInt("GunGangCooldownTicks",ExtraGadgetConfig.ticks(Turrets.config.cooldownSeconds()));
         commit(player,deployed);
         var tag=deployed.getTag();

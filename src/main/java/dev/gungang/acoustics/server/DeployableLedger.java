@@ -20,6 +20,7 @@ final class DeployableLedger extends SavedData {
     void add(DeployableEntity entity) {entries.put(entity.getUUID(),new Entry(entity.owner(),entity.wall()));setDirty();}
     boolean contains(UUID id) {return entries.containsKey(id);}
     long count(UUID owner,boolean wall) {return entries.values().stream().filter(e->e.owner().equals(owner)&&e.wall()==wall).count();}
+    long defenseCount(boolean wall){return entries.values().stream().filter(e->e.wall()==wall&&BaseDefenseSupplies.active(e.owner())).count();}
     void remove(UUID id) {if(entries.remove(id)!=null)setDirty();}
     void clear(UUID owner) {if(entries.values().removeIf(e->e.owner().equals(owner)))setDirty();}
     void clearAll() {entries.clear();setDirty();}

@@ -30,6 +30,8 @@ public final class TargetHealthBar {
             if (!(entity instanceof LivingEntity target) || !target.isAlive() || target == mc.player
                     || target.isSpectator() || target.isInvisibleTo(mc.player)
                     || (target instanceof dev.gungang.acoustics.server.DeployableEntity deployed && !deployed.showHealthBar())
+                    // 기지방어 construction blocks show damage as block cracks instead (BaseDefenseFacilityRenderer).
+                    || (target instanceof dev.gungang.acoustics.server.BaseDefenseFacility facility && facility.construction())
                     // Allies, bots included, show in the top-left roster instead.
                     || TeamHud.teammate(target)
                     || target.distanceToSqr(mc.player) > 96 * 96) continue;
@@ -57,7 +59,8 @@ public final class TargetHealthBar {
                 if (end > start) rectangle(vertices, matrix, -29 + 58 * start, -3, -29 + 58 * end, 3,
                         layers.colorAt((start + end) / 2, color));
             }
-            if (showNumbers) healthNumbers(mc, pose, target);
+            // 기지방어 enemies keep their numbers during the match too.
+            if (showNumbers || target instanceof dev.gungang.acoustics.server.BaseDefenseSoldier) healthNumbers(mc, pose, target);
             pose.popPose();
         }
         BUFFER.endBatch();

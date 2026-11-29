@@ -418,7 +418,9 @@ public final class LobbyManager {
                 GungangNetwork.send(sender,new GungangNetwork.MapPreview(map.id(),image,error));return;
             }
             if(action.action().equals("weaponPreview")) {
-                if(loadouts==null||!canChoose(sender))return;
+                // The 기지방어 shop shows weapon icons too, though its players cannot choose loadouts.
+                boolean shop=MatchManager.baseDefense()!=null&&MatchManager.baseDefense().participant(sender);
+                if(loadouts==null||!shop&&!canChoose(sender))return;
                 var group=action.target().equals("primary")?catalog().primary():catalog().secondary();
                 var weapon=group.stream().filter(w->w.id().equals(action.value())).findFirst().orElse(null);
                 if(weapon!=null)GungangNetwork.send(sender,new GungangNetwork.WeaponPreview(action.target()+":"+weapon.id(),weapon.stack()));
@@ -769,7 +771,7 @@ public final class LobbyManager {
             clearInventory(p,e);
             teleportSpawn(p, e); p.setGameMode(e.team.equals("SPECTATOR") ? GameType.SPECTATOR : GameType.byName(activeMap.gameMode()));
             if (!e.team.equals("SPECTATOR")) {
-                if(MatchManager.baseDefense()!=null){MatchManager.baseDefense().equip(p);p.sendSystemMessage(Component.literal("기지방어 · 무기 선택 키 또는 /gungang defense shop 으로 상점을 열어 팀 자금으로 무기와 탄약을 구매하세요."));continue;}
+                if(MatchManager.baseDefense()!=null){MatchManager.baseDefense().equip(p);continue;}
                 if(MatchManager.propHunt()!=null){MatchManager.propHunt().equip(p);equipment(p,false);continue;}
                 String[] choice=choices.get(p.getUUID());
                 var primary=catalog().primary().stream().filter(w->w.id().equals(choice[0])).findFirst().orElse(catalog().primary().get(0));

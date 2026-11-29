@@ -10,6 +10,9 @@ public final class GadgetItems {
     private static final DeferredRegister<Item> ITEMS=DeferredRegister.create(ForgeRegistries.ITEMS,"gungang");
     private static final DeferredRegister<net.minecraft.world.effect.MobEffect> EFFECTS=DeferredRegister.create(ForgeRegistries.MOB_EFFECTS,"gungang");
     private static final DeferredRegister<EntityType<?>> ENTITIES=DeferredRegister.create(ForgeRegistries.ENTITY_TYPES,GungangAcoustics.ID);
+    public static final RegistryObject<Item> DEFENSE_BLOCK=ITEMS.register("defense_block",()->new GadgetItem("defense_block"));
+    /** 기지방어 supply station kit: right-click a floor to set it up; the owner takes it back with sneak + right-click. */
+    public static final RegistryObject<Item> SUPPLY_KIT=ITEMS.register("supply_kit",()->new GadgetItem("supply_kit"));
     public static final RegistryObject<Item> BOMB=ITEMS.register("bomb",()->new BombItem(false));
     public static final RegistryObject<Item> SPATIAL_WAND=ITEMS.register("spatial_wand",SpatialWand::new);
     public static final RegistryObject<Item> SECRET_WAND=ITEMS.register("secret_wand",SecretWand::new);

@@ -17,6 +17,15 @@ public final class BroadcastTowerBlock extends BaseEntityBlock {
     public BroadcastTowerBlock(){super(Properties.copy(Blocks.IRON_BLOCK).strength(-1,3600000).noOcclusion().noCollission());}
     @Override public RenderShape getRenderShape(BlockState state){return RenderShape.MODEL;}
     @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState state){return new Tower(pos,state);}
+    /** 기지방어: right-clicking a tower with a supply module resupplies the player. */
+    @Override public net.minecraft.world.InteractionResult use(BlockState state,net.minecraft.world.level.Level level,BlockPos pos,net.minecraft.world.entity.player.Player player,net.minecraft.world.InteractionHand hand,net.minecraft.world.phys.BlockHitResult hit){
+        if(hand!=net.minecraft.world.InteractionHand.MAIN_HAND)return net.minecraft.world.InteractionResult.PASS;
+        if(!level.isClientSide&&player instanceof net.minecraft.server.level.ServerPlayer p){
+            var match=MatchManager.baseDefense();
+            if(match!=null&&match.participant(p))try{match.towerUse(p,pos);}catch(IllegalArgumentException e){p.displayClientMessage(net.minecraft.network.chat.Component.literal(e.getMessage()),true);}
+        }
+        return net.minecraft.world.InteractionResult.sidedSuccess(level.isClientSide);
+    }
     public static final class Tower extends BlockEntity {
         public int index,health,maximum;
         public Tower(BlockPos pos,BlockState state){super(ENTITY.get(),pos,state);}
