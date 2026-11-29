@@ -67,6 +67,16 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
         else button(pending?"대기":"구매 $"+row.price(),x,y,w,h,!pending&&row.available(),ACCENT,()->buy(row));
     }
     /** Weapons are bought once and then equipped; supplies (blocks, grenades ...) can be bought again up to their limit. */
+    /** Why a row cannot be bought right now ("" when it can), so a greyed-out button always says why. */
+    private String blocked(BaseDefenseShop.Row row){
+        if(row.available())return "";
+        if(weaponRow(row)&&row.owned())return row.equipped()?"장착 중":"보유 중 · 장착 버튼으로 착용";
+        if(!taken(row).isEmpty())return taken(row)+" 님이 보유한 무기";
+        if(view.wave()<row.unlock())return row.unlock()+"웨이브부터 구매 가능";
+        if(!view.near())return "송신탑 12블록 안에서 살아 있을 때만 구매 가능";
+        if(view.money()<row.price())return "팀 자금 부족 · $"+(row.price()-view.money())+" 더 필요";
+        return "보유 한도 도달 또는 지금 살 수 없음";
+    }
     private static boolean weaponRow(BaseDefenseShop.Row row){return row.kind().equals("primary")||row.kind().equals("secondary");}
     private void place(BaseDefenseShop.Row row){BaseDefensePlacement.select(row.id());minecraft.setScreen(null);}
     @Override protected void init(){
@@ -178,6 +188,11 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
         shell(g,"팀 자금 $"+view.money()+" · 웨이브 "+view.wave()+"/16 · "+(view.near()?"구매 가능":"구매: 기지 반경 12블록으로 이동"));
         int l=areaLeft(),w=areaWidth();
         if(receipt()){renderReceipt(g,l,w);super.render(g,mx,my,partial);return;}
+        // Out of range (or dead): every buy button is off, so say so above the list instead of leaving them grey.
+        if(!view.near()){
+            g.fill(l,areaBottom()+4,l+w,areaBottom()+15,0xC05A1414);
+            g.drawCenteredString(font,"송신탑 12블록 밖이거나 사망 상태입니다 · 송신탑 근처에서 구매할 수 있습니다",l+w/2,areaBottom()+6,0xFFFFB0A0);
+        }
         if(!grid){
             var rows=rows();int capacity=capacity();
             for(int i=0;i<capacity&&scroll+i<rows.size();i++){
@@ -185,7 +200,8 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
                 g.fill(l,y,l+w,y+40,i%2==0?0xFF20231B:0xFF191C16);
                 String suffix=status(row).isEmpty()?"":" · "+status(row)+(taken(row).isEmpty()?"":" ("+taken(row)+")");
                 g.drawString(font,font.plainSubstrByWidth(row.name()+suffix,w-83),l+6,y+5,view.wave()<row.unlock()?MUTED:INK,false);
-                g.drawString(font,font.plainSubstrByWidth(row.description(),w-83),l+6,y+23,MUTED,false);
+                String why=blocked(row);boolean info=why.isEmpty()||why.startsWith("장착")||why.startsWith("보유");
+                g.drawString(font,font.plainSubstrByWidth(info?row.description():"· "+why,w-83),l+6,y+23,info?MUTED:0xFFE07A5F,false);
             }
         }
         // Scrollbar at the list's right edge.
@@ -212,7 +228,8 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
         private final BaseDefenseShop.Row row;
         Tile(int x,int y,int w,int h,BaseDefenseShop.Row row){
             super(x,y,w,h,Component.literal(row.name()),b->buy(row),DEFAULT_NARRATION);this.row=row;
-            setTooltip(Tooltip.create(Component.literal(row.name()+(row.description().isEmpty()?"":"\n"+row.description()))));
+            String why=blocked(row);
+            setTooltip(Tooltip.create(Component.literal(row.name()+(row.description().isEmpty()?"":"\n"+row.description())+(why.isEmpty()?"":"\n· "+why))));
         }
         @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
             int x=getX(),y=getY(),w=width,h=height;boolean hover=isHoveredOrFocused()&&active;

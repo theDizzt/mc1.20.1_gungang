@@ -339,6 +339,7 @@ public final class BaseDefenseMatch {
         // Everyone carries the default secondary (unlimited laser pistol) until buying another one.
         if(weapons[1]==null&&defaultSecondary!=null)LobbyManager.grantDefenseWeapon(p,defaultSecondary,40);
         supplies.equip(p);
+        facilities.syncKits(p); // the supply station kit comes back after every re-issue
         sendShop(p,false,"",false); // hands the client this match's shop session, so the loadout key can open the shop
     }
     // ---- ammunition ----

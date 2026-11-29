@@ -76,6 +76,11 @@ public final class GadgetManager {
             if(hunt!=null&&hunt.participant(p.getUUID())&&(!hunt.hunting()||hunt.frozen(p.getUUID())||hunt.hider(p.getUUID())))return;
             SurvivalGadgets.startJet(p,stack);return;
         }
+        if(kind.equals("supply_kit")){
+            var match=MatchManager.baseDefense();
+            if(match!=null&&match.participant(p))try{match.facilities().place(p,BaseDefenseFacility.Kind.SUPPLY);}catch(IllegalArgumentException e){p.displayClientMessage(Component.literal(e.getMessage()),true);}
+            return;
+        }
         if(kind.equals("defense_block")){var supplies=BaseDefenseSupplies.of(p);if(supplies!=null)try{supplies.placeBlock(p,stack);}catch(IllegalArgumentException e){p.displayClientMessage(Component.literal(e.getMessage()),true);}return;}
         if(CombatGadgets.use(p,stack,kind))return;
         if(GadgetItem.placement(kind)) {
