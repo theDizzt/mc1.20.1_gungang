@@ -273,7 +273,7 @@ public final class MatchManager {
         BotLearning.matchEnd(winner,alphaScore(),bravoScore());
         BotManager.close();
         BotManager.finish(result);
-        ProgressionService.finish(server,result);
+        ProgressionService.finish(server,result,baseDefense==null?null:baseDefense.experience());
         LogUtils.getLogger().info("[GunGang] MATCH END date={} started={} map={} ({}) dimension={} winner={} score={}:{} playTime={}",ended,started,map.name(),map.id(),map.dimension(),winner,alphaScore(),bravoScore(),format(ticks/20));
         try {
             Path file=MatchReport.save(ServerFiles.root().resolve("result"),map,result,started,ended);

@@ -11,6 +11,8 @@ import net.minecraft.world.phys.Vec3;
 /** Timed defense with a validated per-map deployment plan and session economy. */
 public final class BaseDefenseMatch {
     public static final String MODE="BASE_DEFENSE";
+    /** Longest wait between two scheduled spawns: 8 seconds. */
+    public static final int MAX_SPAWN_GAP=8*20;
     public static final int WAVES=16,WAVE_TICKS=4*60*20,PREPARATION_SECONDS=60,SPAWN_STOP_TICKS=30*20;
     /** Maps offering 기지방어, each with its own base-defense/maps/<id>.json: 일리오스, 리장타워, 어센트, 하이타워, 더스트 II. */
     public static final Set<String> MAPS=Set.of("01","02","06","07","09");
@@ -95,11 +97,26 @@ public final class BaseDefenseMatch {
     private final List<BaseDefenseSoldier> enemies=new ArrayList<>();
     private int wave=1,remaining=WAVE_TICKS,health,maxHealth,elapsed,kills,totalKills;
     /** Client HUD data: each tower's health (A, B, ... in order), enemies on the field, kills this match, team money. */
-    public record View(List<SiteView> sites,int field,int killed,long money,int wave,int waves,boolean resting) {}
+    public record View(List<SiteView> sites,int field,int killed,long money,int wave,int waves,boolean resting,
+                       List<RosterLine> roster,int totalMobs,long killReward,int waveReward,int missionReward) {}
     public record SiteView(int index,int health,int maximum) {}
+    /** One kind in the shown round: spawns, and every unit the kind brings (a large slime splits into 2, then 4). */
+    public record RosterLine(String label,int count,int units,long reward) {}
     public View view(){
+        // The shown round: the running night, or during the day / before wave 1 the night that comes next.
+        int players=started?rosterPlayers:Math.max(1,members.size());
+        var counts=new EnumMap<BaseDefenseRoster.Kind,Integer>(BaseDefenseRoster.Kind.class);
+        for(var kind:BaseDefenseRoster.round(wave,players))counts.merge(kind,1,Integer::sum);
+        var roster=new ArrayList<RosterLine>();int total=0;long killReward=0;
+        for(var entry:counts.entrySet()){
+            var kind=entry.getKey();int count=entry.getValue();
+            boolean slime=kind==BaseDefenseRoster.Kind.SLIME;
+            int units=slime?count*7:count;long reward=slime?count*4L*4:(long)count*kind.reward; // slime: only the 4 smallest pay 4 each
+            roster.add(new RosterLine(kind.label,count,units,reward));total+=units;killReward+=reward;
+        }
         return new View(objectives.sites().stream().map(s->new SiteView(s.index,Math.max(0,s.health),s.maximum)).toList(),
-                (int)enemies.stream().filter(e->e.isAlive()&&!e.isRemoved()).count(),totalKills,teamMoney,wave,WAVES,!started||resting);
+                (int)enemies.stream().filter(e->e.isAlive()&&!e.isRemoved()).count(),totalKills,teamMoney,wave,WAVES,!started||resting,
+                roster,total,killReward,config.waveReward,config.missionReward);
     }
     private int spawnClock,blockedSince=-1;
     private boolean spawnWarning;
@@ -303,9 +320,11 @@ public final class BaseDefenseMatch {
         if(server.getTickCount()%4==0)for(var p:living())autoSwitch(p);
         if(server.getTickCount()%20==0){
             refreshChunks();
-            // Tower health, enemies, money and round are on the client HUD (view()); the action bar keeps the missions.
-            for(var p:players()){syncAmmo(p);refillDefault(p);p.displayClientMessage(Component.literal((resting||!started?"무기와 기지를 정비하세요":"처치 임무 "+kills+"/"+quota()+(missionPaid?" 완료":"")+" · "+missions.summary())+" · /gungang defense shop"),true);}
+            // Tower health, enemies, kills, money and round are all on the client HUD (view()); no action bar text.
+            for(var p:players()){syncAmmo(p);refillDefault(p);}
         }
+        // Live team balance in open shops: a player's shop view is re-sent as soon as the balance differs from the last one sent.
+        for(var p:players()){Long shown=shopMoney.get(p.getUUID());if(shown!=null&&shown!=teamMoney)sendShop(p,false,"",false);}
         if(!running)return;
         if(objectives.failed()){LobbyManager.finish("BRAVO");return;}
         elapsed++;
@@ -318,6 +337,8 @@ public final class BaseDefenseMatch {
         }
         if(resting)return;
         missions.tick();tickBurns();
+        // A soldier that died without its death event reaching killed() (cancelled or skipped) is still credited here.
+        for(var e:List.copyOf(enemies))if(!e.isRemoved()&&e.isDeadOrDying())killed(e,null);
         enemies.removeIf(e->!e.isAlive()||e.isRemoved());
         deployments.keySet().retainAll(enemies);
         if(!spawnStopped&&remaining<=SPAWN_STOP_TICKS){
@@ -335,7 +356,10 @@ public final class BaseDefenseMatch {
         }
         if(enemies.size()>=255){blockedSince=-1;spawnWarning=false;}
         int nightElapsed=WAVE_TICKS-remaining;
-        int due=Math.min(totalScheduled,1+(int)((long)nightElapsed*totalScheduled/(WAVE_TICKS-SPAWN_STOP_TICKS)));
+        // Spread over the night until the spawn deadline, but never more than MAX_SPAWN_GAP between two spawns
+        // (a small roster comes out faster than the even pace instead of one every 10+ seconds).
+        int even=1+(int)((long)nightElapsed*totalScheduled/(WAVE_TICKS-SPAWN_STOP_TICKS)),paced=1+nightElapsed/MAX_SPAWN_GAP;
+        int due=Math.min(totalScheduled,Math.max(even,paced));
         for(int attempts=0;!spawnStopped&&!pending.isEmpty()&&spawnedScheduled<due&&enemies.size()<255&&attempts<8;attempts++){
             if(spawnKind(pending.peekFirst(),0)){pending.removeFirst();spawnedScheduled++;blockedSince=-1;spawnWarning=false;}
             else {
@@ -370,7 +394,30 @@ public final class BaseDefenseMatch {
         if(objectives.failed())LobbyManager.finish("BRAVO");
     }
     /** The full finite roster (including slime children) cleared, or night timed out: award once. */
+    // ---- experience: per cleared wave 16 + performance 0..8, and 80 more for clearing all 16 ----
+    public static final int WAVE_XP=16,PERFORMANCE_XP=8,CLEAR_XP=80;
+    private final Map<UUID,Integer> waveKills=new HashMap<>(),experience=new HashMap<>();
+    /**
+     * Performance for one wave: up to 6 by kills against the wave's best player (any kill at all counts for something)
+     * plus 2 for getting through the wave without dying.
+     */
+    static int performance(int kills,int best,boolean died){
+        int share=best<=0||kills<=0?0:Math.max(1,(int)Math.round(6.0*kills/best));
+        return Math.min(PERFORMANCE_XP,share+(died?0:2));
+    }
+    private void awardWave(boolean finalWave){
+        int best=waveKills.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        for(var p:players()){
+            int xp=WAVE_XP+performance(waveKills.getOrDefault(p.getUUID(),0),best,dead.contains(p.getUUID()))+(finalWave?CLEAR_XP:0);
+            experience.merge(p.getUUID(),xp,Integer::sum);count(p.getUUID(),"experience",xp);
+            p.sendSystemMessage(Component.literal("웨이브 "+wave+" 경험치 +"+xp+(finalWave?" (전 웨이브 클리어 +"+CLEAR_XP+" 포함)":"")+" · 누적 "+experience.get(p.getUUID())));
+        }
+        waveKills.clear();
+    }
+    /** Experience earned in this match by player id, given out by ProgressionService at the end whatever the outcome. */
+    public Map<String,Integer> experience(){var result=new HashMap<String,Integer>();for(var id:members)result.put(id.toString(),experience.getOrDefault(id,0));return result;}
     private void waveCleared(){
+        awardWave(wave==WAVES);
         spawnStopped=false;
         count(null,"cleared",1);count(null,"clearBaseHealth",health);missions.endWave();clearEnemies();rewardAll(config.waveReward);announce("웨이브 "+wave+" 방어 성공 · 팀 자금 +$"+config.waveReward);
         if(wave==WAVES){LobbyManager.finish("ALPHA");return;}
@@ -462,12 +509,20 @@ public final class BaseDefenseMatch {
         if(enemy.kind()==BaseDefenseRoster.Kind.SLIME&&enemy.stage()<2&&deployment!=null){
             splitStages.addLast(enemy.stage()+1);splitStages.addLast(enemy.stage()+1);
         }
+        // The event's credit can be missing (a weapon whose damage source names no attacker): the soldier's own
+        // last attacker is the fallback.
+        if(killer==null)killer=enemy.getKillCredit();
+        // Every soldier that dies counts for the team (kill mission, HUD) and pays its reward into the shared balance,
+        // whoever or whatever killed it (players, bots, turrets, the map); players also get it in their own stats.
         int reward=enemy.reward();
+        teamMoney+=reward;kills++;totalKills++;
         if(killer instanceof ServerPlayer player&&participant(player)){
-            teamMoney+=reward;count(player.getUUID(),"kills",1);count(player.getUUID(),"killIncome",reward);count(player.getUUID(),"kills:"+enemy.kind().name().toLowerCase(Locale.ROOT),1);kills++;totalKills++;completeKillMission();
-        }else if(killer!=null&&BotManager.identity(killer.getUUID())){
-            count(null,"botKills",1);kills++;totalKills++;completeKillMission();
-        }
+            waveKills.merge(player.getUUID(),1,Integer::sum);
+            count(player.getUUID(),"kills",1);count(player.getUUID(),"killIncome",reward);count(player.getUUID(),"kills:"+enemy.kind().name().toLowerCase(Locale.ROOT),1);
+        }else if(killer!=null&&BotManager.identity(killer.getUUID()))count(null,"botKills",1);
+        else count(null,"otherKills",1);
+        count(null,"killIncome",reward);
+        completeKillMission();
     }
     private void completeKillMission(){
         if(!missionPaid&&kills>=quota()){missionPaid=true;count(null,"killMissions",1);rewardAll(config.missionReward);announce("처치 임무 완료 · 팀 자금 +$"+config.missionReward);}
@@ -487,8 +542,11 @@ public final class BaseDefenseMatch {
         requirePlayer(p);var primary=bought.get(p.getUUID())[0];if(primary==null)throw new IllegalArgumentException("먼저 주무기를 구매하세요.");
         addAmmo(p,0,unit(primary));p.heal(25);
     }
+    /** The team balance each player's shop view last showed (see tick). */
+    private final Map<UUID,Long> shopMoney=new HashMap<>();
     private void sendShop(ServerPlayer p,boolean open,String message,boolean placed){
         if(!participant(p))return;
+        shopMoney.put(p.getUUID(),teamMoney);
         var rows=new ArrayList<BaseDefenseShop.Row>();boolean near=nearShop(p);long balance=teamMoney;
         for(boolean primary:new boolean[]{true,false})for(var w:primary?catalog.primary():catalog.secondary())if(!w.commandOnly()&&config.sells(primary,w.id())){
             int price=config.price(primary,w.id()),unlock=config.unlock(primary,w.id());var owned=bought.get(p.getUUID())[primary?0:1];
@@ -557,6 +615,30 @@ public final class BaseDefenseMatch {
         teamMoney-=price;count(p.getUUID(),"spent",price);count(p.getUUID(),"purchase:"+kind+":"+id,1);
         p.sendSystemMessage(Component.literal("구매 완료 · 팀 자금 $"+teamMoney));
     }
+    // ---- /gungang debug defense (operators) ----
+    private void debugRequireStarted(){if(closed||!started)throw new IllegalArgumentException("기지방어 준비 시간이 끝난 뒤(웨이브 1 시작 후)에 사용할 수 있습니다.");}
+    /** Ends the current phase on the next tick: a night is cleared (with its reward), a day starts the next night. */
+    public String debugSkip(){debugRequireStarted();remaining=1;return resting?"낮 준비 시간을 건너뜁니다.":"현재 웨이브를 클리어 처리합니다.";}
+    /** Jumps to wave {@code number}: the field is cleared and that wave starts on the next tick. */
+    public String debugWave(int number){
+        debugRequireStarted();if(number<1||number>WAVES)throw new IllegalArgumentException("웨이브는 1~"+WAVES+"입니다.");
+        clearEnemies();missions.endWave();wave=number;resting=true;remaining=1;
+        for(var p:players())if(dead.remove(p.getUUID()))LobbyManager.reviveDefense(p);
+        return "웨이브 "+number+"/"+WAVES+"로 이동합니다.";
+    }
+    public String debugMoney(long amount){teamMoney=Math.max(0,teamMoney+amount);return "팀 자금 $"+teamMoney;}
+    /** Removes every enemy on the field (no kill credit); those not yet spawned keep coming. */
+    public String debugKill(){int n=enemies.size();for(var e:enemies)e.discard();enemies.clear();deployments.clear();return "필드의 적 "+n+"마리를 제거했습니다.";}
+    public String debugSpawn(BaseDefenseRoster.Kind kind,int count){
+        debugRequireStarted();int spawned=0;for(int i=0;i<count;i++)if(spawnKind(kind,0))spawned++;
+        return kind.label+" "+spawned+"/"+count+"마리 생성";
+    }
+    public String debugTower(int index,int value){
+        var sites=objectives.sites();if(index<0||index>=sites.size())throw new IllegalArgumentException("이 맵의 송신탑은 A~"+(char)('A'+sites.size()-1)+"입니다.");
+        var site=sites.get(index);objectives.set(site,value);health=objectives.health();
+        return "송신탑 "+site.name()+" 체력 "+site.health+"/"+site.maximum;
+    }
+    public String debugRevive(){int n=0;for(var p:players())if(dead.remove(p.getUUID())){LobbyManager.reviveDefense(p);n++;}return n+"명을 부활시켰습니다.";}
     private void clearEnemies(){
         count(null,"unspawned",pending.size());pending.clear();splitStages.clear();burns.clear();
         for(var arrow:level.getEntitiesOfClass(BaseDefenseArrow.class,new net.minecraft.world.phys.AABB(base(),base()).inflate(4096)))arrow.discard();

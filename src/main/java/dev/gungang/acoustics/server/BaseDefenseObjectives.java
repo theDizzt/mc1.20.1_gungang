@@ -34,6 +34,8 @@ public final class BaseDefenseObjectives {
     }
     public int damage(Site site,int amount){int actual=Math.min(site.health,Math.max(0,amount));site.health-=actual;sync(site);return actual;}
     public int repair(Site site,int amount){if(site.health<=0)return 0;int actual=Math.min(amount,site.maximum-site.health);site.health+=actual;sync(site);return actual;}
+    /** Debug: sets a tower's health directly (0..maximum). */
+    public void set(Site site,int health){site.health=Math.max(0,Math.min(site.maximum,health));sync(site);}
     private void sync(Site site){if(level.getBlockEntity(site.block) instanceof BroadcastTowerBlock.Tower tower)tower.update(site.index,site.health,site.maximum);}
     public void close(){for(var old:originals)if(level.getBlockState(old.pos()).getBlock() instanceof BroadcastTowerBlock){level.setBlock(old.pos(),old.state(),3);var entity=level.getBlockEntity(old.pos());if(entity!=null&&old.data()!=null)entity.load(old.data());}originals.clear();}
 }

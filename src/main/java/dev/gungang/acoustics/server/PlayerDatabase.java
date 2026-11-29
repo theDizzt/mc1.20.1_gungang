@@ -47,14 +47,16 @@ public final class PlayerDatabase implements AutoCloseable {
     /** The stored record, or an empty one (without a tag until it is first saved). */
     public PlayerRecord get(String id,String name) {return rows.getOrDefault(id,PlayerRecord.empty(id,name));}
     public void update(PlayerRecord row) throws IOException {var next=new LinkedHashMap<>(rows);next.put(row.id(),row);commit(next);}
-    public Map<String,Integer> match(List<MatchSnapshot.Row> result,String winner,ExperienceRules rules) throws IOException {
+    public Map<String,Integer> match(List<MatchSnapshot.Row> result,String winner,ExperienceRules rules) throws IOException {return match(result,winner,rules,null);}
+    /** {@code fixed} (nullable): each player's experience decided by the mode, given whatever the outcome. */
+    public Map<String,Integer> match(List<MatchSnapshot.Row> result,String winner,ExperienceRules rules,Map<String,Integer> fixed) throws IOException {
         var eligible=result.stream().filter(r->(Set.of("ALPHA","BRAVO").contains(r.team())||r.team().equals(r.id()))&&(r.playSeconds()>0||r.kills()>0||r.deaths()>0||r.damage()>0)).toList();
         Map<String,Double> totals=new HashMap<>();
         for(var r:eligible)totals.merge(r.team(),rules.contribution(r),Double::sum);
         Map<String,Integer> rewards=new LinkedHashMap<>();var next=new LinkedHashMap<>(rows);
         boolean reward=Set.of("ALPHA","BRAVO","DRAW").contains(winner)||eligible.stream().anyMatch(r->r.id().equals(winner));
         for(var r:eligible) {
-            int xp=reward?rules.reward(winner.equals(r.team()),rules.contribution(r),totals.getOrDefault(r.team(),0d)):0;
+            int xp=fixed!=null?fixed.getOrDefault(r.id(),0):reward?rules.reward(winner.equals(r.team()),rules.contribution(r),totals.getOrDefault(r.team(),0d)):0;
             next.put(r.id(),get(r.id(),r.name()).match(r,xp,winner.equals(r.team())));rewards.put(r.id(),xp);
         }
         commit(next);return rewards;
