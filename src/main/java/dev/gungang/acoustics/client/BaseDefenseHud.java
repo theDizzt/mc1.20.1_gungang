@@ -48,9 +48,9 @@ final class BaseDefenseHud {
             int textColor=site.health()>0?0xFFFFFFFF:0xFF9A9A9A;
             var font=Minecraft.getInstance().font;
             var big=HudText.gungang("["+(char)('A'+site.index())+"] "+site.health());var small=HudText.gungang("/"+site.maximum());
-            float bigW=font.width(big)*.7f,smallW=font.width(small)*.5f,start=bx+part/2f-(bigW+smallW)/2;
-            text(g,big,start,BAR_Y+1.5f,.7f,textColor,-1);
-            text(g,small,start+bigW,BAR_Y+3.2f,.5f,(textColor&0x00FFFFFF)|0xC0000000,-1);
+            float bigW=font.width(big)*.85f,smallW=font.width(small)*.6f,start=bx+part/2f-(bigW+smallW)/2;
+            text(g,big,start,BAR_Y+.7f,.85f,textColor,-1);
+            text(g,small,start+bigW,BAR_Y+2.8f,.6f,(textColor&0x00FFFFFF)|0xC0000000,-1);
         }
         ANIMS.keySet().removeIf(index->sites.stream().noneMatch(s->s.index()==index));
         MatchTimerHud.drawAt(g,state,0,16,true);

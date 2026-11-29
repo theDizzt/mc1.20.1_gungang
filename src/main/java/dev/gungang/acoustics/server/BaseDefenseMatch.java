@@ -94,8 +94,20 @@ public final class BaseDefenseMatch {
     private double moduleValue(String id){var l=moduleAt(id);return l==null?0:l.value;}
     /** A weapon, secondary-tab item or ammunition price after 방산비리. */
     int discounted(int price){double cut=moduleValue("discount");return price<=0||cut<=0?price:Math.max(1,(int)Math.round(price*(1-cut/100)));}
+    /** Each extra starting player adds 90% of the base purchase price. */
+    private double playerPriceMultiplier(){
+        int players=started?rosterPlayers:Math.max(1,members.size());
+        return 1+0.9*(players-1);
+    }
+    /** Weapon purchase prices; only primaries scale with player count, including 방산비리. */
+    private int weaponPrice(boolean primary,int price){
+        if(!primary)return discounted(price);
+        return price<=0?price:Math.max(1,(int)Math.round(price*playerPriceMultiplier()*(1-Math.max(0,moduleValue("discount"))/100)));
+    }
     /** A module level's price after 용팔이의 비탄의 협곡. */
-    private int modulePrice(BaseDefenseConfig.ModuleLevel l){return Math.max(0,(int)Math.round(l.price*(1-moduleValue("module_discount")/100)));}
+    private int modulePrice(BaseDefenseConfig.ModuleLevel l){
+        return Math.max(0,(int)Math.round(l.price*playerPriceMultiplier()*(1-moduleValue("module_discount")/100)));
+    }
     /** Kill money after 와정규의 인터폴 수배. */
     private int bounty(int reward){double bonus=moduleValue("bounty");return bonus<=0?reward:(int)Math.round(reward*(1+bonus/100));}
     /** 신소재 개발: barrier / construction block / body armor durability multiplier (1 without the module). */
@@ -881,7 +893,7 @@ public final class BaseDefenseMatch {
         var rows=new ArrayList<BaseDefenseShop.Row>();boolean near=nearShop(p);long balance=teamMoney;
         supplies.rows(p,rows,near,balance);
         for(boolean primary:new boolean[]{true,false})for(var w:primary?catalog.primary():catalog.secondary())if(!w.commandOnly()&&config.sells(primary,w.id())&&(primary||BaseDefenseSupplies.product(w.id())==null)){
-            int price=discounted(config.price(primary,w.id())),unlock=config.unlock(primary,w.id());var inHand=bought.get(p.getUUID())[primary?0:1];
+            int price=weaponPrice(primary,config.price(primary,w.id())),unlock=config.unlock(primary,w.id());var inHand=bought.get(p.getUUID())[primary?0:1];
             String description=w.description()==null?"":w.description();if(description.length()>180)description=description.substring(0,180);
             String taken=holder(p,primary,w.id());
             boolean equipped=inHand!=null&&inHand.id().equals(w.id())&&(primary||!supplies.selected(p.getUUID())),has=inHand!=null&&inHand.id().equals(w.id())||owned(p.getUUID(),primary).containsKey(w.id());
@@ -928,7 +940,7 @@ public final class BaseDefenseMatch {
         if(kind.startsWith("module:")){buyModule(p,kind.substring("module:".length()));return;}
         int price;Loadouts.Weapon weapon=null;boolean primary=kind.equals("primary");BaseDefenseFacility.Kind facility=null;
         switch(kind){
-            case "primary","secondary"->{var inHand=bought.get(p.getUUID())[primary?0:1];if(owned(p.getUUID(),primary).containsKey(id)||inHand!=null&&inHand.id().equals(id))throw new IllegalArgumentException("이미 보유한 무기입니다. 장착 버튼으로 착용하세요.");String taken=holder(p,primary,id);if(!taken.isEmpty())throw new IllegalArgumentException(taken+" 님이 이미 보유한 무기입니다. 팀원끼리 같은 무기는 구매할 수 없습니다.");if(wave<config.unlock(primary,id))throw new IllegalArgumentException(config.unlock(primary,id)+"웨이브부터 구매할 수 있습니다.");weapon=(primary?catalog.primary():catalog.secondary()).stream().filter(w->w.id().equals(id)&&!w.commandOnly()).findFirst().orElseThrow(()->new IllegalArgumentException("구매 가능한 무기 ID가 아닙니다."));weapon.stack();price=discounted(config.price(primary,id));}
+            case "primary","secondary"->{var inHand=bought.get(p.getUUID())[primary?0:1];if(owned(p.getUUID(),primary).containsKey(id)||inHand!=null&&inHand.id().equals(id))throw new IllegalArgumentException("이미 보유한 무기입니다. 장착 버튼으로 착용하세요.");String taken=holder(p,primary,id);if(!taken.isEmpty())throw new IllegalArgumentException(taken+" 님이 이미 보유한 무기입니다. 팀원끼리 같은 무기는 구매할 수 없습니다.");if(wave<config.unlock(primary,id))throw new IllegalArgumentException(config.unlock(primary,id)+"웨이브부터 구매할 수 있습니다.");weapon=(primary?catalog.primary():catalog.secondary()).stream().filter(w->w.id().equals(id)&&!w.commandOnly()).findFirst().orElseThrow(()->new IllegalArgumentException("구매 가능한 무기 ID가 아닙니다."));weapon.stack();price=weaponPrice(primary,config.price(primary,id));}
             case "ammo"->{
                 int index=id.equals("secondary")?1:0;weapon=bought.get(p.getUUID())[index];
                 if(weapon==null)throw new IllegalArgumentException("먼저 "+(index==0?"주무기":"보조무기")+"를 구매하세요.");
