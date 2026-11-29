@@ -22,14 +22,37 @@ final class BaseDefenseHud {
         float scale=MatchRibbonHud.scale(g);
         g.pose().pushPose();g.pose().translate(g.guiWidth()/2f,top,0);g.pose().scale(scale,scale,1);
         var sites=view.sites();int n=Math.max(1,sites.size()),part=(R-L-GAP*(n-1))/n;
+        long now=System.nanoTime();
         for(int i=0;i<sites.size();i++){
             var site=sites.get(i);int x=L+i*(part+GAP),color=COLORS[Math.floorMod(site.index(),COLORS.length)];
             float share=site.maximum()<=0?0:Math.max(0,Math.min(1,site.health()/(float)site.maximum()));
-            g.fill(x,BAR_Y,x+part,BAR_Y+BAR_H,0xB0141B23);
-            g.fill(x,BAR_Y,x+Math.round(part*share),BAR_Y+BAR_H,site.health()>0?color:0xFF3A3A3A);
-            g.fill(x,BAR_Y,x+Math.round(part*share),BAR_Y+1,0x40FFFFFF);
-            text(g,HudText.gungang("["+(char)('A'+site.index())+"] "+site.health()+"/"+site.maximum()),x+part/2f,BAR_Y+1.5f,.7f,site.health()>0?0xFFFFFFFF:0xFF9A9A9A,0);
+            var anim=ANIMS.computeIfAbsent(site.index(),k->new Anim(share));
+            anim.update(share,now);
+            float hit=anim.hitAge(now);
+            // Shake for the first 0.2 s after a hit.
+            int shake=hit<.2f?Math.round((float)Math.sin(hit*90)*(1-hit/.2f)*1.5f):0;
+            int bx=x+shake;
+            // Outline: a black frame, then the tower colour dimmed as an inner edge.
+            g.fill(bx-1,BAR_Y-1,bx+part+1,BAR_Y+BAR_H+1,0xFF000000);
+            g.fill(bx,BAR_Y,bx+part,BAR_Y+BAR_H,0xD0141B23);
+            // Trailing damage: the lost share lingers in light red, then drains towards the real value.
+            int fillEnd=bx+Math.round(part*share),ghostEnd=bx+Math.round(part*anim.ghost);
+            if(ghostEnd>fillEnd)g.fill(fillEnd,BAR_Y,ghostEnd,BAR_Y+BAR_H,0xFFFFB0A0);
+            g.fill(bx,BAR_Y,fillEnd,BAR_Y+BAR_H,site.health()>0?color:0xFF3A3A3A);
+            g.fill(bx,BAR_Y,fillEnd,BAR_Y+1,0x50FFFFFF);
+            g.fill(bx,BAR_Y+BAR_H-1,fillEnd,BAR_Y+BAR_H,0x40000000);
+            // White flash over the whole partition, fading in 0.3 s.
+            if(hit<.3f)g.fill(bx,BAR_Y,bx+part,BAR_Y+BAR_H,((int)(0x90*(1-hit/.3f))<<24)|0xFFFFFF);
+            outline(g,bx,BAR_Y,part,BAR_H,(color&0x00FFFFFF)|(hit<.3f?0xFF000000:0x90000000));
+            // "[A] 300" with a smaller "/300".
+            int textColor=site.health()>0?0xFFFFFFFF:0xFF9A9A9A;
+            var font=Minecraft.getInstance().font;
+            var big=HudText.gungang("["+(char)('A'+site.index())+"] "+site.health());var small=HudText.gungang("/"+site.maximum());
+            float bigW=font.width(big)*.7f,smallW=font.width(small)*.5f,start=bx+part/2f-(bigW+smallW)/2;
+            text(g,big,start,BAR_Y+1.5f,.7f,textColor,-1);
+            text(g,small,start+bigW,BAR_Y+3.2f,.5f,(textColor&0x00FFFFFF)|0xC0000000,-1);
         }
+        ANIMS.keySet().removeIf(index->sites.stream().noneMatch(s->s.index()==index));
         MatchTimerHud.drawAt(g,state,0,16,true);
         text(g,HudText.gungang("필드 "+view.field()+" / 처치 "+view.killed()),-62,21,.9f,0xFFE9E5D8,1);
         text(g,HudText.gungang("$"+String.format(java.util.Locale.ROOT,"%,d",view.money())),62,21,.9f,0xFFFFD25A,-1);
@@ -37,6 +60,24 @@ final class BaseDefenseHud {
         g.pose().popPose();
         roster(g,view);
         return top+Math.round(44*scale);
+    }
+    private static void outline(GuiGraphics g,int x,int y,int w,int h,int color){
+        g.fill(x,y,x+w,y+1,color);g.fill(x,y+h-1,x+w,y+h,color);g.fill(x,y,x+1,y+h,color);g.fill(x+w-1,y,x+w,y+h,color);
+    }
+    /** Per tower: when it was last hit and the trailing ("ghost") share that drains after the real one. */
+    private static final java.util.Map<Integer,Anim> ANIMS=new java.util.HashMap<>();
+    private static final class Anim {
+        float ghost,last;long hitAt=Long.MIN_VALUE,drawnAt;
+        Anim(float share){ghost=last=share;}
+        void update(float share,long now){
+            float dt=drawnAt==0?0:Math.min(.25f,(now-drawnAt)/1e9f);drawnAt=now;
+            if(share<last-1e-4f)hitAt=now;
+            if(share>ghost||share>last+1e-4f)ghost=share; // healed or repaired: no trail
+            last=share;
+            // The trail holds 0.35 s after the latest hit, then drains at 60% of the bar per second.
+            if(ghost>share&&(now-hitAt)/1e9f>.35f)ghost=Math.max(share,ghost-.6f*dt);
+        }
+        float hitAge(long now){return hitAt==Long.MIN_VALUE?99:(now-hitAt)/1e9f;}
     }
     private static final float SIDE=.8f;
     /**
