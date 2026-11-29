@@ -69,6 +69,7 @@ public final class MatchHud {
     /** Gate rule for SpawnGateBlock: FREE_FOR_ALL, the bomb attacker, or null, from the live match snapshot. */
     static String gateRule(){
         var s=state;if(s==null||!s.active())return null;
+        if(s.point()!=null&&"BASE_DEFENSE".equals(s.point().mode()))return "BASE_DEFENSE";
         if(s.point()!=null&&"PROP_HUNT".equals(s.point().mode()))return "PROP_HUNT";
         if(FreeForAllHud.is(s))return dev.gungang.acoustics.server.SpawnGateBlock.FREE_FOR_ALL;
         return s.bomb()==null?null:s.bomb().attacker();
@@ -105,7 +106,8 @@ public final class MatchHud {
         if(state.point()!=null&&"PROP_HUNT".equals(state.point().mode())){PropHuntClient.draw(g);return;}
         boolean deathmatch=state.point()!=null&&(FreeForAllHud.is(state)||"DEATHMATCH".equals(state.point().mode())||"BOMB".equals(state.point().mode()));
         int y;
-        if(state.escort()!=null)y=EscortHud.draw(g,state);
+        if(state.point()!=null&&"BASE_DEFENSE".equals(state.point().mode())){y=42;MatchTimerHud.draw(g,state,y);}
+        else if(state.escort()!=null)y=EscortHud.draw(g,state);
         else if(deathmatch)y=DeathmatchHud.draw(g,state);
         else {y=ControlPointHud.draw(g,state)+4;if(state.point()==null)MatchTimerHud.draw(g,state,y);}
         WeaponRollClient.draw(g,y);

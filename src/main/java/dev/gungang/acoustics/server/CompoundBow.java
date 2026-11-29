@@ -30,9 +30,17 @@ public final class CompoundBow {
     public static boolean isBow(ItemStack stack){return !stack.isEmpty()&&BOW.equals(ForgeRegistries.ITEMS.getKey(stack.getItem()));}
     public static boolean issuedAmmo(ItemStack stack){return stack.hasTag()&&stack.getTag().getBoolean(ISSUED);}
     public static float damage(boolean aimed,float charge){return (aimed?42:32)*Math.max(0,Math.min(1,charge));}
+    /** 기지방어: arrows left on a bought bow. Absent everywhere else (unlimited). */
+    public static final String LIMIT="GunGangLimitedArrows";
+    static boolean outOfArrows(ItemStack bow){return bow.hasTag()&&bow.getTag().contains(LIMIT)&&bow.getTag().getInt(LIMIT)<=0;}
+    /** A shot from a rationed bow uses one bought arrow; the issued arrow disappears once none are left. */
+    public static void spendArrow(ServerPlayer player){
+        var bow=player.getMainHandItem();
+        if(isBow(bow)&&bow.hasTag()&&bow.getTag().contains(LIMIT))bow.getTag().putInt(LIMIT,Math.max(0,bow.getTag().getInt(LIMIT)-1));
+    }
     public static boolean infiniteAmmo(ServerPlayer player){return isBow(player.getMainHandItem())&&issuedAmmo(player.getInventory().getItem(AMMO_SLOT));}
     public static void syncAmmo(ServerPlayer player){
-        boolean holding=player.isAlive()&&!player.isSpectator()&&isBow(player.getMainHandItem());
+        boolean holding=player.isAlive()&&!player.isSpectator()&&isBow(player.getMainHandItem())&&!outOfArrows(player.getMainHandItem());
         var inventory=player.getInventory();boolean changed=false;
         for(int i=0;i<inventory.getContainerSize();i++)if(issuedAmmo(inventory.getItem(i))&&(!holding||i!=AMMO_SLOT)){
             inventory.setItem(i,ItemStack.EMPTY);changed=true;

@@ -74,6 +74,15 @@ public final class LobbyClient {
     }
     @SubscribeEvent public static void key(InputEvent.Key event) {
         var mc = Minecraft.getInstance();
+        // 기지방어: the loadout key opens the defense shop instead (weapons are bought there).
+        if (event.getAction() == GLFW.GLFW_PRESS && LOADOUT.matches(event.getKey(), event.getScanCode())
+                && BaseDefensePlacement.active() && mc.screen == null) {
+            requestedUntil = System.nanoTime() + 1_000_000_000L;
+            if (mc.options.keyInventory.matches(event.getKey(), event.getScanCode()))
+                while (mc.options.keyInventory.consumeClick()) { /* Reserve this press for the shop. */ }
+            BaseDefensePlacement.request("open", "", "");
+            return;
+        }
         if (event.getAction() == GLFW.GLFW_PRESS && LOADOUT.matches(event.getKey(), event.getScanCode())
                 && equipment != null && equipment.allowed() && mc.screen == null) {
             requestedUntil = System.nanoTime() + 1_000_000_000L;
@@ -83,7 +92,7 @@ public final class LobbyClient {
         }
     }
     @SubscribeEvent public static void opening(ScreenEvent.Opening event) {
-        if (event.getNewScreen() instanceof InventoryScreen && equipment != null && equipment.allowed()
+        if (event.getNewScreen() instanceof InventoryScreen && (equipment != null && equipment.allowed() || BaseDefensePlacement.active())
                 && requestedUntil > System.nanoTime()) event.setCanceled(true);
     }
     @SubscribeEvent public static void hint(TickEvent.ClientTickEvent event) {

@@ -29,9 +29,9 @@ final class LobbyScreen extends ArenaScreen {
     private int leftWidth(){return (width-22)*62/100;}
     private int rightX(){return 14+leftWidth();}
     private int rightWidth(){return width-8-rightX();}
-    private int modeColumns(){return rightWidth()-10<130?4:7;}
+    private int modeColumns(){return rightWidth()-10<150?4:8;}
     private int modeSize(){return Math.max(14,Math.min(modeColumns()==4?18:36,(rightWidth()-10-(modeColumns()-1)*3)/modeColumns()));}
-    private int modeHeight(){return ((7+modeColumns()-1)/modeColumns())*(modeSize()+3)-3;}
+    private int modeHeight(){return ((MissionButton.MODES.size()+modeColumns()-1)/modeColumns())*(modeSize()+3)-3;}
     private int lowerTop(){return height-8-Math.max(100+modeHeight(),(height-16)*29/100);}
     private Box alpha(){return new Box(8,48,(leftWidth()-6)/2,lowerTop()-54);}
     private Box bravo(){var a=alpha();return new Box(a.right()+6,a.y,leftWidth()-a.w-6,a.h);}
@@ -106,7 +106,7 @@ final class LobbyScreen extends ArenaScreen {
     }
     private static String status(LobbySnapshot.Member m){return m.ready()?Lang.tr("준비"):m.team().equals("UNASSIGNED")?Lang.tr("미배정"):m.team().equals("SPECTATOR")?Lang.tr("관전"):Lang.tr("대기");}
     private static int statusColor(LobbySnapshot.Member m){return m.ready()?READY:m.team().equals("ALPHA")||m.team().equals("BRAVO")?WAITING:MUTED;}
-    static String modeName(String mode){return switch(mode){case "PROP_HUNT"->Lang.tr("숨바꼭질");case "FREE_FOR_ALL"->Lang.tr("개인전");case "ESCORT"->Lang.tr("호위");case "BOMB"->Lang.tr("폭탄전");case "DEATHMATCH"->Lang.tr("팀 데스매치");case "NORMANDY"->Lang.tr("이동점령");default->Lang.tr("쟁탈전");};}
+    static String modeName(String mode){return switch(mode){case "BASE_DEFENSE"->Lang.tr("기지방어");case "PROP_HUNT"->Lang.tr("숨바꼭질");case "FREE_FOR_ALL"->Lang.tr("개인전");case "ESCORT"->Lang.tr("호위");case "BOMB"->Lang.tr("폭탄전");case "DEATHMATCH"->Lang.tr("팀 데스매치");case "NORMANDY"->Lang.tr("이동점령");default->Lang.tr("쟁탈전");};}
     private void modeButtons(int x,int y,int w){
         var selected=map(state.selectedMap());var modes=new ArrayList<String>();
         if(selected!=null){

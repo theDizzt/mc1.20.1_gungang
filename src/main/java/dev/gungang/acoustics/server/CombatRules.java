@@ -50,7 +50,7 @@ public final class CombatRules {
                 &&PropHuntMatch.npc(entity)&&MatchManager.propHunt()==null;
     }
     /** A player or bot in play, or a Custom NPC ({@link #npcTarget}). */
-    public static boolean target(net.minecraft.world.entity.Entity entity){return BotEntity.participant(entity)||npcTarget(entity);}
+    public static boolean target(net.minecraft.world.entity.Entity entity){return BotEntity.participant(entity)||npcTarget(entity)||entity instanceof BaseDefenseSoldier soldier&&soldier.isAlive();}
     public static void quietly(Runnable work){
         QUIET.set(QUIET.get()+1);
         try{work.run();}finally{QUIET.set(QUIET.get()-1);}

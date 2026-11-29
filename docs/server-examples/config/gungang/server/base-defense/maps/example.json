@@ -1,0 +1,886 @@
+{
+  "base": {
+    "x": 0.5,
+    "y": 64,
+    "z": 0.5
+  },
+  "entrances": [
+    {
+      "id": "west",
+      "spawn": {
+        "x": -40.5,
+        "y": 64,
+        "z": 20.5
+      },
+      "route": [
+        {
+          "x": -24.5,
+          "y": 64,
+          "z": 20.5
+        },
+        {
+          "x": -12.5,
+          "y": 64,
+          "z": 8.5
+        }
+      ]
+    },
+    {
+      "id": "east",
+      "spawn": {
+        "x": 40.5,
+        "y": 64,
+        "z": -20.5
+      },
+      "route": [
+        {
+          "x": 24.5,
+          "y": 64,
+          "z": -20.5
+        },
+        {
+          "x": 12.5,
+          "y": 64,
+          "z": -8.5
+        }
+      ]
+    }
+  ],
+  "waves": [
+    {
+      "number": 1,
+      "spawnIntervalTicks": 153,
+      "maxEnemies": 4,
+      "missionKills": 7,
+      "groups": [
+        {
+          "name": "소총병",
+          "role": "rifleman",
+          "weapon": "",
+          "weight": 4,
+          "health": 65,
+          "movementSpeed": 0.23,
+          "baseDamage": 6,
+          "killReward": 100,
+          "entrances": []
+        }
+      ],
+      "missions": [
+        {
+          "id": "supplies",
+          "type": "delivery",
+          "location": {
+            "x": -20.5,
+            "y": 64,
+            "z": 12.5
+          },
+          "target": 1,
+          "reward": 500
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "spawnIntervalTicks": 146,
+      "maxEnemies": 5,
+      "missionKills": 9,
+      "groups": [
+        {
+          "name": "소총병",
+          "role": "rifleman",
+          "weapon": "",
+          "weight": 4,
+          "health": 70,
+          "movementSpeed": 0.23,
+          "baseDamage": 7,
+          "killReward": 100,
+          "entrances": []
+        }
+      ],
+      "missions": [
+        {
+          "id": "repairs",
+          "type": "repair",
+          "target": 150,
+          "reward": 500
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "spawnIntervalTicks": 139,
+      "maxEnemies": 6,
+      "missionKills": 11,
+      "groups": [
+        {
+          "name": "소총병",
+          "role": "rifleman",
+          "weapon": "",
+          "weight": 4,
+          "health": 75,
+          "movementSpeed": 0.23,
+          "baseDamage": 8,
+          "killReward": 100,
+          "entrances": []
+        },
+        {
+          "name": "돌격병",
+          "role": "assault",
+          "weapon": "",
+          "weight": 2,
+          "health": 85,
+          "movementSpeed": 0.3,
+          "baseDamage": 11,
+          "killReward": 150,
+          "entrances": []
+        }
+      ],
+      "missions": [
+        {
+          "id": "supplies",
+          "type": "delivery",
+          "location": {
+            "x": -20.5,
+            "y": 64,
+            "z": 12.5
+          },
+          "target": 1,
+          "reward": 500
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "spawnIntervalTicks": 132,
+      "maxEnemies": 7,
+      "missionKills": 13,
+      "groups": [
+        {
+          "name": "소총병",
+          "role": "rifleman",
+          "weapon": "",
+          "weight": 4,
+          "health": 80,
+          "movementSpeed": 0.23,
+          "baseDamage": 9,
+          "killReward": 100,
+          "entrances": []
+        },
+        {
+          "name": "돌격병",
+          "role": "assault",
+          "weapon": "",
+          "weight": 2,
+          "health": 90,
+          "movementSpeed": 0.3,
+          "baseDamage": 12,
+          "killReward": 150,
+          "entrances": []
+        }
+      ],
+      "missions": [
+        {
+          "id": "repairs",
+          "type": "repair",
+          "target": 150,
+          "reward": 500
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "spawnIntervalTicks": 125,
+      "maxEnemies": 8,
+      "missionKills": 15,
+      "groups": [
+        {
+          "name": "소총병",
+          "role": "rifleman",
+          "weapon": "",
+          "weight": 4,
+          "health": 85,
+          "movementSpeed": 0.23,
+          "baseDamage": 10,
+          "killReward": 100,
+          "entrances": []
+        },
+        {
+          "name": "돌격병",
+          "role": "assault",
+          "weapon": "",
+          "weight": 2,
+          "health": 95,
+          "movementSpeed": 0.3,
+          "baseDamage": 13,
+          "killReward": 150,
+          "entrances": []
+        }
+      ],
+      "missions": [
+        {
+          "id": "supplies",
+          "type": "delivery",
+          "location": {
+            "x": -20.5,
+            "y": 64,
+            "z": 12.5
+          },
+          "target": 1,
+          "reward": 500
+        }
+      ]
+    },
+    {
+      "number": 6,
+      "spawnIntervalTicks": 118,
+      "maxEnemies": 9,
+      "missionKills": 17,
+      "groups": [
+        {
+          "name": "소총병",
+          "role": "rifleman",
+          "weapon": "",
+          "weight": 4,
+          "health": 90,
+          "movementSpeed": 0.23,
+          "baseDamage": 11,
+          "killReward": 100,
+          "entrances": []
+        },
+        {
+          "name": "돌격병",
+          "role": "assault",
+          "weapon": "",
+          "weight": 2,
+          "health": 100,
+          "movementSpeed": 0.3,
+          "baseDamage": 14,
+          "killReward": 150,
+          "entrances": []
+        },
+        {
+          "name": "저격병",
+          "role": "sniper",
+          "weapon": "",
+          "weight": 1,
+          "health": 68,
+          "movementSpeed": 0.19,
+          "baseDamage": 11,
+          "killReward": 200,
+          "entrances": []
+        }
+      ],
+      "missions": [
+        {
+          "id": "repairs",
+          "type": "repair",
+          "target": 150,
+          "reward": 500
+        }
+      ]
+    },
+    {
+      "number": 7,
+      "spawnIntervalTicks": 111,
+      "maxEnemies": 10,
+      "missionKills": 19,
+      "groups": [
+        {
+          "name": "소총병",
+          "role": "rifleman",
+          "weapon": "",
+          "weight": 4,
+          "health": 95,
+          "movementSpeed": 0.23,
+          "baseDamage": 12,
+          "killReward": 100,
+          "entrances": []
+        },
+        {
+          "name": "돌격병",
+          "role": "assault",
+          "weapon": "",
+          "weight": 2,
+          "health": 105,
+          "movementSpeed": 0.3,
+          "baseDamage": 15,
+          "killReward": 150,
+          "entrances": []
+        },
+        {
+          "name": "저격병",
+          "role": "sniper",
+          "weapon": "",
+          "weight": 1,
+          "health": 71,
+          "movementSpeed": 0.19,
+          "baseDamage": 12,
+          "killReward": 200,
+          "entrances": []
+        }
+      ],
+      "missions": [
+        {
+          "id": "supplies",
+          "type": "delivery",
+          "location": {
+            "x": -20.5,
+            "y": 64,
+            "z": 12.5
+          },
+          "target": 1,
+          "reward": 500
+        }
+      ]
+    },
+    {
+      "number": 8,
+      "spawnIntervalTicks": 104,
+      "maxEnemies": 11,
+      "missionKills": 21,
+      "groups": [
+        {
+          "name": "소총병",
+          "role": "rifleman",
+          "weapon": "",
+          "weight": 4,
+          "health": 100,
+          "movementSpeed": 0.23,
+          "baseDamage": 13,
+          "killReward": 100,
+          "entrances": []
+        },
+        {
+          "name": "돌격병",
+          "role": "assault",
+          "weapon": "",
+          "weight": 2,
+          "health": 110,
+          "movementSpeed": 0.3,
+          "baseDamage": 16,
+          "killReward": 150,
+          "entrances": []
+        },
+        {
+          "name": "저격병",
+          "role": "sniper",
+          "weapon": "",
+          "weight": 1,
+          "health": 74,
+          "movementSpeed": 0.19,
+          "baseDamage": 13,
+          "killReward": 200,
+          "entrances": []
+        }
+      ],
+      "missions": [
+        {
+          "id": "repairs",
+          "type": "repair",
+          "target": 150,
+          "reward": 500
+        }
+      ]
+    },
+    {
+      "number": 9,
+      "spawnIntervalTicks": 97,
+      "maxEnemies": 12,
+      "missionKills": 23,
+      "groups": [
+        {
+          "name": "소총병",
+          "role": "rifleman",
+          "weapon": "",
+          "weight": 4,
+          "health": 105,
+          "movementSpeed": 0.23,
+          "baseDamage": 14,
+          "killReward": 100,
+          "entrances": []
+        },
+        {
+          "name": "돌격병",
+          "role": "assault",
+          "weapon": "",
+          "weight": 2,
+          "health": 115,
+          "movementSpeed": 0.3,
+          "baseDamage": 17,
+          "killReward": 150,
+          "entrances": []
+        },
+        {
+          "name": "저격병",
+          "role": "sniper",
+          "weapon": "",
+          "weight": 1,
+          "health": 77,
+          "movementSpeed": 0.19,
+          "baseDamage": 14,
+          "killReward": 200,
+          "entrances": []
+        },
+        {
+          "name": "중장갑병",
+          "role": "heavy",
+          "weapon": "",
+          "weight": 1,
+          "health": 250,
+          "movementSpeed": 0.17,
+          "baseDamage": 21,
+          "killReward": 250,
+          "entrances": []
+        }
+      ],
+      "missions": [
+        {
+          "id": "supplies",
+          "type": "delivery",
+          "location": {
+            "x": -20.5,
+            "y": 64,
+            "z": 12.5
+          },
+          "target": 1,
+          "reward": 500
+        }
+      ]
+    },
+    {
+      "number": 10,
+      "spawnIntervalTicks": 90,
+      "maxEnemies": 12,
+      "missionKills": 25,
+      "groups": [
+        {
+          "name": "소총병",
+          "role": "rifleman",
+          "weapon": "",
+          "weight": 4,
+          "health": 110,
+          "movementSpeed": 0.23,
+          "baseDamage": 15,
+          "killReward": 100,
+          "entrances": []
+        },
+        {
+          "name": "돌격병",
+          "role": "assault",
+          "weapon": "",
+          "weight": 2,
+          "health": 120,
+          "movementSpeed": 0.3,
+          "baseDamage": 18,
+          "killReward": 150,
+          "entrances": []
+        },
+        {
+          "name": "저격병",
+          "role": "sniper",
+          "weapon": "",
+          "weight": 1,
+          "health": 80,
+          "movementSpeed": 0.19,
+          "baseDamage": 15,
+          "killReward": 200,
+          "entrances": []
+        },
+        {
+          "name": "중장갑병",
+          "role": "heavy",
+          "weapon": "",
+          "weight": 1,
+          "health": 260,
+          "movementSpeed": 0.17,
+          "baseDamage": 22,
+          "killReward": 250,
+          "entrances": []
+        }
+      ],
+      "missions": [
+        {
+          "id": "repairs",
+          "type": "repair",
+          "target": 150,
+          "reward": 500
+        }
+      ]
+    },
+    {
+      "number": 11,
+      "spawnIntervalTicks": 83,
+      "maxEnemies": 12,
+      "missionKills": 27,
+      "groups": [
+        {
+          "name": "소총병",
+          "role": "rifleman",
+          "weapon": "",
+          "weight": 4,
+          "health": 115,
+          "movementSpeed": 0.23,
+          "baseDamage": 16,
+          "killReward": 100,
+          "entrances": []
+        },
+        {
+          "name": "돌격병",
+          "role": "assault",
+          "weapon": "",
+          "weight": 2,
+          "health": 125,
+          "movementSpeed": 0.3,
+          "baseDamage": 19,
+          "killReward": 150,
+          "entrances": []
+        },
+        {
+          "name": "저격병",
+          "role": "sniper",
+          "weapon": "",
+          "weight": 1,
+          "health": 83,
+          "movementSpeed": 0.19,
+          "baseDamage": 16,
+          "killReward": 200,
+          "entrances": []
+        },
+        {
+          "name": "중장갑병",
+          "role": "heavy",
+          "weapon": "",
+          "weight": 1,
+          "health": 270,
+          "movementSpeed": 0.17,
+          "baseDamage": 23,
+          "killReward": 250,
+          "entrances": []
+        }
+      ],
+      "missions": [
+        {
+          "id": "supplies",
+          "type": "delivery",
+          "location": {
+            "x": -20.5,
+            "y": 64,
+            "z": 12.5
+          },
+          "target": 1,
+          "reward": 500
+        }
+      ]
+    },
+    {
+      "number": 12,
+      "spawnIntervalTicks": 76,
+      "maxEnemies": 12,
+      "missionKills": 29,
+      "groups": [
+        {
+          "name": "소총병",
+          "role": "rifleman",
+          "weapon": "",
+          "weight": 4,
+          "health": 120,
+          "movementSpeed": 0.23,
+          "baseDamage": 17,
+          "killReward": 100,
+          "entrances": []
+        },
+        {
+          "name": "돌격병",
+          "role": "assault",
+          "weapon": "",
+          "weight": 2,
+          "health": 130,
+          "movementSpeed": 0.3,
+          "baseDamage": 20,
+          "killReward": 150,
+          "entrances": []
+        },
+        {
+          "name": "저격병",
+          "role": "sniper",
+          "weapon": "",
+          "weight": 1,
+          "health": 86,
+          "movementSpeed": 0.19,
+          "baseDamage": 17,
+          "killReward": 200,
+          "entrances": []
+        },
+        {
+          "name": "중장갑병",
+          "role": "heavy",
+          "weapon": "",
+          "weight": 1,
+          "health": 280,
+          "movementSpeed": 0.17,
+          "baseDamage": 24,
+          "killReward": 250,
+          "entrances": []
+        }
+      ],
+      "missions": [
+        {
+          "id": "repairs",
+          "type": "repair",
+          "target": 150,
+          "reward": 500
+        }
+      ]
+    },
+    {
+      "number": 13,
+      "spawnIntervalTicks": 69,
+      "maxEnemies": 12,
+      "missionKills": 31,
+      "groups": [
+        {
+          "name": "소총병",
+          "role": "rifleman",
+          "weapon": "",
+          "weight": 4,
+          "health": 125,
+          "movementSpeed": 0.23,
+          "baseDamage": 18,
+          "killReward": 100,
+          "entrances": []
+        },
+        {
+          "name": "돌격병",
+          "role": "assault",
+          "weapon": "",
+          "weight": 2,
+          "health": 135,
+          "movementSpeed": 0.3,
+          "baseDamage": 21,
+          "killReward": 150,
+          "entrances": []
+        },
+        {
+          "name": "저격병",
+          "role": "sniper",
+          "weapon": "",
+          "weight": 1,
+          "health": 89,
+          "movementSpeed": 0.19,
+          "baseDamage": 18,
+          "killReward": 200,
+          "entrances": []
+        },
+        {
+          "name": "중장갑병",
+          "role": "heavy",
+          "weapon": "",
+          "weight": 1,
+          "health": 290,
+          "movementSpeed": 0.17,
+          "baseDamage": 25,
+          "killReward": 250,
+          "entrances": []
+        }
+      ],
+      "missions": [
+        {
+          "id": "supplies",
+          "type": "delivery",
+          "location": {
+            "x": -20.5,
+            "y": 64,
+            "z": 12.5
+          },
+          "target": 1,
+          "reward": 500
+        }
+      ]
+    },
+    {
+      "number": 14,
+      "spawnIntervalTicks": 62,
+      "maxEnemies": 12,
+      "missionKills": 33,
+      "groups": [
+        {
+          "name": "소총병",
+          "role": "rifleman",
+          "weapon": "",
+          "weight": 4,
+          "health": 130,
+          "movementSpeed": 0.23,
+          "baseDamage": 19,
+          "killReward": 100,
+          "entrances": []
+        },
+        {
+          "name": "돌격병",
+          "role": "assault",
+          "weapon": "",
+          "weight": 2,
+          "health": 140,
+          "movementSpeed": 0.3,
+          "baseDamage": 22,
+          "killReward": 150,
+          "entrances": []
+        },
+        {
+          "name": "저격병",
+          "role": "sniper",
+          "weapon": "",
+          "weight": 1,
+          "health": 92,
+          "movementSpeed": 0.19,
+          "baseDamage": 19,
+          "killReward": 200,
+          "entrances": []
+        },
+        {
+          "name": "중장갑병",
+          "role": "heavy",
+          "weapon": "",
+          "weight": 1,
+          "health": 300,
+          "movementSpeed": 0.17,
+          "baseDamage": 26,
+          "killReward": 250,
+          "entrances": []
+        }
+      ],
+      "missions": [
+        {
+          "id": "repairs",
+          "type": "repair",
+          "target": 150,
+          "reward": 500
+        }
+      ]
+    },
+    {
+      "number": 15,
+      "spawnIntervalTicks": 55,
+      "maxEnemies": 12,
+      "missionKills": 35,
+      "groups": [
+        {
+          "name": "소총병",
+          "role": "rifleman",
+          "weapon": "",
+          "weight": 4,
+          "health": 135,
+          "movementSpeed": 0.23,
+          "baseDamage": 20,
+          "killReward": 100,
+          "entrances": []
+        },
+        {
+          "name": "돌격병",
+          "role": "assault",
+          "weapon": "",
+          "weight": 2,
+          "health": 145,
+          "movementSpeed": 0.3,
+          "baseDamage": 23,
+          "killReward": 150,
+          "entrances": []
+        },
+        {
+          "name": "저격병",
+          "role": "sniper",
+          "weapon": "",
+          "weight": 1,
+          "health": 95,
+          "movementSpeed": 0.19,
+          "baseDamage": 20,
+          "killReward": 200,
+          "entrances": []
+        },
+        {
+          "name": "중장갑병",
+          "role": "heavy",
+          "weapon": "",
+          "weight": 1,
+          "health": 310,
+          "movementSpeed": 0.17,
+          "baseDamage": 27,
+          "killReward": 250,
+          "entrances": []
+        }
+      ],
+      "missions": [
+        {
+          "id": "supplies",
+          "type": "delivery",
+          "location": {
+            "x": -20.5,
+            "y": 64,
+            "z": 12.5
+          },
+          "target": 1,
+          "reward": 500
+        }
+      ]
+    },
+    {
+      "number": 16,
+      "spawnIntervalTicks": 48,
+      "maxEnemies": 12,
+      "missionKills": 37,
+      "groups": [
+        {
+          "name": "소총병",
+          "role": "rifleman",
+          "weapon": "",
+          "weight": 4,
+          "health": 140,
+          "movementSpeed": 0.23,
+          "baseDamage": 21,
+          "killReward": 100,
+          "entrances": []
+        },
+        {
+          "name": "돌격병",
+          "role": "assault",
+          "weapon": "",
+          "weight": 2,
+          "health": 150,
+          "movementSpeed": 0.3,
+          "baseDamage": 24,
+          "killReward": 150,
+          "entrances": []
+        },
+        {
+          "name": "저격병",
+          "role": "sniper",
+          "weapon": "",
+          "weight": 1,
+          "health": 98,
+          "movementSpeed": 0.19,
+          "baseDamage": 21,
+          "killReward": 200,
+          "entrances": []
+        },
+        {
+          "name": "중장갑병",
+          "role": "heavy",
+          "weapon": "",
+          "weight": 1,
+          "health": 320,
+          "movementSpeed": 0.17,
+          "baseDamage": 28,
+          "killReward": 250,
+          "entrances": []
+        }
+      ],
+      "missions": [
+        {
+          "id": "repairs",
+          "type": "repair",
+          "target": 150,
+          "reward": 500
+        }
+      ]
+    }
+  ]
+}

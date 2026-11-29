@@ -106,6 +106,12 @@ public final class BombWorldHud {
         return hit instanceof net.minecraft.world.phys.BlockHitResult block&&hit.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK
                 &&block.getBlockPos().equals(new net.minecraft.core.BlockPos(b.x(),b.y(),b.z()));
     }
+    private static boolean defensePack(){
+        var mc=Minecraft.getInstance();
+        if(!"BASE_DEFENSE".equals(MatchHud.gateRule())||mc.player==null||mc.player.isSpectator()||!mc.player.isAlive()||mc.level==null)return false;
+        var hit=mc.player.pick(4.5,1,false);
+        return hit instanceof net.minecraft.world.phys.BlockHitResult block&&hit.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK&&mc.level.getBlockState(block.getBlockPos()).getBlock() instanceof StationBlock station&&station.healthPack();
+    }
     private static boolean holding;
     /**
      * The bomb key (E by default, shared with the inventory) plants or defuses only where it applies; elsewhere E still opens the inventory or loadout.
@@ -116,7 +122,7 @@ public final class BombWorldHud {
         if(!KEY.isActiveAndMatches(com.mojang.blaze3d.platform.InputConstants.getKey(key,scan)))return false;
         if(action==org.lwjgl.glfw.GLFW.GLFW_RELEASE){if(!holding)return false;release();return true;}
         if(holding)return true;
-        if(action!=org.lwjgl.glfw.GLFW.GLFW_PRESS||mc.screen!=null||(plantCheck()==null&&!defusable()))return false;
+        if(action!=org.lwjgl.glfw.GLFW.GLFW_PRESS||mc.screen!=null||(plantCheck()==null&&!defusable()&&!defensePack()))return false;
         holding=true;LobbyClient.action("bomb","down","");return true;
     }
     private static void release(){holding=false;LobbyClient.action("bomb","up","");}
@@ -129,7 +135,12 @@ public final class BombWorldHud {
         var mc=Minecraft.getInstance();if(mc.screen!=null||mc.options.hideGui||!HudVisibility.enabled())return;
         String text;int color;
         var check=plantCheck();
-        if(check!=null){boolean ok=check.site()!=null;text=ok?Lang.tr("설치 가능 · ")+check.site()+Lang.tr(" 지점 · ")+KEY.getTranslatedKeyMessage().getString()+Lang.tr(" 길게 ")+seconds(view!=null&&view.plantSeconds()>0?view.plantSeconds():BombEquipment.timing.plantSeconds())+Lang.tr("초"):Lang.tr("설치 불가 · ")+check.reason();color=ok?0xFF7BE07B:0xFFFF6B6B;}
+        if(defensePack()){
+            var block=(net.minecraft.world.phys.BlockHitResult)mc.player.pick(4.5,1,false);
+            var station=(StationBlock)mc.level.getBlockState(block.getBlockPos()).getBlock();
+            text="생명력 팩 · "+KEY.getTranslatedKeyMessage().getString()+" 수리/확인 · $"+(station.kind==StationBlock.Kind.SMALL?350:500);color=0xFFFFCC66;
+        }
+        else if(check!=null){boolean ok=check.site()!=null;text=ok?Lang.tr("설치 가능 · ")+check.site()+Lang.tr(" 지점 · ")+KEY.getTranslatedKeyMessage().getString()+Lang.tr(" 길게 ")+seconds(view!=null&&view.plantSeconds()>0?view.plantSeconds():BombEquipment.timing.plantSeconds())+Lang.tr("초"):Lang.tr("설치 불가 · ")+check.reason();color=ok?0xFF7BE07B:0xFFFF6B6B;}
         else if(defusable()){text=Lang.tr("폭탄 해체 · ")+KEY.getTranslatedKeyMessage().getString()+Lang.tr(" 길게 ")+seconds(view!=null&&view.defuseSeconds()>0?view.defuseSeconds():BombEquipment.timing.defuseSeconds())+Lang.tr("초");color=0xFF8CC8FF;}
         else return;
         var g=event.getGuiGraphics();

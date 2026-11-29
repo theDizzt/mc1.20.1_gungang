@@ -19,6 +19,7 @@ final class BotMovement {
     void profile(BotCombatProfile value){profile=value;}
     private Vec3 goal,progressPos;
     private final BotTravelHistory travelHistory=new BotTravelHistory();
+    final BotMetrics metrics=new BotMetrics();
     private Vec3 detour;
     private int detourUntil;
     private Vec3 recoveryGoal;
@@ -76,7 +77,7 @@ final class BotMovement {
     }
     static void newTick() {pathBudget=PATHS_PER_TICK;}
     /** The budget ran out this tick: callers retry next tick rather than treating "no path" as a real failure. */
-    static boolean spent() {return pathBudget<=0||BotPathBudget.spent();}
+    static boolean spent() {boolean spent=pathBudget<=0||BotPathBudget.spent();if(spent)BotPathSchedule.deferred();return spent;}
     static int remainingPaths(){return pathBudget;}
     static net.minecraft.world.level.pathfinder.Path path(BotEntity bot,BlockPos target,int accuracy) {
         if(spent())return null;
@@ -88,14 +89,16 @@ final class BotMovement {
     static void forgetExits() {EXITS.clear();}
     private Vec3 exit;
     private int nextExitScan;
-    void prepareSpawnExit() {findExit=true;departingSpawn=true;nextExitScan=0;}
+    private final java.util.Map<Vec3,Integer> failedExits=new java.util.HashMap<>();
+    private final java.util.ArrayDeque<Vec3> pendingExits=new java.util.ArrayDeque<>();
+    void prepareSpawnExit() {failedExits.clear();pendingExits.clear();findExit=true;departingSpawn=true;nextExitScan=0;}
     boolean leavingSpawn() {return exit!=null||departingSpawn;}
     /** An active objective supplies the route out; do not wait indefinitely for a separate patrol exit. */
-    void followObjectiveFromSpawn(){findExit=false;departingSpawn=false;if(exit!=null&&goal==exit)goal=null;exit=null;}
+    void followObjectiveFromSpawn(){pendingExits.clear();findExit=false;departingSpawn=false;if(exit!=null&&goal==exit)goal=null;exit=null;}
     private record ExitScan(java.util.List<Vec3> points,boolean complete) { }
     /** Resume the spawn route every tick, independently of the normal patrol path interval. */
     boolean exitSpawn(BotEntity bot,ArenaMap arena,String team,int now) {
-        if(departingSpawn&&clearOfSpawn(arena,team,bot.position()))departingSpawn=false;
+        if(departingSpawn&&clearOfSpawn(arena,team,bot.position())){departingSpawn=false;findExit=false;pendingExits.clear();}
         if(findExit&&now>=nextExitScan)leaveSpawn(bot,arena,team);
         if(exit==null&&!departingSpawn)return false;
         // Keep advancing beyond the door. With no mapped gate, short local routes can still leave a winding room.
@@ -119,12 +122,27 @@ final class BotMovement {
             if(scan.complete()) {if(!exits.isEmpty())EXITS.put(key,exits);}
             else findExit=true;
         }
-        for(var candidate:exits.stream().sorted(java.util.Comparator.comparingDouble(e->e.distanceToSqr(bot.position()))).limit(4).toList()) {
+        failedExits.values().removeIf(until->now>=until);
+        // Keep the remaining candidates across ticks instead of restarting at the nearest four.
+        pendingExits.retainAll(exits);
+        if(pendingExits.isEmpty())exits.stream()
+                .filter(e->!failedExits.containsKey(e))
+                .sorted(java.util.Comparator.comparingDouble(e->e.distanceToSqr(bot.position())))
+                .forEach(pendingExits::addLast);
+        for(int attempts=0;attempts<4&&!pendingExits.isEmpty();attempts++) {
+            // Budget exhaustion is a deferral, never evidence that this exit is unreachable.
+            if(spent()){findExit=true;return;}
+            var candidate=pendingExits.peekFirst();
             var path=path(bot,BlockPos.containing(candidate),0);
-            if(path!=null&&path.canReach()) {findExit=false;exit=candidate;goal=candidate;chasing=false;bot.getNavigation().moveTo(path,1);return;}
-            if(spent()) {findExit=true;return;}
+            if(path!=null&&path.canReach()&&bot.getNavigation().moveTo(path,1)) {
+                pendingExits.clear();findExit=false;exit=candidate;goal=candidate;chasing=false;return;
+            }
+            if(BotPathBudget.limited()){findExit=true;return;}
+            pendingExits.removeFirst();failedExits.put(candidate,now+200);
             diagnose(candidate,now,"스폰 출구 경로 탐색 실패");
         }
+        // Retry failed exits after ten seconds, while ordinary travel can still move out of the room.
+        if(!exits.isEmpty())findExit=true;
     }
     private static ExitScan scanExits(BotEntity bot,ArenaMap arena,String team) {
         var level=bot.level();var room=homeRoom(arena,team);
@@ -186,7 +204,7 @@ final class BotMovement {
         Vec3 eye=bot.getEyePosition();
         bot.getLookControl().setLookAt(eye.x-Math.sin(angle)*8,eye.y,eye.z+Math.cos(angle)*8);
     }
-    void reset() {travelHistory.reset();detour=null;recoveryGoal=null;route.reset();failureReason="없음";failurePoint=null;failureAt=0;failedRoutes.clear();recent.clear();nextExitScan=0;searching=false;exit=null;pendingMove=false;findExit=false;departingSpawn=false;goal=null;progressPos=null;chasing=false;strafing=false;nextFlip=0;reposition=null;nextReposition=0;}
+    void reset() {metrics.reset();failedExits.clear();pendingExits.clear();travelHistory.reset();detour=null;recoveryGoal=null;route.reset();failureReason="없음";failurePoint=null;failureAt=0;failedRoutes.clear();recent.clear();nextExitScan=0;searching=false;exit=null;pendingMove=false;findExit=false;departingSpawn=false;goal=null;progressPos=null;chasing=false;strafing=false;nextFlip=0;reposition=null;nextReposition=0;}
     /** Another system (health packs) is steering; do not count that time as being stuck. */
     void interrupt() {travelHistory.reset();detour=null;progressPos=null;strafing=false;}
     /** Any other behaviour taking over the legs ends a strafe cleanly. */
@@ -214,6 +232,7 @@ final class BotMovement {
         }
         boolean looping=goal!=null&&!pendingMove&&travelHistory.sample(bot.getX(),bot.getY(),bot.getZ(),now);
         if(looping||goal!=null&&progressPos!=null&&bot.position().distanceToSqr(progressPos)<=1&&now-progressAt>=STUCK_GIVE_UP&&!pendingMove){
+            metrics.stalled(now);
             diagnose(goal,now,looping?"반복 왕복 감지: 우회 경로 탐색":"정체 감지: 우회 경로 탐색");
             route.avoidCurrent(now);nav.stop();travelHistory.reset();progressPos=null;
             boolean retry=recoveryGoal!=null&&now<recoveryUntil&&recoveryGoal.distanceToSqr(goal)<9;
@@ -244,7 +263,7 @@ final class BotMovement {
         else if(chase==null&&chasing) {goal=null;chasing=false;}
         if(goal!=null&&goal!=exit&&flat(bot.position(),goal)<(patrolAfter?4:.16)&&Math.abs(bot.getY()-goal.y)<1.5) {doneChasing=chasing;goal=null;chasing=false;}
         if(progressPos==null||bot.position().distanceToSqr(progressPos)>1) {progressPos=bot.position();progressAt=now;}
-        else if(now-progressAt>=STUCK_GIVE_UP&&!pendingMove) {failed(bot.position(),goal,now,"3초간 위치 변화 부족: 경로 포기");nav.stop();route.clear();doneChasing|=chasing;goal=null;exit=null;chasing=false;progressAt=now;}
+        else if(now-progressAt>=STUCK_GIVE_UP&&!pendingMove) {metrics.stalled(now);failed(bot.position(),goal,now,"3초간 위치 변화 부족: 경로 포기");nav.stop();route.clear();doneChasing|=chasing;goal=null;exit=null;chasing=false;progressAt=now;}
         else if(now-progressAt>=STUCK_JUMP&&bot.onGround())bot.getJumpControl().jump();
         // Arrival picks the next waypoint in the same call, so there is no idle gap.
         if(goal==null&&patrolAfter) {goal=pick(bot,arena,team,now);changed=true;}
@@ -266,8 +285,8 @@ final class BotMovement {
                     return doneChasing;
                 }
                 boolean walking=routed==BotRoute.Result.WALK;
-                // Mid-route, only a finished leg or a new goal needs a new vanilla path.
-                if(walking&&!changed&&!pendingMove&&!nav.isDone()&&BlockPos.containing(route.point()).equals(nav.getTargetPos()))return doneChasing;
+                // A moving final goal does not invalidate the unchanged next waypoint.
+                if(walking&&!pendingMove&&!nav.isDone()&&BlockPos.containing(route.point()).equals(nav.getTargetPos()))return doneChasing;
                 if(pendingMove)nav.stop(); // Drop the cached path so newly learned danger changes the route.
                 pathBudget--;pendingMove=false;
                 var step=walking?route.point():nearby(bot,goal);

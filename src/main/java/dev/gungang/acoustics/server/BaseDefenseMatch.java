@@ -1,0 +1,531 @@
+package dev.gungang.acoustics.server;
+
+import java.util.*;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.*;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+
+/** Timed defense with a validated per-map deployment plan and session economy. */
+public final class BaseDefenseMatch {
+    public static final String MODE="BASE_DEFENSE";
+    public static final int WAVES=16,WAVE_TICKS=4*60*20,PREPARATION_SECONDS=60,SPAWN_STOP_TICKS=30*20;
+    /** Maps offering 기지방어 for now: 프랑스 - 노르망디 (map id "03") only. */
+    public static final Set<String> MAPS=Set.of("03");
+    public static boolean supported(ArenaMap map){return map!=null&&MAPS.contains(map.id())&&DeathmatchRules.supported(map);}
+    final BaseDefenseConfig config;
+    private final MinecraftServer server;
+    private final ServerLevel level;
+    private final ArenaMap map;
+    private final Loadouts catalog;
+    private final BaseDefensePlan plan;
+    private final BaseDefenseObjectives objectives;
+    private final Map<UUID,String> spawnSides=new HashMap<>();
+    private final Set<UUID> dead=new HashSet<>();
+    private final Set<net.minecraft.core.BlockPos> repairedPacks=new HashSet<>();
+    private final ArrayDeque<Integer> splitStages=new ArrayDeque<>();
+    public void rememberSpawn(ServerPlayer p,String side){spawnSides.putIfAbsent(p.getUUID(),side);}
+    public ArenaMap.Spawn spawn(ServerPlayer p){return "BRAVO".equals(spawnSides.get(p.getUUID()))?map.bravoSpawn():map.alphaSpawn();}
+    public boolean dead(UUID id){return dead.contains(id);}
+    public void died(ServerPlayer p){syncAmmo(p);dead.add(p.getUUID());}
+    public void install(){objectives.install();}
+    public boolean packAvailable(net.minecraft.world.level.Level world,net.minecraft.core.BlockPos pos){return world!=level||repairedPacks.contains(pos);}
+    public void repairPack(ServerPlayer p){
+        requirePlayer(p);
+        if(!p.isAlive()||p.isSpectator()||p.serverLevel()!=level)throw new IllegalArgumentException("살아 있는 참가자만 생명력 팩을 수리할 수 있습니다.");
+        var hit=p.pick(4.5,1,false);
+        if(!(hit instanceof net.minecraft.world.phys.BlockHitResult block)||hit.getType()!=net.minecraft.world.phys.HitResult.Type.BLOCK
+            ||!(level.getBlockState(block.getBlockPos()).getBlock() instanceof StationBlock station)||!station.healthPack())throw new IllegalArgumentException("4.5블록 이내 생명력 팩을 바라보세요.");
+        var pos=block.getBlockPos().immutable();
+        if(repairedPacks.contains(pos))throw new IllegalArgumentException("이미 수리한 생명력 팩입니다.");
+        int price=station.kind==StationBlock.Kind.SMALL?350:500;
+        spend(p,price);repairedPacks.add(pos);count(p.getUUID(),"healthPackRepairs",1);
+        p.sendSystemMessage(Component.literal("생명력 팩 수리 완료 · 팀 자금 -$"+price+" · 이번 경기 동안 사용 가능"));
+    }
+    private final UUID session=UUID.randomUUID();
+    private final BaseDefenseRecord record=new BaseDefenseRecord();
+    private final Map<UUID,Integer> disconnected=new HashMap<>();
+    public void count(UUID id,String key,long amount){record.count(id,wave,key,amount);}
+    public String statistics(ServerPlayer p){return record.summary(p.getUUID(),teamMoney);}
+    public void leave(ServerPlayer p){if(participant(p)){disconnected.put(p.getUUID(),server.getTickCount()+config.reconnectGraceSeconds*20);count(p.getUUID(),"disconnects",1);}}
+    public boolean canReconnect(ServerPlayer p){return !closed&&disconnected.containsKey(p.getUUID())&&server.getTickCount()<disconnected.get(p.getUUID());}
+    public void reconnected(ServerPlayer p){disconnected.remove(p.getUUID());record.add(p);count(p.getUUID(),"reconnects",1);}
+    private String outcome;
+    public void finish(String result){if(outcome==null)outcome=result;if(!members.isEmpty())record.save(session,map.id(),outcome,wave,health,elapsed/20,teamMoney,config,plan);}
+    private final Map<UUID,Integer> shopSequences=new HashMap<>();
+    private final Map<UUID,Long> shopRequests=new HashMap<>();
+    private final BaseDefenseFacilities facilities;
+    private final BaseDefenseMissions missions;
+    public BaseDefenseMissions missions(){return missions;}
+    public void rewardMission(int amount){rewardAll(amount);}
+    public void announceMission(String message){announce(message);}
+    public void repaired(ServerPlayer p,double amount){count(p.getUUID(),"repairMilliHealth",Math.round(amount*1000));missions.repaired(amount);}
+    public void spend(ServerPlayer p,int price){requirePlayer(p);if(teamMoney<price)throw new IllegalArgumentException("팀 자금이 부족합니다. 필요 $"+price);teamMoney-=price;count(p.getUUID(),"spent",price);}
+    public UUID session(){return session;}
+    public BaseDefenseFacilities facilities(){return facilities;}
+    public Vec3 basePosition(){return base();}
+    public boolean protectedPlacement(Vec3 point){
+        var spawn=map.alphaSpawn();
+        return objectives.sites().stream().anyMatch(site->site.position.distanceToSqr(point)<9)||point.distanceToSqr(spawn.x(),spawn.y(),spawn.z())<9
+                ||plan.entrances().stream().anyMatch(e->point.distanceToSqr(e.spawn().vector())<36);
+    }
+    private final Loadouts.Weapon defaultSecondary;
+    private final Map<BaseDefenseSoldier,Deployment> deployments=new IdentityHashMap<>();
+    private static final TicketType<net.minecraft.world.level.ChunkPos> TICKET=TicketType.create("gungang_base_defense",Comparator.comparingLong(net.minecraft.world.level.ChunkPos::toLong),40);
+    private final Set<net.minecraft.world.level.ChunkPos> chunks=new HashSet<>();
+    private static final class Deployment {
+        final BaseDefensePlan.Entrance entrance;
+        int waypoint,stalled;
+        boolean warned;
+        Vec3 last;
+        Deployment(BaseDefensePlan.Entrance entrance,Vec3 position){this.entrance=entrance;last=position;}
+    }
+    /** Participants of this session (kept through disconnects) and the team's one shared balance. */
+    private final Set<UUID> members=new LinkedHashSet<>();
+    private long teamMoney;
+    /**
+     * Bought-weapon ammunition per player, kept across respawns and re-issues: {loaded, reserve} for the primary then
+     * the secondary. Loaded -1 means a full magazine (fresh weapon). Reserve is TaCZ dummy ammo, or the compound
+     * bow's arrow count; only purchases (and the supply station) add to it.
+     */
+    private final Map<UUID,int[]> ammo=new HashMap<>();
+    private final Map<UUID,Loadouts.Weapon[]> bought=new HashMap<>();
+    private final List<BaseDefenseSoldier> enemies=new ArrayList<>();
+    private final net.minecraft.server.level.ServerBossEvent bar=new net.minecraft.server.level.ServerBossEvent(Component.literal("기지방어"),net.minecraft.world.BossEvent.BossBarColor.GREEN,net.minecraft.world.BossEvent.BossBarOverlay.PROGRESS);
+    private int wave=1,remaining=WAVE_TICKS,health,maxHealth,elapsed,kills;
+    private int spawnClock,blockedSince=-1;
+    private boolean spawnWarning;
+    private boolean started,resting,missionPaid,medical,closed;
+    private boolean spawnStopped;
+    private int rosterPlayers,totalScheduled,spawnedScheduled;
+    private final ArrayDeque<BaseDefenseRoster.Kind> pending=new ArrayDeque<>();
+    private record Burn(net.minecraft.world.entity.LivingEntity target,BaseDefenseSoldier owner,double damage,long next,int remaining){}
+    private final Map<UUID,Burn> burns=new HashMap<>();
+    private void prepareRoster(){
+        var list=BaseDefenseRoster.round(wave,rosterPlayers);Collections.shuffle(list,new Random(level.random.nextLong()));
+        pending.clear();pending.addAll(list);totalScheduled=list.size();spawnedScheduled=0;spawnClock=0;
+    }
+    public void burn(net.minecraft.world.entity.LivingEntity target,BaseDefenseSoldier owner,double damage){burns.put(target.getUUID(),new Burn(target,owner,damage,level.getGameTime()+20,5));}
+    private void tickBurns(){
+        long now=level.getGameTime();
+        for(var burn:List.copyOf(burns.values())){
+            var target=burn.target();
+            if(!target.isAlive()||target.isRemoved()||target.isSpectator()||target.level()!=level){burns.remove(target.getUUID());continue;}
+            if(now<burn.next())continue;
+            level.sendParticles(ParticleTypes.FLAME,target.getX(),target.getY()+1,target.getZ(),8,.3,.4,.3,0);
+            int immunity=target.invulnerableTime;target.invulnerableTime=0;
+            try{CombatRules.quietly(()->target.hurt(level.damageSources().mobAttack(burn.owner()),(float)burn.damage()));}
+            finally{target.invulnerableTime=immunity;}
+            if(burn.remaining()<=1)burns.remove(target.getUUID());
+            else burns.put(target.getUUID(),new Burn(target,burn.owner(),burn.damage(),now+20,burn.remaining()-1));
+        }
+    }
+    public void explode(BaseDefenseSoldier enemy){
+        if(closed||resting||!deployments.containsKey(enemy))return;
+        for(var target:level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,enemy.getBoundingBox().inflate(4),e->!(e instanceof BaseDefenseSoldier)&&!e.isSpectator()&&e.isAlive()))
+            if(enemy.distanceToSqr(target)<=16&&enemy.hasLineOfSight(target))target.hurt(level.damageSources().explosion(enemy,enemy),(float)enemy.damage());
+        for(var site:objectives.sites())if(site.health>0&&enemy.distanceToSqr(site.position)<=36)damageBase(site,(int)Math.ceil(enemy.damage()));
+        level.sendParticles(ParticleTypes.EXPLOSION_EMITTER,enemy.getX(),enemy.getY(),enemy.getZ(),1,0,0,0,0);
+        level.playSound(null,enemy.blockPosition(),net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE,net.minecraft.sounds.SoundSource.HOSTILE,2,1);
+    }
+    private void damageBase(BaseDefenseObjectives.Site site,int amount){boolean alive=site.health>0;int actual=objectives.damage(site,amount);health=objectives.health();count(null,"baseDamage",actual);if(alive&&site.health<=0)announce("송신탑 "+site.name()+" 함락!");}
+
+    public BaseDefenseMatch(MinecraftServer server,ArenaMap map){
+        this.server=server;this.map=map;config=BaseDefenseConfig.load();
+        level=server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,new net.minecraft.resources.ResourceLocation(map.dimension())));
+        if(level==null)throw new IllegalArgumentException("기지방어 차원이 없습니다.");
+        try{catalog=WeaponToggles.filter(Loadouts.load());}catch(java.io.IOException e){throw new IllegalArgumentException("기지방어 무기 설정을 읽을 수 없습니다.",e);}
+        plan=BaseDefensePlan.load(map,config);
+        validatePoint(plan.base(),"base");
+        for(var entrance:plan.entrances())for(var p:BaseDefensePlan.points(entrance))validatePoint(p,"진입로 "+entrance.id());
+        for(var w:plan.waves())for(var mission:w.missions())if(mission.location()!=null)validatePoint(mission.location(),"임무 "+mission.id());
+        for(var point:plan.sites())validatePoint(point,"송신탑");
+        objectives=new BaseDefenseObjectives(level,plan);maxHealth=objectives.maximum();health=objectives.health();
+        defaultSecondary=config.defaultSecondary.isEmpty()?null:catalog.secondary().stream().filter(w->w.id().equals(config.defaultSecondary)).findFirst()
+                .orElseThrow(()->new IllegalArgumentException("기지방어 기본 보조무기 '"+config.defaultSecondary+"'를 찾을 수 없습니다."));
+        facilities=new BaseDefenseFacilities(this,level,config);
+        missions=new BaseDefenseMissions(this,level,plan);
+    }
+    private void validatePoint(BaseDefensePlan.Point p,String label){
+        var pos=net.minecraft.core.BlockPos.containing(p.vector());
+        if(p.y()<level.getMinBuildHeight()||p.y()>level.getMaxBuildHeight()-2||!level.getWorldBorder().isWithinBounds(pos))
+            throw new IllegalArgumentException("기지방어 "+map.id()+" / "+label+": 차원 높이 또는 월드 경계 밖 좌표 "+p);
+    }
+    public String details(){
+        return status()+" · 설정 "+BaseDefensePlan.path(map.id())+" · 기지 "+plan.base()+" · 진입로 "+String.join(", ",plan.entrances().stream().map(BaseDefensePlan.Entrance::id).toList())
+                +" · 고정 편성 / 시작 인원 "+(started?rosterPlayers:members.size())+" · 예정 "+totalScheduled+" · 출현 "+spawnedScheduled+" · 미출현 "+pending.size()
+                +" · 이동 정체 "+deployments.values().stream().filter(d->d.stalled>=300).count()+"명";
+    }
+    public static ArenaMap arena(ArenaMap map){return new DeathmatchRules(16*240,100).arena(map);}
+    public boolean participant(ServerPlayer p){return members.contains(p.getUUID())&&LobbyManager.team(p.getUUID()).equals("ALPHA");}
+    private List<ServerPlayer> players(){return server.getPlayerList().getPlayers().stream().filter(this::participant).toList();}
+    private List<ServerPlayer> living(){return players().stream().filter(p->p.isAlive()&&!p.isSpectator()&&p.serverLevel()==level).toList();}
+    /** Living defenders the soldiers shoot at: players and the defending AI bots. */
+    private List<net.minecraft.world.entity.LivingEntity> defenders(){
+        var list=new ArrayList<net.minecraft.world.entity.LivingEntity>(living());
+        for(var bot:BotManager.entities())if(bot.level()==level&&BotManager.side(bot).equals("ALPHA"))list.add(bot);
+        return list;
+    }
+    /** Live soldiers, for the defending bots' perception. */
+    List<BaseDefenseSoldier> soldiers(){return enemies.stream().filter(e->e.isAlive()&&!e.isRemoved()).toList();}
+    private static final double GUARD_RADIUS=12;
+    /** The defending bots' mission: hold the base, contested while a soldier is inside the guard radius. */
+    BotObjective botObjective(){
+        var base=base();
+        boolean attacked=enemies.stream().anyMatch(e->e.isAlive()&&e.distanceToSqr(base)<GUARD_RADIUS*GUARD_RADIUS);
+        return BotObjective.guard(base,GUARD_RADIUS,attacked);
+    }
+    public void add(ServerPlayer p){
+        record.add(p);
+        if(members.add(p.getUUID())){teamMoney+=config.startingMoney;count(p.getUUID(),"startingContribution",config.startingMoney);}
+        bought.putIfAbsent(p.getUUID(),new Loadouts.Weapon[2]);ammo.putIfAbsent(p.getUUID(),new int[]{-1,0,-1,0});
+    }
+    public void equip(ServerPlayer p){
+        if(!participant(p))return;
+        syncAmmo(p);switched.remove(p.getUUID()); // re-issued: the primary is back in hand
+        LobbyManager.clearPlayerInventory(p);
+        var weapons=bought.get(p.getUUID());
+        for(int i=0;i<2;i++)if(weapons[i]!=null){LobbyManager.grantDefenseWeapon(p,weapons[i],i==0?0:40);applyAmmo(p,i);}
+        // Everyone carries the default secondary (unlimited laser pistol) until buying another one.
+        if(weapons[1]==null&&defaultSecondary!=null)LobbyManager.grantDefenseWeapon(p,defaultSecondary,40);
+        sendShop(p,false,"",false); // hands the client this match's shop session, so the loadout key can open the shop
+    }
+    // ---- ammunition ----
+    private static final String LOADED="GunCurrentAmmoCount",DUMMY="DummyAmmo";
+    private static int slotOf(int index){return index==0?0:40;}
+    /** Rounds one ammo purchase adds: a full magazine (the weapon's issued load), or one round for per-round weapons. */
+    private int unit(Loadouts.Weapon w){
+        if(config.perRound(w.id()))return 1;
+        var tag=w.stack().getTag();int loaded=tag==null?0:tag.getInt(LOADED);
+        return Math.max(1,loaded);
+    }
+    /** Writes the stored ammunition onto the issued stack (TaCZ dummy reserve, or the bow's arrow count). */
+    private void applyAmmo(ServerPlayer p,int index){
+        var stack=LobbyManager.issuedStack(p,slotOf(index));if(stack.isEmpty())return;
+        var state=ammo.get(p.getUUID());var tag=stack.getOrCreateTag();
+        if(CompoundBow.isBow(stack))tag.putInt(CompoundBow.LIMIT,state[index*2+1]);
+        else if(tag.contains(LOADED)){ // TaCZ gun: the loaded magazine and the dummy reserve it reloads from
+            if(state[index*2]>=0)tag.putInt(LOADED,state[index*2]);
+            tag.putInt(DUMMY,state[index*2+1]);
+        }else return; // nothing to ration
+        p.inventoryMenu.broadcastChanges();
+    }
+    /** Reads what the player has left on the issued stacks back into the stored state. */
+    private void syncAmmo(ServerPlayer p){
+        var state=ammo.get(p.getUUID());var weapons=bought.get(p.getUUID());if(state==null||weapons==null)return;
+        for(int i=0;i<2;i++){
+            if(weapons[i]==null)continue;
+            var stack=LobbyManager.issuedStack(p,slotOf(i));if(stack.isEmpty()||!stack.hasTag())continue;
+            var tag=stack.getTag();
+            if(CompoundBow.isBow(stack)){if(tag.contains(CompoundBow.LIMIT))state[i*2+1]=tag.getInt(CompoundBow.LIMIT);continue;}
+            if(tag.contains(LOADED))state[i*2]=tag.getInt(LOADED);
+            if(tag.contains(DUMMY))state[i*2+1]=tag.getInt(DUMMY);
+        }
+    }
+    /** Players whose empty bought primary was swapped out for the secondary, to be swapped back once it has ammo. */
+    private final Set<UUID> switched=new HashSet<>();
+    /** No round left anywhere: magazine and chamber empty and no reserve (a bow: no bought arrows). */
+    private static boolean empty(ItemStack stack){
+        if(stack.isEmpty()||!stack.hasTag())return false;
+        var tag=stack.getTag();
+        if(CompoundBow.isBow(stack))return tag.contains(CompoundBow.LIMIT)&&tag.getInt(CompoundBow.LIMIT)<=0;
+        if(!tag.contains(LOADED)||!tag.contains(DUMMY))return false;
+        return tag.getInt(LOADED)<=0&&tag.getInt(DUMMY)<=0&&!tag.getBoolean("HasBulletInBarrel");
+    }
+    /** Swaps the held item with the off hand, as the F key does. */
+    private static void swapHands(ServerPlayer p){
+        if(p.isUsingItem())p.stopUsingItem();
+        var inventory=p.getInventory();var held=inventory.getItem(inventory.selected);
+        inventory.setItem(inventory.selected,inventory.offhand.get(0));inventory.offhand.set(0,held);
+        CombatRules.refreshGunCache(p);p.inventoryMenu.sendAllDataToRemote();
+    }
+    /**
+     * A bought primary out of ammunition switches to the secondary (the laser pistol) by itself; once ammunition is
+     * bought (or supplied) for it, the bought gun comes back to hand.
+     */
+    private void autoSwitch(ServerPlayer p){
+        if(bought.get(p.getUUID())==null||bought.get(p.getUUID())[0]==null){switched.remove(p.getUUID());return;}
+        var primary=LobbyManager.issuedStack(p,0);var secondary=LobbyManager.issuedStack(p,40);
+        if(primary.isEmpty()||secondary.isEmpty()){switched.remove(p.getUUID());return;}
+        var inventory=p.getInventory();var held=inventory.getItem(inventory.selected);var off=inventory.offhand.get(0);
+        if(held==primary&&off==secondary&&empty(primary)){
+            swapHands(p);switched.add(p.getUUID());
+            p.displayClientMessage(Component.literal("탄약 소진 · "+secondary.getHoverName().getString()+"(으)로 전환 · 상점에서 탄약을 구매하세요"),true);
+        }else if(switched.contains(p.getUUID())&&held==secondary&&off==primary&&!empty(primary)){
+            swapHands(p);switched.remove(p.getUUID());
+            p.displayClientMessage(Component.literal("탄약 보충 · "+primary.getHoverName().getString()+"(으)로 복귀"),true);
+        }else if(switched.contains(p.getUUID())&&held!=secondary)switched.remove(p.getUUID()); // the player switched by hand
+    }
+    private void addAmmo(ServerPlayer p,int index,int rounds){
+        syncAmmo(p);var state=ammo.get(p.getUUID());
+        state[index*2+1]=(int)Math.min(Integer.MAX_VALUE,(long)state[index*2+1]+rounds);
+        applyAmmo(p,index);
+    }
+    public void start(){if(started)return;started=true;rosterPlayers=Math.max(1,members.size());prepareRoster();MapEnvironment.override(18000L);missions.start(wave);announce("기지방어 시작 · 웨이브 1/16 · 240초 동안 송신탑을 지키세요.");}
+    public int seconds(){return (remaining+19)/20;}
+    public int wave(){return wave;}
+    public String status(){return "기지방어 "+wave+"/16 · "+(!started||resting?"낮 · 준비":spawnStopped?"밤 · 방어 / 스폰 중지":"밤 · 방어")+" · "+objectives.status()+" · 적 "+enemies.size()+" · 미출현 "+pending.size();}
+    public void tick(boolean running){
+        if(closed)return;
+        facilities.tick(running&&!resting);
+        if(server.getTickCount()%4==0)for(var p:living())autoSwitch(p);
+        if(server.getTickCount()%20==0){
+            refreshChunks();
+            var viewers=players();for(var p:List.copyOf(bar.getPlayers()))if(!viewers.contains(p))bar.removePlayer(p);
+            for(var p:viewers){syncAmmo(p);bar.addPlayer(p);p.displayClientMessage(Component.literal("팀 자금 $"+teamMoney+(resting||!started?" · 무기와 기지를 정비하세요":" · 적 "+kills+"/"+quota()+(missionPaid?" 완료":"")+" · "+missions.summary())+" · /gungang defense shop"),true);}
+            bar.setName(Component.literal(status()+(started?" · "+MatchManager.format(seconds()):"")));bar.setProgress(Math.max(0,health/(float)maxHealth));
+        }
+        if(!running)return;
+        if(objectives.failed()){LobbyManager.finish("BRAVO");return;}
+        elapsed++;
+        if(players().isEmpty()&&disconnected.values().stream().noneMatch(deadline->server.getTickCount()<deadline)){LobbyManager.finish("BRAVO");return;}
+        count(null,"runningTicks",1);for(var p:players())count(p.getUUID(),"onlineTicks",1);
+        if(--remaining<=0){
+            if(resting){resting=false;spawnStopped=false;MapEnvironment.override(18000L);remaining=WAVE_TICKS;kills=0;missionPaid=false;spawnClock=0;prepareRoster();missions.start(wave);announce("웨이브 "+wave+"/16 시작 · 처치 임무 "+quota()+"명");}
+            else {waveCleared();return;}
+        }
+        if(resting)return;
+        missions.tick();tickBurns();
+        enemies.removeIf(e->!e.isAlive()||e.isRemoved());
+        deployments.keySet().retainAll(enemies);
+        if(!spawnStopped&&remaining<=SPAWN_STOP_TICKS){
+            spawnStopped=true;
+            if(!pending.isEmpty())announce("스폰 마감 · 대기 중인 몹 "+pending.size()+"마리는 이번 밤에 추가 생성하지 않습니다.");
+            count(null,"spawnDeadlineSkipped",pending.size());pending.clear();
+            announce("밤 종료까지 30초 · 몹 스폰 중지 · 남은 시간 동안 거점을 지키세요.");
+        }
+        if(pending.isEmpty()&&splitStages.isEmpty()&&enemies.isEmpty()){
+            announce("남은 언데드 전멸 · 밤 방어 조기 완료");
+            count(null,"earlyClear",1);waveCleared();return;
+        }
+        for(int n=0;n<8&&!splitStages.isEmpty()&&enemies.size()<255;n++){
+            if(spawnKind(BaseDefenseRoster.Kind.SLIME,splitStages.peekFirst())){splitStages.removeFirst();count(null,"slimeChildren",1);}else break;
+        }
+        if(enemies.size()>=255){blockedSince=-1;spawnWarning=false;}
+        int nightElapsed=WAVE_TICKS-remaining;
+        int due=Math.min(totalScheduled,1+(int)((long)nightElapsed*totalScheduled/(WAVE_TICKS-SPAWN_STOP_TICKS)));
+        for(int attempts=0;!spawnStopped&&!pending.isEmpty()&&spawnedScheduled<due&&enemies.size()<255&&attempts<8;attempts++){
+            if(spawnKind(pending.peekFirst(),0)){pending.removeFirst();spawnedScheduled++;blockedSince=-1;spawnWarning=false;}
+            else {
+                if(blockedSince<0)blockedSince=elapsed;
+                if(elapsed-blockedSince>=200&&!spawnWarning){spawnWarning=true;announce("적 생성 지점이 막혀 있습니다. 진입로 공간을 확인하세요.");}
+                if(elapsed-blockedSince>=1200){announce("적 생성이 60초 이상 실패하여 기지방어를 중단했습니다.");LobbyManager.finish("ABORTED");return;}
+                break;
+            }
+        }
+        var defenders=defenders();var base=base();
+        for(var enemy:List.copyOf(enemies)){
+            if(!enemy.isAlive()||!deployments.containsKey(enemy))continue;
+            net.minecraft.world.entity.LivingEntity target=defenders.stream().filter(p->p.distanceToSqr(enemy)<enemy.detectionRange()*enemy.detectionRange()&&enemy.hasLineOfSight(p)).min(Comparator.comparingDouble(p->p.distanceToSqr(enemy))).orElse(null);
+            var structure=facilities.target(enemy);
+            if(structure!=null&&(target==null||enemy.distanceToSqr(structure)<enemy.distanceToSqr(target)))target=structure;
+            if(elapsed%20==0){
+                advance(enemy,target);
+            }
+            if(elapsed%4==0)enemy.fight(target);
+            var deployment=deployments.get(enemy);
+            if(deployment==null)continue;
+            var site=objectives.nearest(enemy.position());
+            if(elapsed%20==0&&enemy.distanceToSqr(site.position)<16&&seesSite(enemy,site)){
+                if(enemy.kind()==BaseDefenseRoster.Kind.CREEPER)enemy.ignite();else damageBase(site,(int)Math.ceil(enemy.damage()));
+            }
+            if(elapsed%100==0&&(enemy.getY()<site.position.y-14||enemy.distanceToSqr(site.position)>80*80||enemy.getY()>site.position.y+16||deployment.stalled>=100)){
+                if(randomGround(enemy)){enemy.getNavigation().stop();deployment.stalled=0;deployment.last=enemy.position();enemy.fallDistance=0;count(null,"spawnCorrections",1);}
+            }
+        }
+        if(medical&&elapsed%40==0)for(var p:defenders)if(p.distanceToSqr(objectives.nearest(p.position()).position)<144)p.heal(5);
+        if(elapsed%20==0)level.sendParticles(medical?ParticleTypes.HEART:ParticleTypes.HAPPY_VILLAGER,base.x,base.y+1,base.z,3,1,.5,1,0);
+        if(objectives.failed())LobbyManager.finish("BRAVO");
+    }
+    /** The full finite roster (including slime children) cleared, or night timed out: award once. */
+    private void waveCleared(){
+        spawnStopped=false;
+        count(null,"cleared",1);count(null,"clearBaseHealth",health);missions.endWave();clearEnemies();rewardAll(config.waveReward);announce("웨이브 "+wave+" 방어 성공 · 팀 자금 +$"+config.waveReward);
+        if(wave==WAVES){LobbyManager.finish("ALPHA");return;}
+        wave++;resting=true;remaining=PREPARATION_SECONDS*20;MapEnvironment.override(6000L);
+        announce("낮 · 60초 준비 · 무기와 시설을 정비하세요.");
+        for(var p:players()){if(dead.remove(p.getUUID()))LobbyManager.reviveDefense(p);else if(!p.isSpectator()){p.setHealth(p.getMaxHealth());equip(p);}}
+        dead.clear();
+    }
+    private Vec3 base(){return objectives.nearest(plan.base().vector()).position;}
+    private Vec3 base(ServerPlayer p){return objectives.nearest(p.position()).position;}
+    private boolean seesSite(BaseDefenseSoldier enemy,BaseDefenseObjectives.Site site){
+        var hit=level.clip(new net.minecraft.world.level.ClipContext(enemy.getEyePosition(),site.position.add(0,1,0),net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,enemy));
+        return hit.getType()==net.minecraft.world.phys.HitResult.Type.MISS||hit.getBlockPos().equals(site.block);
+    }
+    private void advance(BaseDefenseSoldier enemy,net.minecraft.world.entity.LivingEntity target){
+        var d=deployments.get(enemy);
+        var destination=objectives.nearest(enemy.position()).position;
+        if(enemy.kind()==BaseDefenseRoster.Kind.PHANTOM)destination=destination.add(0,1,0);
+        if(target!=null&&enemy.distanceToSqr(target)<20*20)destination=target.position();
+        if(enemy.kind()==BaseDefenseRoster.Kind.SKELETON&&target!=null&&enemy.distanceToSqr(target)<20*20){enemy.getNavigation().stop();d.stalled=0;d.last=enemy.position();return;}
+        if(target!=null&&enemy.inMeleeRange(target)||target==null&&enemy.distanceToSqr(destination)<=4&&seesSite(enemy,objectives.nearest(enemy.position()))){enemy.getNavigation().stop();d.stalled=0;d.last=enemy.position();return;}
+        d.stalled=enemy.position().distanceToSqr(d.last)<.25?d.stalled+20:0;d.last=enemy.position();
+        if(d.stalled>=300&&!d.warned){
+            d.warned=true;
+            com.mojang.logging.LogUtils.getLogger().warn("[GunGang] PVE route stalled map={} entrance={} waypoint={} position={} destination={}",map.id(),d.entrance.id(),d.waypoint,enemy.position(),destination);
+            for(var p:players())if(p.hasPermissions(2))p.sendSystemMessage(Component.literal("기지방어 경로 정체: "+d.entrance.id()+" 경유지 "+(d.waypoint+1)+" · 서버 로그 확인"));
+        }
+        enemy.getNavigation().moveTo(destination.x,destination.y,destination.z,1.1);
+    }
+    private void holdChunk(net.minecraft.world.level.ChunkPos chunk){level.getChunkSource().addRegionTicket(TICKET,chunk,3,chunk);chunks.add(chunk);}
+    private void refreshChunks(){
+        var wanted=new HashSet<net.minecraft.world.level.ChunkPos>();if(!closed)for(var site:objectives.sites())wanted.add(new net.minecraft.world.level.ChunkPos(site.block));for(var e:enemies)wanted.add(e.chunkPosition());
+        for(var facility:facilities.entities())wanted.add(facility.chunkPosition());
+        for(var cargo:missions.entities())wanted.add(cargo.chunkPosition());
+        for(var old:List.copyOf(chunks))if(!wanted.contains(old)){level.getChunkSource().removeRegionTicket(TICKET,old,3,old);chunks.remove(old);}
+        for(var chunk:wanted)holdChunk(chunk);
+    }
+    private boolean randomGround(BaseDefenseSoldier enemy){
+        var live=objectives.sites().stream().filter(site->site.health>0).toList();if(live.isEmpty())return false;
+        var origin=enemy.position();
+        for(int attempt=0;attempt<24;attempt++){
+            var site=live.get(level.random.nextInt(live.size()));
+            double radius=level.random.nextFloat()<.8f?10+level.random.nextDouble()*10:20+level.random.nextDouble()*16,angle=level.random.nextDouble()*Math.PI*2;
+            int x=(int)Math.floor(site.position.x+Math.cos(angle)*radius),z=(int)Math.floor(site.position.z+Math.sin(angle)*radius);
+            var chunk=new net.minecraft.world.level.ChunkPos(new net.minecraft.core.BlockPos(x,0,z));holdChunk(chunk);level.getChunk(x>>4,z>>4);
+            for(int y=(int)site.position.y+6;y>=(int)site.position.y-10;y--){
+                var floor=new net.minecraft.core.BlockPos(x,y-1,z);var at=new Vec3(x+.5,y,z+.5);
+                if(objectives.excluded(at)||SafeZones.contains(level,at.x,at.y,at.z)||!level.getBlockState(floor).isFaceSturdy(level,floor,net.minecraft.core.Direction.UP)
+                    ||!level.getFluidState(floor).isEmpty()||level.getBlockState(floor).is(net.minecraft.tags.BlockTags.LEAVES))continue;
+                enemy.moveTo(at.x,at.y,at.z,0,0);
+                if(!level.getWorldBorder().isWithinBounds(enemy.getBoundingBox())||!level.noCollision(enemy)||level.containsAnyLiquid(enemy.getBoundingBox()))continue;
+                if(enemy.kind()!=BaseDefenseRoster.Kind.PHANTOM){
+                    var path=enemy.getNavigation().createPath(net.minecraft.core.BlockPos.containing(site.position),2);
+                    if(path==null||!path.canReach())continue;
+                }
+                return true;
+            }
+        }
+        enemy.setPos(origin);return false;
+    }
+    private boolean spawnKind(BaseDefenseRoster.Kind kind,int stage){
+        if(enemies.size()>=255)return false;
+        var enemy=createMonster(kind,stage,base());if(enemy==null)return false;
+        if(!randomGround(enemy)){enemy.discard();return false;}
+        if(level.addFreshEntity(enemy)){enemies.add(enemy);deployments.put(enemy,new Deployment(plan.entrances().get(0),enemy.position()));if(stage==0)count(null,"spawned",1);return true;}
+        enemy.discard();return false;
+    }
+    private BaseDefenseSoldier createMonster(BaseDefenseRoster.Kind kind,int stage,Vec3 position){
+        var enemy=BaseDefenseSoldier.TYPE.get().create(level);if(enemy==null)return null;
+        enemy.setup(kind,stage,1+config.roundStatGrowth*(wave-1),rosterPlayers);
+        enemy.moveTo(position.x,position.y,position.z,0,0);
+        enemy.setCustomName(Component.literal(kind.label+(kind==BaseDefenseRoster.Kind.SLIME?" "+new String[]{"대","중","소"}[stage]:"")+" · W"+wave));
+        return enemy;
+    }
+    public void killed(BaseDefenseSoldier enemy,net.minecraft.world.entity.Entity killer){
+        if(!started||resting||!enemies.remove(enemy))return;
+        var deployment=deployments.remove(enemy);
+        if(enemy.kind()==BaseDefenseRoster.Kind.SLIME&&enemy.stage()<2&&deployment!=null){
+            splitStages.addLast(enemy.stage()+1);splitStages.addLast(enemy.stage()+1);
+        }
+        int reward=enemy.reward();
+        if(killer instanceof ServerPlayer player&&participant(player)){
+            teamMoney+=reward;count(player.getUUID(),"kills",1);count(player.getUUID(),"killIncome",reward);count(player.getUUID(),"kills:"+enemy.kind().name().toLowerCase(Locale.ROOT),1);kills++;completeKillMission();
+        }else if(killer!=null&&BotManager.identity(killer.getUUID())){
+            count(null,"botKills",1);kills++;completeKillMission();
+        }
+    }
+    private void completeKillMission(){
+        if(!missionPaid&&kills>=quota()){missionPaid=true;count(null,"killMissions",1);rewardAll(config.missionReward);announce("처치 임무 완료 · 팀 자금 +$"+config.missionReward);}
+    }
+    private int quota(){return plan.wave(wave).missionKills();}
+    /** Team income: paid once into the shared balance. */
+    private void rewardAll(int amount){teamMoney+=amount;count(null,"teamIncome",amount);}
+    private void announce(String text){for(var p:players())p.sendSystemMessage(Component.literal(text));}
+    public void shop(ServerPlayer p){
+        requirePlayer(p);sendShop(p,true,"",false);
+    }
+    private static boolean affordable(long balance,int price){return balance>=price;}
+    private void requirePlayer(ServerPlayer p){if(closed||!participant(p))throw new IllegalArgumentException("기지방어 참가자만 사용할 수 있습니다.");}
+    private boolean nearShop(ServerPlayer p){return participant(p)&&p.isAlive()&&!p.isSpectator()&&p.serverLevel()==level&&p.distanceToSqr(base(p))<=144;}
+    /** Supply station: one free ammo unit (magazine, or round) for the primary, and +25 health. */
+    public void resupply(ServerPlayer p){
+        requirePlayer(p);var primary=bought.get(p.getUUID())[0];if(primary==null)throw new IllegalArgumentException("먼저 주무기를 구매하세요.");
+        addAmmo(p,0,unit(primary));p.heal(25);
+    }
+    private void sendShop(ServerPlayer p,boolean open,String message,boolean placed){
+        if(!participant(p))return;
+        var rows=new ArrayList<BaseDefenseShop.Row>();boolean near=nearShop(p);long balance=teamMoney;
+        for(boolean primary:new boolean[]{true,false})for(var w:primary?catalog.primary():catalog.secondary())if(!w.commandOnly()&&config.sells(primary,w.id())){
+            int price=config.price(primary,w.id()),unlock=config.unlock(primary,w.id());var owned=bought.get(p.getUUID())[primary?0:1];
+            String description=w.description()==null?"":w.description();if(description.length()>180)description=description.substring(0,180);
+            rows.add(new BaseDefenseShop.Row(primary?"primary":"secondary",w.id(),w.name(),description,price,unlock,0,owned!=null&&owned.id().equals(w.id()),near&&wave>=unlock&&affordable(balance,price)));
+        }
+        syncAmmo(p);var state=ammo.get(p.getUUID());
+        for(int i=0;i<2;i++){
+            var w=bought.get(p.getUUID())[i];if(w==null)continue;
+            boolean primary=i==0;int price=config.ammoPrice(primary,w.id()),unit=unit(w);
+            String what=config.perRound(w.id())?"1발":"1탄창 ("+unit+"발)";
+            rows.add(new BaseDefenseShop.Row("ammo",primary?"primary":"secondary",w.name()+" 탄약",what+" · 예비 "+state[i*2+1]+"발",price,1,0,false,near&&affordable(balance,price)));
+        }
+        for(var kind:BaseDefenseFacility.Kind.values()){
+            int price=facilities.price(kind),unlock=facilities.unlock(kind);
+            String description=switch(kind){case WALL->"충돌·피격 가능한 1×1×2 방벽 · 체력 "+config.wallHealth;case TURRET->"적 병사 자동 사격 · 사거리 "+config.turretRange+" · 체력 "+config.turretHealth;case SUPPLY->"우클릭: 주무기 탄약 1회분(1탄창/1발)·체력 +25 · 개인 보급 대기 "+config.supplyCooldownSeconds+"초";};
+            rows.add(new BaseDefenseShop.Row("facility",kind.key(),kind.label,description,price,unlock,facilities.stock(p.getUUID(),kind),false,near&&wave>=unlock&&affordable(balance,price)&&facilities.room(p.getUUID())));
+        }
+        rows.add(new BaseDefenseShop.Row("upgrade","repair","기지 수리","기지 내구도 +250",config.repairPrice,1,0,false,near&&objectives.nearest(p.position()).health<objectives.nearest(p.position()).maximum&&affordable(balance,config.repairPrice)));
+        rows.add(new BaseDefenseShop.Row("upgrade","medical","기지 의무시설","기지 반경 12블록 · 2초마다 체력 +5",config.medicalPrice,1,0,medical,near&&!medical&&affordable(balance,config.medicalPrice)));
+        GungangNetwork.send(p,new GungangNetwork.DefenseShopView(ServerFiles.GSON.toJson(new BaseDefenseShop.View(session,true,open,placed,balance,wave,seconds(),near,message.isEmpty()?missions.summary():message,shopSequences.getOrDefault(p.getUUID(),0),rows))));
+    }
+    public void shopRequest(ServerPlayer p,int sequence,String action,String kind,String id){
+        if(!participant(p)||closed||sequence<=shopSequences.getOrDefault(p.getUUID(),0))return;
+        long now=level.getGameTime();if(now-shopRequests.getOrDefault(p.getUUID(),-100L)<2)return;
+        shopRequests.put(p.getUUID(),now);shopSequences.put(p.getUUID(),sequence);
+        String message="";boolean placed=false,open=false;
+        try{
+            switch(action){
+                case "refresh"->{}
+                case "open"->open=true;
+                case "mission"->{message=missions.summary();p.sendSystemMessage(Component.literal(missions.details()));}
+                case "buy"->{buy(p,kind.equals("upgrade")?id:kind,kind.equals("upgrade")?"":id);message="구매 완료";}
+                case "place"->{facilities.place(p,BaseDefenseFacility.Kind.parse(id));message="배치 완료";placed=true;}
+                default->throw new IllegalArgumentException("알 수 없는 상점 요청입니다.");
+            }
+        }catch(IllegalArgumentException e){message=e.getMessage();p.displayClientMessage(Component.literal(message),true);}
+        sendShop(p,open,message,placed);
+    }
+    public void buy(ServerPlayer p,String kind,String id){
+        requirePlayer(p);
+        if(!p.isAlive()||p.isSpectator()||p.serverLevel()!=level||p.distanceToSqr(base(p))>144)throw new IllegalArgumentException("살아 있는 상태로 기지 반경 12블록 안에서 구매하세요.");
+        int price;Loadouts.Weapon weapon=null;boolean primary=kind.equals("primary");BaseDefenseFacility.Kind facility=null;
+        switch(kind){
+            case "primary","secondary"->{if(wave<config.unlock(primary,id))throw new IllegalArgumentException(config.unlock(primary,id)+"웨이브부터 구매할 수 있습니다.");weapon=(primary?catalog.primary():catalog.secondary()).stream().filter(w->w.id().equals(id)&&!w.commandOnly()).findFirst().orElseThrow(()->new IllegalArgumentException("구매 가능한 무기 ID가 아닙니다."));weapon.stack();price=config.price(primary,id);}
+            case "ammo"->{
+                int index=id.equals("secondary")?1:0;weapon=bought.get(p.getUUID())[index];
+                if(weapon==null)throw new IllegalArgumentException("먼저 "+(index==0?"주무기":"보조무기")+"를 구매하세요.");
+                price=config.ammoPrice(index==0,weapon.id());
+            }
+            case "facility"->{facility=BaseDefenseFacility.Kind.parse(id);if(wave<facilities.unlock(facility))throw new IllegalArgumentException(facilities.unlock(facility)+"웨이브부터 구매할 수 있습니다.");price=facilities.price(facility);}
+            case "repair"->{if(objectives.nearest(p.position()).health>=objectives.nearest(p.position()).maximum)throw new IllegalArgumentException("기지 내구도가 가득 찼습니다.");price=config.repairPrice;}
+            case "fortify"->throw new IllegalArgumentException("송신탑 최대 체력은 거점 수에 따라 고정됩니다.");
+            case "medical"->{if(medical)throw new IllegalArgumentException("의무시설이 이미 설치되어 있습니다.");price=config.medicalPrice;}
+            default->throw new IllegalArgumentException("알 수 없는 상품입니다.");
+        }
+        if(!affordable(teamMoney,price))throw new IllegalArgumentException("팀 자금이 부족합니다. 필요 $"+price);
+        if(facility!=null)facilities.buy(p,facility);
+        else if(kind.equals("ammo"))addAmmo(p,id.equals("secondary")?1:0,unit(weapon));
+        else if(weapon!=null){
+            // A new gun comes with its loaded magazine and no reserve; magazines are bought separately.
+            int index=primary?0:1;var state=ammo.get(p.getUUID());state[index*2]=-1;state[index*2+1]=0;
+            bought.get(p.getUUID())[index]=weapon;LobbyManager.grantDefenseWeapon(p,weapon,primary?0:40);applyAmmo(p,index);
+        }
+        else switch(kind){case "repair"->{int amount=objectives.repair(objectives.nearest(p.position()),250);health=objectives.health();repaired(p,amount);}case "medical"->medical=true;default->{}}
+        teamMoney-=price;count(p.getUUID(),"spent",price);count(p.getUUID(),"purchase:"+kind+":"+id,1);
+        p.sendSystemMessage(Component.literal("구매 완료 · 팀 자금 $"+teamMoney));
+    }
+    private void clearEnemies(){
+        count(null,"unspawned",pending.size());pending.clear();splitStages.clear();burns.clear();
+        for(var arrow:level.getEntitiesOfClass(BaseDefenseArrow.class,new net.minecraft.world.phys.AABB(base(),base()).inflate(4096)))arrow.discard();
+        for(var e:enemies)e.discard();enemies.clear();deployments.clear();
+        refreshChunks();
+        blockedSince=-1;spawnWarning=false;
+    }
+    public void close(){
+        if(closed)return;finish("ABORTED");closed=true;objectives.close();repairedPacks.clear();dead.clear();disconnected.clear();missions.endWave();facilities.close();clearEnemies();bar.removeAllPlayers();
+        for(var id:members){var p=server.getPlayerList().getPlayer(id);if(p!=null)GungangNetwork.send(p,new GungangNetwork.DefenseShopView(ServerFiles.GSON.toJson(new BaseDefenseShop.View(session,false,false,false,0,0,0,false,"경기 종료",0,List.of()))));}
+        members.clear();ammo.clear();switched.clear();bought.clear();shopSequences.clear();shopRequests.clear();
+    }
+}

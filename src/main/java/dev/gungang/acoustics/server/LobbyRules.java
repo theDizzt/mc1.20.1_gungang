@@ -21,7 +21,7 @@ public final class LobbyRules {
         return List.of(bomb ? "BOMB" : "CONTROL", "DEATHMATCH");
     }
     /** Modes AI bots may join; each gives them its mission through {@link BotObjective} (none in team deathmatch or free-for-all; 숨바꼭질 has its own {@code BotPropHunt}). */
-    public static final java.util.Set<String> BOT_MODES = java.util.Set.of("DEATHMATCH", "CONTROL", "FREE_FOR_ALL", "NORMANDY", "ESCORT", "BOMB", "PROP_HUNT");
+    public static final java.util.Set<String> BOT_MODES = java.util.Set.of("DEATHMATCH", "CONTROL", "FREE_FOR_ALL", "NORMANDY", "ESCORT", "BOMB", "PROP_HUNT", "BASE_DEFENSE");
     public static boolean bots(String mode) { return BOT_MODES.contains(mode); }
     /** Random element, avoiding {@code current} when anything else is available; null for an empty list. */
     public static <T> T pick(List<T> options, T current, RandomGenerator random) {

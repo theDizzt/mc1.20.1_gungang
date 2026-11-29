@@ -67,7 +67,9 @@ public final class PartyBlocks {
     public static final RegistryObject<Block> BILLIARD_BALL=block("billiard_ball",()->new Ball(props(Blocks.WHITE_CONCRETE).strength(.8f),box(2,0,2,14,12,14)));
     public static final RegistryObject<Block> WISHING_WELL=block("wishing_well",()->new Faced(Kind.WELL,props(Blocks.STONE_BRICKS).strength(2),
             box(-16,0,-16,32,16,-8),box(-16,0,24,32,16,32),box(-16,0,-8,-8,16,24),box(24,0,-8,32,16,24),box(-12,16,6,-8,32,10),box(24,16,6,28,32,10)));
-    public static final RegistryObject<Block> STATUE=block("embezzlement_statue",()->new Faced(Kind.STATUE,props(Blocks.STONE_BRICKS).strength(3,1200).lightLevel(s->12),box(-16,0,-16,32,32,32)));
+    // The plinth (3x3, 20 px) plus the figure's column; StatuePart cells stacked above carry the rest of its height.
+    public static final RegistryObject<Block> STATUE=block("embezzlement_statue",()->new Statue(props(Blocks.STONE_BRICKS).strength(3,1200).lightLevel(s->12),box(-16,0,-16,32,20,32),box(-12,20,-12,28,32,28)));
+    public static final RegistryObject<Block> STATUE_PART=BLOCKS.register("embezzlement_statue_part",StatuePart::new);
     public static final RegistryObject<Block> TREE=block("christmas_tree",()->new Party(Kind.TREE,props(Blocks.SPRUCE_LEAVES).strength(.6f).sound(net.minecraft.world.level.block.SoundType.GRASS).lightLevel(s->10),box(-12,0,-12,28,32,28)));
     public static final RegistryObject<Block> SANGA_DOLL=block("sanga_doll",()->new Faced(Kind.SANGA,props(Blocks.OAK_PLANKS).strength(1),box(3,0,3,13,32,13)));
     public static final RegistryObject<Block> PHOTO=block("unpleasant_photo",()->new Faced(Kind.PHOTO,props(Blocks.OAK_PLANKS).strength(.6f),box(1,0,6,15,22,10)));
@@ -158,6 +160,38 @@ public final class PartyBlocks {
         @Override public BlockState getStateForPlacement(BlockPlaceContext context){return defaultBlockState().setValue(FACING,context.getHorizontalDirection().getOpposite());}
         @Override public BlockState rotate(BlockState s,Rotation rotation){return s.setValue(FACING,rotation.rotate(s.getValue(FACING)));}
         @Override public BlockState mirror(BlockState s,Mirror mirror){return s.rotate(mirror.getRotation(s.getValue(FACING)));}
+    }
+    /** The statue is 8 blocks tall but one cell's shape stops at 2; this many invisible part cells sit above it. */
+    static final int STATUE_PARTS=6;
+    /** Places and removes its invisible collision parts (cells 2..7 above) with itself. */
+    private static final class Statue extends Faced {
+        Statue(Properties properties,AABB... boxes){super(Kind.STATUE,properties,boxes);}
+        @Override public void onPlace(BlockState state,Level level,BlockPos pos,BlockState old,boolean moving){
+            super.onPlace(state,level,pos,old,moving);
+            if(level.isClientSide||old.is(this))return;
+            for(int i=0;i<STATUE_PARTS;i++){var at=pos.above(2+i);if(level.getBlockState(at).canBeReplaced())level.setBlock(at,STATUE_PART.get().defaultBlockState(),3);}
+        }
+        @Override public void onRemove(BlockState state,Level level,BlockPos pos,BlockState now,boolean moving){
+            if(!now.is(this)&&!level.isClientSide)for(int i=0;i<STATUE_PARTS;i++){var at=pos.above(2+i);if(level.getBlockState(at).is(STATUE_PART.get()))level.removeBlock(at,false);}
+            super.onRemove(state,level,pos,now,moving);
+        }
+    }
+    /** Invisible solid column of the statue's figure; breaking one breaks the statue. */
+    private static final class StatuePart extends Block {
+        private static final VoxelShape SHAPE=Block.box(-12,0,-12,28,16,28);
+        StatuePart(){super(props(Blocks.STONE_BRICKS).strength(3,1200).noLootTable());}
+        @Override public RenderShape getRenderShape(BlockState s){return RenderShape.INVISIBLE;}
+        @Override public VoxelShape getShape(BlockState s,BlockGetter level,BlockPos pos,CollisionContext context){return SHAPE;}
+        static BlockPos base(BlockGetter level,BlockPos pos){
+            for(int i=2;i<2+STATUE_PARTS;i++){var at=pos.below(i);if(level.getBlockState(at).is(STATUE.get()))return at;}
+            return null;
+        }
+        @Override public void playerWillDestroy(Level level,BlockPos pos,BlockState state,Player player){
+            var base=base(level,pos);
+            if(base!=null&&!level.isClientSide){if(player.isCreative())level.removeBlock(base,false);else level.destroyBlock(base,true,player);}
+            super.playerWillDestroy(level,pos,state,player);
+        }
+        @Override public net.minecraft.world.item.ItemStack getCloneItemStack(BlockGetter level,BlockPos pos,BlockState state){return new net.minecraft.world.item.ItemStack(STATUE.get());}
     }
     /** Legacy world compatibility only: no item, no drops, removed when its chunk loads. */
     private static final class LegacyMirror extends Faced {

@@ -12,3 +12,4 @@ logs/
 server_resource/
 maps/
 !docs/server-examples/config/gungang/server/maps/
+!docs/server-examples/config/gungang/server/base-defense/maps/
