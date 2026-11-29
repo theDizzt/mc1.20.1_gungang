@@ -224,6 +224,30 @@ public final class BaseDefenseMatch {
             if(tag.contains(DUMMY))state[i*2+1]=tag.getInt(DUMMY);
         }
     }
+    /**
+     * Every defender down at once: each online participant is waiting out the wave dead, and nobody who dropped out
+     * alive can still come back. Fails the match straight away instead of at the end of the wave.
+     */
+    private boolean allDown(){
+        if(!started||resting)return false;
+        var online=players();if(online.isEmpty()||!online.stream().allMatch(p->dead.contains(p.getUUID())))return false;
+        int now=server.getTickCount();
+        return disconnected.entrySet().stream().noneMatch(e->now<e.getValue()&&!dead.contains(e.getKey()));
+    }
+    /**
+     * Only the default secondary (the laser pistol) never runs dry: its magazine is topped back up to the issued load
+     * and its reserve kept full. Bought weapons stay rationed by purchases.
+     */
+    private void refillDefault(ServerPlayer p){
+        var weapons=bought.get(p.getUUID());if(defaultSecondary==null||weapons==null||weapons[1]!=null)return;
+        var stack=LobbyManager.issuedStack(p,40);var issued=defaultSecondary.stack().getTag();
+        if(stack.isEmpty()||!stack.hasTag()||issued==null||!issued.contains(LOADED))return;
+        var tag=stack.getTag();if(!java.util.Objects.equals(tag.getString("GunId"),issued.getString("GunId")))return;
+        int full=issued.getInt(LOADED);boolean changed=false;
+        if(tag.getInt(LOADED)<full){tag.putInt(LOADED,full);tag.putBoolean("HasBulletInBarrel",true);changed=true;}
+        if(tag.getInt(DUMMY)<full){tag.putInt(DUMMY,full);changed=true;}
+        if(changed)p.inventoryMenu.broadcastChanges();
+    }
     /** Players whose empty bought primary was swapped out for the secondary, to be swapped back once it has ammo. */
     private final Set<UUID> switched=new HashSet<>();
     /** No round left anywhere: magazine and chamber empty and no reserve (a bow: no bought arrows). */
@@ -274,13 +298,14 @@ public final class BaseDefenseMatch {
         if(server.getTickCount()%20==0){
             refreshChunks();
             var viewers=players();for(var p:List.copyOf(bar.getPlayers()))if(!viewers.contains(p))bar.removePlayer(p);
-            for(var p:viewers){syncAmmo(p);bar.addPlayer(p);p.displayClientMessage(Component.literal("팀 자금 $"+teamMoney+(resting||!started?" · 무기와 기지를 정비하세요":" · 적 "+kills+"/"+quota()+(missionPaid?" 완료":"")+" · "+missions.summary())+" · /gungang defense shop"),true);}
+            for(var p:viewers){syncAmmo(p);refillDefault(p);bar.addPlayer(p);p.displayClientMessage(Component.literal("팀 자금 $"+teamMoney+(resting||!started?" · 무기와 기지를 정비하세요":" · 적 "+kills+"/"+quota()+(missionPaid?" 완료":"")+" · "+missions.summary())+" · /gungang defense shop"),true);}
             bar.setName(Component.literal(status()+(started?" · "+MatchManager.format(seconds()):"")));bar.setProgress(Math.max(0,health/(float)maxHealth));
         }
         if(!running)return;
         if(objectives.failed()){LobbyManager.finish("BRAVO");return;}
         elapsed++;
         if(players().isEmpty()&&disconnected.values().stream().noneMatch(deadline->server.getTickCount()<deadline)){LobbyManager.finish("BRAVO");return;}
+        if(allDown()){announce("모든 플레이어가 쓰러져 기지방어에 실패했습니다.");LobbyManager.finish("BRAVO");return;}
         count(null,"runningTicks",1);for(var p:players())count(p.getUUID(),"onlineTicks",1);
         if(--remaining<=0){
             if(resting){resting=false;spawnStopped=false;MapEnvironment.override(18000L);remaining=WAVE_TICKS;kills=0;missionPaid=false;spawnClock=0;prepareRoster();missions.start(wave);announce("웨이브 "+wave+"/16 시작 · 처치 임무 "+quota()+"명");}
