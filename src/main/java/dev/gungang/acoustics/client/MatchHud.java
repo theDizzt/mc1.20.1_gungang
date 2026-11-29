@@ -106,7 +106,7 @@ public final class MatchHud {
         if(state.point()!=null&&"PROP_HUNT".equals(state.point().mode())){PropHuntClient.draw(g);return;}
         boolean deathmatch=state.point()!=null&&(FreeForAllHud.is(state)||"DEATHMATCH".equals(state.point().mode())||"BOMB".equals(state.point().mode()));
         int y;
-        if(state.point()!=null&&"BASE_DEFENSE".equals(state.point().mode())){y=42;MatchTimerHud.draw(g,state,y);}
+        if(state.point()!=null&&"BASE_DEFENSE".equals(state.point().mode()))y=BaseDefenseHud.draw(g,state);
         else if(state.escort()!=null)y=EscortHud.draw(g,state);
         else if(deathmatch)y=DeathmatchHud.draw(g,state);
         else {y=ControlPointHud.draw(g,state)+4;if(state.point()==null)MatchTimerHud.draw(g,state,y);}

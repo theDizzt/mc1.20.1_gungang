@@ -93,8 +93,14 @@ public final class BaseDefenseMatch {
     private final Map<UUID,int[]> ammo=new HashMap<>();
     private final Map<UUID,Loadouts.Weapon[]> bought=new HashMap<>();
     private final List<BaseDefenseSoldier> enemies=new ArrayList<>();
-    private final net.minecraft.server.level.ServerBossEvent bar=new net.minecraft.server.level.ServerBossEvent(Component.literal("기지방어"),net.minecraft.world.BossEvent.BossBarColor.GREEN,net.minecraft.world.BossEvent.BossBarOverlay.PROGRESS);
-    private int wave=1,remaining=WAVE_TICKS,health,maxHealth,elapsed,kills;
+    private int wave=1,remaining=WAVE_TICKS,health,maxHealth,elapsed,kills,totalKills;
+    /** Client HUD data: each tower's health (A, B, ... in order), enemies on the field, kills this match, team money. */
+    public record View(List<SiteView> sites,int field,int killed,long money,int wave,int waves,boolean resting) {}
+    public record SiteView(int index,int health,int maximum) {}
+    public View view(){
+        return new View(objectives.sites().stream().map(s->new SiteView(s.index,Math.max(0,s.health),s.maximum)).toList(),
+                (int)enemies.stream().filter(e->e.isAlive()&&!e.isRemoved()).count(),totalKills,teamMoney,wave,WAVES,!started||resting);
+    }
     private int spawnClock,blockedSince=-1;
     private boolean spawnWarning;
     private boolean started,resting,missionPaid,medical,closed;
@@ -297,9 +303,8 @@ public final class BaseDefenseMatch {
         if(server.getTickCount()%4==0)for(var p:living())autoSwitch(p);
         if(server.getTickCount()%20==0){
             refreshChunks();
-            var viewers=players();for(var p:List.copyOf(bar.getPlayers()))if(!viewers.contains(p))bar.removePlayer(p);
-            for(var p:viewers){syncAmmo(p);refillDefault(p);bar.addPlayer(p);p.displayClientMessage(Component.literal("팀 자금 $"+teamMoney+(resting||!started?" · 무기와 기지를 정비하세요":" · 적 "+kills+"/"+quota()+(missionPaid?" 완료":"")+" · "+missions.summary())+" · /gungang defense shop"),true);}
-            bar.setName(Component.literal(status()+(started?" · "+MatchManager.format(seconds()):"")));bar.setProgress(Math.max(0,health/(float)maxHealth));
+            // Tower health, enemies, money and round are on the client HUD (view()); the action bar keeps the missions.
+            for(var p:players()){syncAmmo(p);refillDefault(p);p.displayClientMessage(Component.literal((resting||!started?"무기와 기지를 정비하세요":"처치 임무 "+kills+"/"+quota()+(missionPaid?" 완료":"")+" · "+missions.summary())+" · /gungang defense shop"),true);}
         }
         if(!running)return;
         if(objectives.failed()){LobbyManager.finish("BRAVO");return;}
@@ -459,9 +464,9 @@ public final class BaseDefenseMatch {
         }
         int reward=enemy.reward();
         if(killer instanceof ServerPlayer player&&participant(player)){
-            teamMoney+=reward;count(player.getUUID(),"kills",1);count(player.getUUID(),"killIncome",reward);count(player.getUUID(),"kills:"+enemy.kind().name().toLowerCase(Locale.ROOT),1);kills++;completeKillMission();
+            teamMoney+=reward;count(player.getUUID(),"kills",1);count(player.getUUID(),"killIncome",reward);count(player.getUUID(),"kills:"+enemy.kind().name().toLowerCase(Locale.ROOT),1);kills++;totalKills++;completeKillMission();
         }else if(killer!=null&&BotManager.identity(killer.getUUID())){
-            count(null,"botKills",1);kills++;completeKillMission();
+            count(null,"botKills",1);kills++;totalKills++;completeKillMission();
         }
     }
     private void completeKillMission(){
@@ -560,7 +565,7 @@ public final class BaseDefenseMatch {
         blockedSince=-1;spawnWarning=false;
     }
     public void close(){
-        if(closed)return;finish("ABORTED");closed=true;objectives.close();repairedPacks.clear();dead.clear();disconnected.clear();missions.endWave();facilities.close();clearEnemies();bar.removeAllPlayers();
+        if(closed)return;finish("ABORTED");closed=true;objectives.close();repairedPacks.clear();dead.clear();disconnected.clear();missions.endWave();facilities.close();clearEnemies();
         for(var id:members){var p=server.getPlayerList().getPlayer(id);if(p!=null)GungangNetwork.send(p,new GungangNetwork.DefenseShopView(ServerFiles.GSON.toJson(new BaseDefenseShop.View(session,false,false,false,0,0,0,false,"경기 종료",0,List.of()))));}
         members.clear();ammo.clear();switched.clear();bought.clear();shopSequences.clear();shopRequests.clear();
     }
