@@ -18,7 +18,7 @@ export async function convert(source,root){
  const turn=v=>up===1?v:up===2?[v[0],v[2],-v[1]]:[-v[1],v[0],v[2]];
  for(const p of parts){p.p=p.p.map(turn);p.n=p.n.map(turn);}
  lo=[Infinity,Infinity,Infinity];hi=[-Infinity,-Infinity,-Infinity];for(const p of parts)for(const v of p.p)for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],v[i]);hi[i]=Math.max(hi[i],v[i]);}
- const scale=10/(hi[1]-lo[1]),center=[(hi[0]+lo[0])/2,lo[1],(hi[2]+lo[2])/2];
+ const scale=3/Math.max(hi[0]-lo[0],hi[2]-lo[2]),center=[(hi[0]+lo[0])/2,lo[1],(hi[2]+lo[2])/2];
  let lines=['mtllib broadcast_tower.mtl'],offset=1;
  for(const [i,p] of parts.entries()){lines.push('o tower_'+i,'usemtl material_'+p.material);for(const v of p.p)lines.push('v '+v.map((x,j)=>((x-center[j])*scale+(j===1?0:.5)).toFixed(7)).join(' '));for(const v of p.uv)lines.push('vt '+v[0]+' '+(1-v[1]));for(const v of p.n)lines.push('vn '+v.join(' '));for(let j=0;j<p.f.length;j+=3)lines.push('f '+p.f.slice(j,j+3).map(v=>[v+offset,v+offset,v+offset].join('/')).join(' '));offset+=p.p.length;}
  await fs.mkdir(root+'/models/broadcast_tower',{recursive:true});await fs.copyFile(source,root+'/models/broadcast_tower/broadcast_tower_game_ready.glb');
@@ -28,6 +28,6 @@ export async function convert(source,root){
  await fs.writeFile(a+'/models/block/broadcast_tower.json',JSON.stringify({loader:'forge:obj',model:'gungang:models/broadcast_tower.obj',automatic_culling:false,flip_v:true,render_type:'minecraft:cutout',textures:{particle:'gungang:block/broadcast_tower_0'}},null,2));
  await fs.writeFile(a+'/blockstates/broadcast_tower.json',JSON.stringify({variants:{'':{model:'gungang:block/broadcast_tower'}}},null,2));
  await fs.mkdir(root+'/src/main/resources/META-INF/licenses',{recursive:true});
- await fs.writeFile(root+'/src/main/resources/META-INF/licenses/broadcast_tower.txt',g.asset.extras.title+'\nAuthor: '+g.asset.extras.author+'\nLicense: '+g.asset.extras.license+'\nSource: '+g.asset.extras.source+'\nChanges: GLB converted to OBJ, reoriented upright and scaled to 10 blocks; base-color textures retained; normal/metallic maps omitted.\n');
- return {vertices:offset-1,triangles:parts.reduce((n,p)=>n+p.f.length/3,0),bounds:[lo,hi],height:10};
+ await fs.writeFile(root+'/src/main/resources/META-INF/licenses/broadcast_tower.txt',g.asset.extras.title+'\nAuthor: '+g.asset.extras.author+'\nLicense: '+g.asset.extras.license+'\nSource: '+g.asset.extras.source+'\nChanges: GLB converted to OBJ, reoriented upright and scaled to a 3x3-block footprint (about 15 blocks tall); base-color textures retained; normal/metallic maps omitted.\n');
+ return {vertices:offset-1,triangles:parts.reduce((n,p)=>n+p.f.length/3,0),bounds:[lo,hi],height:(hi[1]-lo[1])*scale};
 }
