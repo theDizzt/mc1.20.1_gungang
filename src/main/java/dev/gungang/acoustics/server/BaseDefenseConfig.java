@@ -77,7 +77,7 @@ public final class BaseDefenseConfig {
     public static final class Rewards{public int waveClearBase=75,waveClearPerRound=25,sideMission=200;}
     /** Per cleared wave: perWave + performance (0..performanceMax); clearing all 16 adds allClearBonus. */
     public static final class Experience{public int perWave=16,performanceMax=8,allClearBonus=80;}
-    /** Ammunition without an ammoPrices entry costs weapon price / defaultDivisor; pistols and shotguns always cost price / pistolShotgunDivisor, except weapons whose name contains one of pistolShotgunExcept. */
+    /** Ammunition without an ammoPrices entry costs weapon price / defaultDivisor; pistols and shotguns without an explicit price cost price / pistolShotgunDivisor, except weapons whose name contains one of pistolShotgunExcept. */
     public static final class AmmoRules{public int defaultDivisor=12,pistolShotgunDivisor=15;public List<String> pistolShotgunExcept=new ArrayList<>(List.of("글록","Glock"));}
     /** One enemy kind: name shown, base health / damage / movement speed, and kill reward. */
     public static final class KindStats{
@@ -92,6 +92,9 @@ public final class BaseDefenseConfig {
         public Map<String,KindStats> kinds=defaultKinds();
     }
     static Map<String,KindStats> defaultKinds(){var m=new LinkedHashMap<String,KindStats>();for(var k:BaseDefenseRoster.Kind.values())m.put(k.name(),new KindStats(k));return m;}
+    public static final class Supply {public int price,maximum,seconds;public Supply(){}Supply(BaseDefenseSupplies.Product p){price=p.price();maximum=p.maximum();seconds=p.seconds();}}
+    public Map<String,Supply> supplies=defaultSupplies();
+    static Map<String,Supply> defaultSupplies(){var map=new LinkedHashMap<String,Supply>();for(var p:BaseDefenseSupplies.PRODUCTS)map.put(p.id(),new Supply(p));return map;}
     public Timing timing=new Timing();
     public Rewards rewards=new Rewards();
     public Experience experience=new Experience();
@@ -99,17 +102,22 @@ public final class BaseDefenseConfig {
     public Enemies enemies=new Enemies();
     /** Rounds 1-16: enemy kind -> count per starting player (MEGA and MAGMA: per match, their health scales with players instead). */
     public List<Map<String,Integer>> rounds=BaseDefenseRoster.defaultRounds();
-    private static final List<String> SECTIONS=List.of("timing","rewards","experience","ammoRules","enemies","rounds","modules");
+    private static final List<String> SECTIONS=List.of("timing","rewards","experience","ammoRules","enemies","rounds","modules","supplies");
     public static BaseDefenseConfig load(){
         Path path=ServerFiles.root().resolve("server/base-defense.json");
         try{
             BaseDefenseConfig c;
             if(Files.exists(path))c=ServerFiles.GSON.fromJson(Files.readString(path,StandardCharsets.UTF_8),BaseDefenseConfig.class);
             else {c=new BaseDefenseConfig();Files.createDirectories(path.getParent());Files.writeString(path,ServerFiles.GSON.toJson(c),StandardCharsets.UTF_8);}
+            validate(c);
+            addMissingSections(path,c);
+            return c;
+        }catch(java.io.IOException|RuntimeException e){throw new IllegalArgumentException("기지방어 설정: "+e.getMessage(),e);}
+    }
+    public static void validate(BaseDefenseConfig c){
             if(c!=null&&(c.reconnectGraceSeconds<0||c.reconnectGraceSeconds>600))throw new IllegalArgumentException("재접속 유예는 0~600초입니다.");
             if(c==null)throw new IllegalArgumentException("빈 설정");
             validateSections(c);
-            addMissingSections(path,c);
             if(!Double.isFinite(c.roundStatGrowth)||c.roundStatGrowth<0||c.roundStatGrowth>1)throw new IllegalArgumentException("roundStatGrowth는 0~1입니다.");
             // Legacy files may still specify 30 seconds; the defense cycle now always uses a 60-second day.
             c.preparationSeconds=c.intermissionSeconds=c.timing.preparationSeconds;
@@ -128,12 +136,16 @@ public final class BaseDefenseConfig {
             if(c.maxFacilities<1||c.maxFacilities>32||c.facilitiesPerPlayer<1||c.facilitiesPerPlayer>12||c.buildRadius<12||c.buildRadius>128
                     ||c.turretDamage<1||c.turretDamage>1000||c.turretIntervalTicks<4||c.turretIntervalTicks>200||c.turretRange<4||c.turretRange>48||c.supplyCooldownSeconds<5||c.supplyCooldownSeconds>600)
                 throw new IllegalArgumentException("시설 설정 범위: 전체 1~32, 개인 1~12, 반경 12~128, 포탑 피해 1~1000/간격 4~200틱/사거리 4~48, 보급 5~600초");
-            return c;
-        }catch(java.io.IOException|RuntimeException e){throw new IllegalArgumentException("기지방어 설정: "+e.getMessage(),e);}
     }
     private static void validateSections(BaseDefenseConfig c){
         if(c.timing==null)c.timing=new Timing();if(c.rewards==null)c.rewards=new Rewards();if(c.experience==null)c.experience=new Experience();
         if(c.ammoRules==null)c.ammoRules=new AmmoRules();if(c.enemies==null)c.enemies=new Enemies();if(c.rounds==null)c.rounds=BaseDefenseRoster.defaultRounds();
+        if(c.supplies==null)c.supplies=defaultSupplies();
+        for(var entry:c.supplies.entrySet()){
+            var p=entry.getValue();if(BaseDefenseSupplies.PRODUCTS.stream().noneMatch(s->s.id().equals(entry.getKey()))||p==null||p.price<0||p.price>1000000||p.maximum<1||p.maximum>64||p.seconds<0||p.seconds>3600)throw new IllegalArgumentException("supplies: 등록 ID, 가격 0~1000000, 보유 1~64, 쿨타임 0~3600초");
+            if((entry.getKey().equals("60")||entry.getKey().equals("93"))&&p.maximum!=1)throw new IllegalArgumentException("방탄복과 제트팩 보유 한도는 1입니다.");
+        }
+        for(var entry:defaultSupplies().entrySet())c.supplies.putIfAbsent(entry.getKey(),entry.getValue());
         var t=c.timing;
         if(t.waveSeconds<30||t.waveSeconds>1800||t.preparationSeconds<5||t.preparationSeconds>300||t.spawnStopSeconds<0||t.spawnStopSeconds>=t.waveSeconds||t.maxSpawnGapSeconds<1||t.maxSpawnGapSeconds>120)
             throw new IllegalArgumentException("timing: 밤 30~1800초, 준비 5~300초, 스폰 마감 0~(밤 길이 미만)초, 최대 스폰 간격 1~120초");

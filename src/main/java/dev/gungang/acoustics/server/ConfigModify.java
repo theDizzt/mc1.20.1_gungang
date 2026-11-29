@@ -22,7 +22,7 @@ public final class ConfigModify {
         try{work.run();return 1;}catch(Exception ex){source.sendFailure(Component.literal("설정 편집 실패: "+ex.getMessage()));return 0;}
     }
     public static void register(LiteralArgumentBuilder<CommandSourceStack> root){
-        var modify=Commands.literal("modify").requires(s->s.hasPermission(2)).executes(c->{say(c.getSource(),"/gungang modify <map|weapon|secondary|item|block> [ID] [항목] [값] · 생략하면 목록/현재값 조회 · /gungang modify ui [무기ID] 무기 실시간 패치 화면 · /gungang modify ui secondary [ID] 보조무기 수치 편집 · /gungang modify ui general 전역 설정(체력 재생) · /gungang modify ui map [맵ID] 맵 설정 편집");return 1;});
+        var modify=Commands.literal("modify").requires(s->s.hasPermission(2)).executes(c->{say(c.getSource(),"/gungang modify <map|weapon|secondary|item|block> [ID] [항목] [값] · 생략하면 목록/현재값 조회 · /gungang modify ui [무기ID] 무기 실시간 패치 화면 · /gungang modify ui secondary [ID] 보조무기 수치 편집 · /gungang modify ui general 전역 설정(체력 재생) · /gungang modify ui defense 기지방어 설정 · /gungang modify ui map [맵ID] 맵 설정 편집");return 1;});
         for(String kind:KINDS)modify.then(Commands.literal(kind)
                 .executes(c->run(c.getSource(),()->list(c.getSource(),kind)))
                 .then(Commands.argument("id",StringArgumentType.word()).suggests((c,b)->suggestIds(kind,b))
@@ -32,6 +32,7 @@ public final class ConfigModify {
                                 .then(Commands.argument("value",StringArgumentType.greedyString()).suggests((c,b)->suggestValue(kind,c,b))
                                         .executes(c->run(c.getSource(),()->edit(c.getSource(),kind,StringArgumentType.getString(c,"id"),StringArgumentType.getString(c,"field"),StringArgumentType.getString(c,"value"))))))));
         modify.then(Commands.literal("ui").executes(c->run(c.getSource(),()->WeaponPatch.open(c.getSource().getPlayerOrException(),"")))
+                .then(Commands.literal("defense").executes(c->run(c.getSource(),()->WeaponPatch.open(c.getSource().getPlayerOrException(),WeaponPatch.DEFENSE,""))))
                 .then(Commands.literal("general").executes(c->run(c.getSource(),()->WeaponPatch.open(c.getSource().getPlayerOrException(),WeaponPatch.GENERAL,""))))
                 .then(Commands.literal("map").executes(c->run(c.getSource(),()->WeaponPatch.open(c.getSource().getPlayerOrException(),WeaponPatch.MAP,"")))
                         .then(Commands.argument("id",StringArgumentType.word()).suggests((c,b)->suggestIds("map",b))

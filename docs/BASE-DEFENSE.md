@@ -108,19 +108,41 @@ A는 **빨강**, B는 **초록**, C는 **노랑**, D는 **보라** 신호기 레
 
 ## 설정
 
-전역 파일: `config/gungang/server/base-defense.json`. [예제](server-examples/config/gungang/server/base-defense.json). 경기 준비 시 읽으며 변경은 다음 경기에 적용합니다.
+전역 파일은 `config/gungang/server/base-defense.json`입니다. [예제](server-examples/config/gungang/server/base-defense.json). 경기 준비 때 읽으므로 파일 수정과 UI 저장은 **다음 경기부터** 적용됩니다.
 
-- `roundStatGrowth`: 몬스터 체력·공격력의 라운드당 선형 증가율, 기본 0.10.
-- `startingMoney`: 참가자당 시작 기여금, 기본 60. 기존 설정 파일도 60으로 수정해야 합니다.
-- `waveReward`, `missionReward`: 기존 방어 완료·처치 임무의 팀 보상. 기본 300/500. 몬스터별 보상과 별도로 유지됩니다.
-- `primaryPrice`, `secondaryPrice`, `primaryPrices`, `secondaryPrices`: 무기 기본/개별 가격.
-- `primaryUnlocks`, `secondaryUnlocks`: 구매 가능 라운드. `shopPrimary`, `shopSecondary`: 판매 목록.
-- `ammoPrices`, `ammoPerRound`: 탄약 가격과 한 발 단위 판매 목록. 그 외 총기는 한 탄창 단위입니다.
-- `baseHealth`: 이전 설정 호환용. 실제 송신탑 체력은 거점 수에 따라 1200/600/400/300으로 고정합니다.
-- `repairPrice`, `fortifyPrice`, `medicalPrice`: 공유 거점 업그레이드 가격.
-- `preparationSeconds`, `intermissionSeconds`: 이전 파일 호환용이며 실제로는 60초 고정입니다.
-- `enemyWeapon`, `killReward`, `maxEnemies`: 이전 무한 증원 설정의 호환 필드입니다. 현재 몬스터 편성·보상·개체수에는 사용하지 않습니다.
-- 몬스터 기본 수치와 정확한 수량표는 `BaseDefenseRoster`에 정의합니다. 인원에 비례하는 유한 편성이며 실제 생존 적 상한은 255마리입니다.
+### 관리자 편집 화면
+
+`/gungang modify ui`의 **기지방어** 탭 또는 `/gungang modify ui defense`로 엽니다(OP 2 이상). 로비에서 값을 입력한 뒤 **적용 (로비)**을 누릅니다. 값 범위를 검증한 후 같은 외부 JSON에 저장하며, 실패한 변경은 저장하지 않습니다. 진행 중인 경기는 기존 설정을 유지합니다.
+
+- 기본 경제·판매 목록, 낮·밤 시간, 보상·경험치, 탄창 가격 계산 규칙
+- 무기별 구매 가격·탄약 가격·해금 웨이브
+- 기지방어 보조 물품별 가격·개인 보유 한도·쿨타임
+- 몬스터 종류별 기본 수치, 공격·감지·추적 규칙, 16개 웨이브별 몹 수
+- 송신탑 모듈의 단계별 가격과 효과
+
+무기별 가격·해금 입력칸을 **비워 적용하면 개별 설정을 삭제**하고 기본값/계산식으로 돌아갑니다. 목록은 `["01", "02"]`처럼 JSON 문자열 배열로 입력합니다. 판매 목록 `null`은 전체 판매, `[]`는 판매 안 함입니다. 기존 내보내기·가져오기도 사용할 수 있습니다.
+
+### 탄약 가격
+
+`ammoPrices`의 **개별 가격이 최우선**입니다. 권총·산탄총도 예외 없이 이 값을 사용합니다. 개별 가격이 없으면 권총·산탄총은 `ammoRules.pistolShotgunDivisor`(기본 15), 나머지는 `ammoRules.defaultDivisor`(기본 12)로 무기 가격을 나눕니다(정수 내림, 최소 $1). `pistolShotgunExcept`의 이름과 일치하는 무기는 일반 계산을 사용합니다. 송신탑 할인 모듈은 이렇게 결정된 가격에 적용됩니다.
+
+예를 들어 기존 파일의 `ammoPrices`에 `"01": 45`를 추가하면 ID 01의 탄약 1구매 가격은 할인 전 $45입니다. `ammoPerRound`에 포함된 무기는 1발, 그 외는 한 탄창 단위입니다. 이번 변경으로 기존 권총·산탄총 계산식이 개별 설정을 무시하던 문제도 수정했습니다.
+
+### 주요 JSON 항목
+
+- `startingMoney`: 참가자당 시작 자금(기본 60), `primaryPrice`/`secondaryPrice`: 일반 무기 기본 가격.
+- `primaryPrices`/`secondaryPrices`, `primaryUnlocks`/`secondaryUnlocks`: 일반 무기의 ID별 구매 가격·해금 웨이브.
+- `shopPrimary`/`shopSecondary`: 일반 무기 판매 목록. 기지방어 보급품 가격은 `supplies`를 사용합니다.
+- `supplies.<ID>.price`/`maximum`/`seconds`: 보급품 가격·보유 한도·쿨타임. 예: `supplies.90.price`는 터렛 가격. 방탄복·제트팩 보유 한도는 1로 유지합니다. 설치 한도·제트팩 충전 단가·기본 내구도 등은 이 세 값에 포함되지 않습니다.
+- `timing`: 밤 길이·낮 준비 시간·종료 전 스폰 중지·최대 스폰 간격.
+- `rewards`: 웨이브 기본·라운드당 추가·부가 보상, `missionReward`: 처치 임무 보상. `experience`: 경험치.
+- `enemies.kinds`: 몹 종류별 기본 체력·피해·속도·처치 보상, `enemies`: 이동 배수·공격 간격·감지/추적 거리. `roundStatGrowth`: 라운드별 증가율.
+- `rounds`: 정확히 16개 웨이브의 편성. 일반 몹은 1인당 수, MEGA/MAGMA는 팀 전체 고정 수입니다.
+- `modules`: 송신탑 모듈의 단계별 가격과 효과. UI는 현재 정의된 단계를 편집하며 단계 추가·삭제는 JSON에서 합니다.
+- `repairPrice`: 송신탑 긴급 수리 가격, `reconnectGraceSeconds`: 재접속 유예 시간.
+- `baseHealth`, `enemyWeapon`, `killReward`, `maxEnemies`, `waveReward`, `fortifyPrice` 등은 이전 설정 호환용이며 새 규칙의 해당 값을 조정하는 용도로 사용하지 않습니다. 준비 시간은 최상위 `preparationSeconds`/`intermissionSeconds` 대신 `timing.preparationSeconds`를 수정합니다.
+
+기존 파일에 없는 새 설정 묶음은 로드할 때 기본값으로 보충합니다. 맵별 거점 좌표는 아래의 별도 맵 파일에서 관리합니다.
 
 ## 2단계: 맵별 배치와 웨이브 편성
 

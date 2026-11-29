@@ -261,10 +261,11 @@ public final class BaseDefenseMatch {
         float actual=Math.min(amount,p.getMaxHealth()-p.getHealth());if(actual>0)count(p.getUUID(),"healMilli",Math.round(actual*1000));
     }
     /**
-     * One ammunition unit's price. Pistols (except the Glock) and shotguns: 1/15 of the weapon's price, whatever
-     * base-defense.json says; everything else: its ammoPrices entry (or the default share).
+     * One ammunition unit's price. Explicit ammoPrices entries take priority. Otherwise pistols (except configured exceptions) and shotguns use the configured divisor;
+     * everything else uses the default share of the weapon price.
      */
     int ammoPrice(boolean primary,Loadouts.Weapon w){
+        if(config.ammoPrices.containsKey(w.id()))return config.ammoPrices.get(w.id());
         String category=w.category()==null?"":w.category(),name=w.name()==null?"":w.name();
         boolean except=config.ammoRules.pistolShotgunExcept.stream().anyMatch(word->!word.isEmpty()&&name.toLowerCase(Locale.ROOT).contains(word.toLowerCase(Locale.ROOT)));
         if(((category.equals("권총")&&!except)||category.equals("산탄총")&&!except))return Math.max(1,config.price(primary,w.id())/config.ammoRules.pistolShotgunDivisor);

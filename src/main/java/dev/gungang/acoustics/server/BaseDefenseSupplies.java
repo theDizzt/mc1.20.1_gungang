@@ -20,7 +20,7 @@ public final class BaseDefenseSupplies {
         new Product("90","터렛",840,1,120),new Product("91","회복약",60,5,20),
         new Product("92","생명 유지 장치",720,1,120),new Product("93","제트팩",720,1,20),
         new Product("94","방벽",40,8,20),new Product("95","아드레날린",60,5,20));
-    public static Product product(String id){return PRODUCTS.stream().filter(x->x.id().equals(id)).findFirst().orElse(null);}
+    public static Product product(String id){var base=PRODUCTS.stream().filter(x->x.id().equals(id)).findFirst().orElse(null);var match=MatchManager.baseDefense();if(base==null||match==null)return base;var override=match.config.supplies.get(id);return override==null?base:new Product(base.id(),base.name(),override.price,override.maximum,override.seconds);}
     private static final class Stock {
         final Map<String,Integer> count=new HashMap<>();
         final Map<String,Long> cooldown=new HashMap<>();
@@ -74,7 +74,7 @@ public final class BaseDefenseSupplies {
     public void rows(ServerPlayer p,List<BaseDefenseShop.Row> rows,boolean near,long money){
         var s=stock(p.getUUID());
         rows.add(new BaseDefenseShop.Row("supply","default","기존 보조무기 장착","구매한 일반 보조무기 또는 기본 레이저 피스톨로 전환",0,1,1,s.selected.isEmpty(),false));
-        for(var item:PRODUCTS){
+        for(var base:PRODUCTS){var item=product(base.id());
             int n=count(p.getUUID(),item.id());
             String detail="보유 "+n+"/"+item.maximum()+" · 대기 "+item.seconds()+"초";
             if(item.id().equals("60"))detail+=" · 임시 체력 "+(int)s.armor+"/"+(int)armorMax()+" · 웨이브 종료 자동 수리";
