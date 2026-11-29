@@ -69,6 +69,7 @@ public final class MatchHud {
     /** Gate rule for SpawnGateBlock: FREE_FOR_ALL, the bomb attacker, or null, from the live match snapshot. */
     static String gateRule(){
         var s=state;if(s==null||!s.active())return null;
+        if(s.point()!=null&&"BASE_DEFENSE".equals(s.point().mode()))return "BASE_DEFENSE";
         if(s.point()!=null&&"PROP_HUNT".equals(s.point().mode()))return "PROP_HUNT";
         if(FreeForAllHud.is(s))return dev.gungang.acoustics.server.SpawnGateBlock.FREE_FOR_ALL;
         return s.bomb()==null?null:s.bomb().attacker();

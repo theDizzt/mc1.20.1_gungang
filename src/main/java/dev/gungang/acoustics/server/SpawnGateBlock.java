@@ -34,7 +34,7 @@ public class SpawnGateBlock extends Block {
     public static boolean barrier(BlockState state){return state.getBlock() instanceof SpawnGateBlock gate&&gate.present(state)&&!hologram();}
     /** True while prop hunt runs, as this side sees it; gates then neither collide nor stop attacks. */
     public static boolean hologram(){
-        return net.minecraftforge.fml.util.thread.EffectiveSide.get().isClient()?"PROP_HUNT".equals(clientRule.get()):MatchManager.realPropHunt()!=null;
+        return net.minecraftforge.fml.util.thread.EffectiveSide.get().isClient()?java.util.Set.of("PROP_HUNT","BASE_DEFENSE").contains(java.util.Objects.toString(clientRule.get(),"")):MatchManager.realPropHunt()!=null||MatchManager.baseDefense()!=null;
     }
     public boolean allows(Entity entity){
         // 숨바꼭질: everyone walks through both teams' gates, bots included.

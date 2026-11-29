@@ -22,6 +22,7 @@ public final class ClientSetup {
     }
     @SubscribeEvent public static void renderers(net.minecraftforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(dev.gungang.acoustics.server.HologramBlocks.ENTITY.get(),HologramRenderer::new);
+        event.registerBlockEntityRenderer(dev.gungang.acoustics.server.BroadcastTowerBlock.ENTITY.get(),BroadcastTowerRenderer::new);
         // Only 방벽 판자 among the gimmicks draws through it; the rest keep their block models.
         event.registerBlockEntityRenderer(dev.gungang.acoustics.server.GimmickBlocks.ENTITY.get(),BarrierPlankRenderer::new);
         event.registerBlockEntityRenderer(dev.gungang.acoustics.server.DeskBlocks.CLOCK_ENTITY.get(),DeskClockRenderer::new);

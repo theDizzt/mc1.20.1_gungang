@@ -1,0 +1,6 @@
+newmtl material_0
+Kd 1 1 1
+map_Kd gungang:block/broadcast_tower_0
+newmtl material_1
+Kd 1 1 1
+map_Kd gungang:block/broadcast_tower_1

@@ -1,0 +1,10 @@
+{
+  "loader": "forge:obj",
+  "model": "gungang:models/broadcast_tower.obj",
+  "automatic_culling": false,
+  "flip_v": true,
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "particle": "gungang:block/broadcast_tower_0"
+  }
+}

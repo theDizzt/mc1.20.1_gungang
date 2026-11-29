@@ -388,7 +388,7 @@ public final class LobbyManager {
         // A double-tap dash must not be dropped by the rate limit below; charges and the running dash limit it instead.
         if(action.action().equals("hermesDash")){try{HermesBoots.request(sender,Integer.parseInt(action.value()));}catch(NumberFormatException ignored){}return;}
         // Plant/defuse key: press and release must both arrive, so it bypasses the action rate limit.
-        if(action.action().equals("bomb")){var bomb=MatchManager.bomb();if(bomb!=null)bomb.key(sender,action.value().equals("down"));return;}
+        if(action.action().equals("bomb")){var defense=MatchManager.baseDefense();if(defense!=null){if(action.value().equals("down"))try{defense.repairPack(sender);}catch(IllegalArgumentException e){sender.sendSystemMessage(Component.literal(e.getMessage()));}return;}var bomb=MatchManager.bomb();if(bomb!=null)bomb.key(sender,action.value().equals("down"));return;}
         if(action.action().equals("emote")){Emotes.request(sender,action.value());return;}
         if(action.action().equals("prop")){if(MatchManager.propHunt()!=null)MatchManager.propHunt().action(sender,action.value());return;}
         if(action.action().equals("place")||action.action().equals("cancelplace")) { GadgetManager.action(sender,action.action());return; }
@@ -754,7 +754,7 @@ public final class LobbyManager {
         if(preparedDefense!=null)defensePreparationSeconds=BaseDefenseMatch.PREPARATION_SECONDS;
         activeMode=selectedMode;activeMap=arena;
         if(defenseMode())for(var p:server.getPlayerList().getPlayers()){
-            var e=PLAYERS.get(p.getUUID());if(e!=null&&(e.team.equals("ALPHA")||e.team.equals("BRAVO"))){setTeam(p,"ALPHA");e.primary="";e.secondary="";}
+            var e=PLAYERS.get(p.getUUID());if(e!=null&&(e.team.equals("ALPHA")||e.team.equals("BRAVO"))){preparedDefense.rememberSpawn(p,e.team);setTeam(p,"ALPHA");e.primary="";e.secondary="";}
         }
         handicap();
         var choices=allocateLoadouts();
@@ -787,6 +787,7 @@ public final class LobbyManager {
     private static void teleportSpawn(ServerPlayer p, Entry e) {
         if(MatchManager.freeForAll()!=null&&!e.team.equals("SPECTATOR")){MatchManager.freeForAll().spawn(p);return;}
         var spawn = e.team.equals("ALPHA") ? activeMap.alphaSpawn() : e.team.equals("BRAVO") ? activeMap.bravoSpawn() : activeMap.spectatorSpawn();
+        if(MatchManager.baseDefense()!=null&&MatchManager.baseDefense().participant(p))spawn=MatchManager.baseDefense().spawn(p);
         if(MatchManager.bomb()!=null&&(e.team.equals("ALPHA")||e.team.equals("BRAVO")))spawn=MatchManager.bomb().spawn(e.team);
         if(MatchManager.escort()!=null&&(e.team.equals("ALPHA")||e.team.equals("BRAVO")))spawn=MatchManager.escort().spawn(e.team);
         if(phase.equals("RUNNING")&&e.team.equals("BRAVO")&&activeMap.normandy()!=null) spawn=MatchManager.attackSpawn();
@@ -1339,7 +1340,7 @@ public final class LobbyManager {
             return;
         }
         if(MatchManager.bomb()!=null){MatchManager.bomb().lateJoin(p);return;}
-        if(MatchManager.baseDefense()!=null){server.execute(()->{var entry=PLAYERS.get(p.getUUID());var defense=MatchManager.baseDefense();if(entry!=null&&defense!=null){teleportSpawn(p,entry);defense.equip(p);}});return;}
+        if(MatchManager.baseDefense()!=null){server.execute(()->{var entry=PLAYERS.get(p.getUUID());var defense=MatchManager.baseDefense();if(entry!=null&&defense!=null){teleportSpawn(p,entry);if(defense.dead(p.getUUID()))p.setGameMode(GameType.SPECTATOR);else defense.equip(p);}});return;}
         var e = PLAYERS.get(p.getUUID()); if (e == null) return;
         server.execute(() -> { teleportSpawn(p, e); if (!e.team.equals("SPECTATOR")) {
             catalog().primary().stream().filter(w -> w.id().equals(e.primary)).findFirst().ifPresent(w -> grant(p, w, 0, false));
@@ -1410,7 +1411,7 @@ public final class LobbyManager {
     static boolean beginRespawn(ServerPlayer victim, net.minecraft.world.entity.LivingEntity killer,boolean suicide) {
         var entry=PLAYERS.get(victim.getUUID());
         if((!phase.equals("RUNNING")&&!(suicide&&phase.equals("PREPARING")))||entry==null||(!entry.team.equals("ALPHA")&&!entry.team.equals("BRAVO"))||RESPAWNING.containsKey(victim.getUUID())) return false;
-        if(MatchManager.baseDefense()!=null)MatchManager.baseDefense().count(victim.getUUID(),"deaths",1);
+        if(MatchManager.baseDefense()!=null){MatchManager.baseDefense().count(victim.getUUID(),"deaths",1);MatchManager.baseDefense().died(victim);}
         var message=suicide?MatchManager.deathZoneMessage(victim):MatchManager.deathMessage(victim,killer);
         int duration=respawnTicks();
         boolean self=suicide||killer==null||killer==victim;
@@ -1420,15 +1421,23 @@ public final class LobbyManager {
         ToeWeapon.reset(victim);
         victim.setHealth(victim.getMaxHealth()); victim.removeAllEffects();Bleeding.clear(victim); victim.clearFire(); victim.fallDistance=0;
         victim.setGameMode(GameType.SPECTATOR);
+        if(MatchManager.baseDefense()!=null)victim.sendSystemMessage(Component.literal("기지방어 · 현재 웨이브가 끝나면 선택한 팀 기지에서 부활합니다."));
         if(killer!=null&&killer!=victim&&killer.isAlive()&&!killer.isSpectator()&&killer.level()==victim.level()) victim.setCamera(killer);
         for(var player:server.getPlayerList().getPlayers()) player.sendSystemMessage(message);
         equipment(victim,false);
         return true;
     }
+    static void reviveDefense(ServerPlayer p){
+        var entry=PLAYERS.get(p.getUUID());if(entry==null||activeMap==null)return;
+        RESPAWNING.remove(p.getUUID());p.setCamera(p);teleportSpawn(p,entry);
+        p.setHealth(p.getMaxHealth());p.removeAllEffects();Bleeding.clear(p);p.clearFire();p.fallDistance=0;
+        p.setGameMode(GameType.byName(activeMap.gameMode()));MatchManager.baseDefense().equip(p);equipment(p,false);
+    }
     private static void tickRespawns(int now) {
         for(var id:List.copyOf(RESPAWNING.keySet())) {
             var wait=RESPAWNING.get(id); var p=server.getPlayerList().getPlayer(id); var entry=PLAYERS.get(id);
             if(p==null||entry==null||activeMap==null||(!phase.equals("RUNNING")&&!phase.equals("PREPARING"))) { RESPAWNING.remove(id); continue; }
+            if(MatchManager.baseDefense()!=null&&MatchManager.baseDefense().dead(id)){p.setCamera(p);p.setGameMode(GameType.SPECTATOR);continue;}
             if(now>=wait.deadline()) {
                 RESPAWNING.remove(id); p.setCamera(p); teleportSpawn(p,entry);
                 if(MatchManager.freeForAll()!=null)MatchManager.freeForAll().protect(p);
@@ -1463,7 +1472,10 @@ public final class LobbyManager {
         }
     }
     public static List<MatchSnapshot.Respawn> respawns() {
-        return RESPAWNING.entrySet().stream().map(e->new MatchSnapshot.Respawn(e.getKey().toString(),Math.max(0,e.getValue().deadline()-server.getTickCount()),e.getValue().duration())).toList();
+        var defense=MatchManager.baseDefense();
+        return RESPAWNING.entrySet().stream().map(e->defense!=null&&defense.dead(e.getKey())
+            ?new MatchSnapshot.Respawn(e.getKey().toString(),defense.seconds()*20,BaseDefenseMatch.WAVE_TICKS)
+            :new MatchSnapshot.Respawn(e.getKey().toString(),Math.max(0,e.getValue().deadline()-server.getTickCount()),e.getValue().duration())).toList();
     }
     private static void resetPlayer(ServerPlayer p) {
         LoadoutAttributes.clear(p);GadgetManager.clear(p);SecondaryRuntime.clear(p);

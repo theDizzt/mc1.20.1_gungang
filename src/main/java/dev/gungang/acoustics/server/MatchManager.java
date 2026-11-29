@@ -103,7 +103,7 @@ public final class MatchManager {
         EscortSpawnGateBlock.deactivate(s);
         GimmickEpoch.reset(s);
         MapEnvironment.begin(s,arena);
-        if(baseDefense!=null)MapEnvironment.override(6000L);
+        if(baseDefense!=null){MapEnvironment.override(6000L);baseDefense.install();}
         deathmatch=teamDeathmatch;
         if(arena.propHunt()!=null)try {propHunt=new PropHuntMatch(s,arena,PropHuntMatch.validate(s,arena,Loadouts.load()));}catch(java.io.IOException e){throw new IllegalStateException(e);}
         freeForAll=arena.freeForAll()==null?null:new FreeForAllMatch(s,arena);

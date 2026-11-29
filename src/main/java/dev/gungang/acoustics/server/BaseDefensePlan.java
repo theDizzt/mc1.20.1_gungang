@@ -6,7 +6,8 @@ import java.util.*;
 import net.minecraft.world.phys.Vec3;
 
 /** Per-map deployment data, snapshotted before the lobby changes to PREPARING. */
-public record BaseDefensePlan(Point base,List<Entrance> entrances,List<Wave> waves) {
+public record BaseDefensePlan(Point base,List<Entrance> entrances,List<Wave> waves,List<Point> sites) {
+    public BaseDefensePlan(Point base,List<Entrance> entrances,List<Wave> waves){this(base,entrances,waves,null);}
     public record Point(Double x,Double y,Double z) {
         public Point {
             if(x==null||y==null||z==null||!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z)
@@ -57,6 +58,14 @@ public record BaseDefensePlan(Point base,List<Entrance> entrances,List<Wave> wav
         }
     }
     public BaseDefensePlan {
+        if(base==null)throw new IllegalArgumentException("base 좌표가 필요합니다.");
+        sites=sites==null?List.of(base):List.copyOf(sites);
+        if(sites.isEmpty()||sites.size()>4)throw new IllegalArgumentException("송신탑 sites는 A부터 순서대로 1~4개입니다.");
+        var cells=new HashSet<net.minecraft.core.BlockPos>();
+        for(var site:sites){
+            if(!cells.add(net.minecraft.core.BlockPos.containing(site.vector())))throw new IllegalArgumentException("송신탑 위치가 중복됩니다.");
+            if(site.vector().distanceToSqr(base.vector())>2048*2048)throw new IllegalArgumentException("송신탑은 base에서 2048블록 이내여야 합니다.");
+        }
         if(base==null||entrances==null||entrances.isEmpty()||entrances.size()>16||waves==null||waves.size()!=16)
             throw new IllegalArgumentException("base, 진입로 1~16개, 웨이브 정확히 16개가 필요합니다.");
         entrances=List.copyOf(entrances);waves=waves.stream().sorted(Comparator.comparingInt(Wave::number)).toList();
