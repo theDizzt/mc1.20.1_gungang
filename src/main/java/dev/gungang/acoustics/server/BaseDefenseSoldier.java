@@ -24,8 +24,8 @@ public final class BaseDefenseSoldier extends PathfinderMob {
     @Override protected void defineSynchedData(){super.defineSynchedData();entityData.define(KIND,0);entityData.define(STAGE,0);entityData.define(MAX_HP,70f);}
     public Kind kind(){return Kind.values()[entityData.get(KIND)];}
     /** Movement on top of each kind's base speed, and ticks between attacks (fights are checked every 4 ticks). */
-    static final double SPEED_BUFF=1.15;
-    static final int MELEE_COOLDOWN=16,RANGED_COOLDOWN=32;
+    static double SPEED_BUFF=1.15;
+    static int MELEE_COOLDOWN=16,RANGED_COOLDOWN=32;
     public int stage(){return entityData.get(STAGE);}
     public double damage(){return damage;}
     public double statScale(){return scale;}
@@ -61,7 +61,12 @@ public final class BaseDefenseSoldier extends PathfinderMob {
     }
     @Override public void onSyncedDataUpdated(EntityDataAccessor<?> key){super.onSyncedDataUpdated(key);if(KIND.equals(key)||STAGE.equals(key))refreshDimensions();}
     /** Sight range for players (skeletons see further), for facilities, and how close a seen target must be to be chased. */
-    static final double PLAYER_SIGHT=44,SKELETON_SIGHT=52,FACILITY_SIGHT=28,CHASE_RANGE=28;
+    static double PLAYER_SIGHT=44,SKELETON_SIGHT=52,FACILITY_SIGHT=28,CHASE_RANGE=28;
+    /** Values from base-defense.json "enemies", applied when a match is set up. */
+    static void configure(BaseDefenseConfig.Enemies e){
+        SPEED_BUFF=e.speedMultiplier;MELEE_COOLDOWN=e.meleeCooldownTicks;RANGED_COOLDOWN=e.rangedCooldownTicks;
+        PLAYER_SIGHT=e.playerSight;SKELETON_SIGHT=e.skeletonSight;FACILITY_SIGHT=e.facilitySight;CHASE_RANGE=e.chaseRange;
+    }
     double detectionRange(){return kind()==Kind.SKELETON?SKELETON_SIGHT:PLAYER_SIGHT;}
     @Override public MobType getMobType(){return kind()==Kind.SLIME||kind()==Kind.CREEPER?MobType.UNDEFINED:MobType.UNDEAD;}
     boolean inMeleeRange(LivingEntity target){double reach=(getBbWidth()+target.getBbWidth())*.5+1.1;return distanceToSqr(target)<=reach*reach;}

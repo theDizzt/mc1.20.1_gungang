@@ -28,6 +28,78 @@ public final class BaseDefenseConfig {
     public int facilityRepairPrice=50,facilityRepairAmount=50;
     public int reconnectGraceSeconds=120;
     public double roundStatGrowth=.10;
+    // ---- sections editable in base-defense.json (added to an older file with their defaults on load) ----
+    /** Night length, day (preparation) length, spawn deadline before the night ends, and the longest gap between spawn groups, in seconds. */
+    /** One level of a tower module: its price and what it does (fields a module does not use stay 0). */
+    public static final class ModuleLevel{
+        public int price;public double value,min,max,radius,interval;public int targets;
+        public ModuleLevel(){}
+        static ModuleLevel of(int price,double value){var l=new ModuleLevel();l.price=price;l.value=value;return l;}
+    }
+    /**
+     * A tower module bought level by level in the shop. Known ids: fortify (value: total tower health added),
+     * regen (value: health per second per tower), supply (interval: seconds per magazine), medic (value: health per
+     * second, radius), discount (value: weapon / ammo price cut %), bounty (value: kill money +%), coin (min..max %:
+     * balance after each round), module_discount (value: module price cut %), broadcast_fee (value: damage, radius,
+     * targets per tower, interval seconds).
+     */
+    public static final class Module{public String id,name;public List<ModuleLevel> levels=new ArrayList<>();
+        public Module(){}
+        Module(String id,String name,ModuleLevel... levels){this.id=id;this.name=name;this.levels=new ArrayList<>(List.of(levels));}
+    }
+    static final Set<String> MODULE_IDS=Set.of("fortify","regen","supply","medic","discount","bounty","coin","module_discount","broadcast_fee","material","turret_service");
+    static List<Module> defaultModules(){
+        var L=new ArrayList<Module>();
+        L.add(new Module("fortify","견고한 타워",ModuleLevel.of(750,600),ModuleLevel.of(1500,600),ModuleLevel.of(2250,600)));
+        L.add(new Module("regen","자가 수리",ModuleLevel.of(500,1),ModuleLevel.of(750,2),ModuleLevel.of(1250,3),ModuleLevel.of(2000,4),ModuleLevel.of(3000,5)));
+        var supply=new Module("supply","보급 전문가",ModuleLevel.of(800,0),ModuleLevel.of(1600,0),ModuleLevel.of(3200,0));
+        double[] gaps={30,24,18};for(int i=0;i<3;i++)supply.levels.get(i).interval=gaps[i];L.add(supply);
+        var medic=new Module("medic","적십자 구호현장",ModuleLevel.of(400,1),ModuleLevel.of(600,2),ModuleLevel.of(900,3),ModuleLevel.of(1300,4),ModuleLevel.of(1800,5),ModuleLevel.of(2400,5));
+        for(int i=0;i<6;i++)medic.levels.get(i).radius=i<5?12:24;L.add(medic);
+        L.add(new Module("discount","방산비리",ModuleLevel.of(400,5),ModuleLevel.of(800,10),ModuleLevel.of(1200,20),ModuleLevel.of(1600,40)));
+        L.add(new Module("bounty","와정규의 인터폴 수배",ModuleLevel.of(500,15),ModuleLevel.of(1000,30),ModuleLevel.of(1600,50),ModuleLevel.of(2300,75),ModuleLevel.of(3000,100)));
+        var coin=new Module("coin","비버니 코인",ModuleLevel.of(300,0),ModuleLevel.of(800,0),ModuleLevel.of(1500,0),ModuleLevel.of(2200,0));
+        double[][] range={{95,105},{94,108},{91,117},{86,132}};for(int i=0;i<4;i++){coin.levels.get(i).min=range[i][0];coin.levels.get(i).max=range[i][1];}L.add(coin);
+        L.add(new Module("module_discount","용팔이의 비탄의 협곡",ModuleLevel.of(600,10),ModuleLevel.of(1200,20),ModuleLevel.of(2500,40)));
+        var fee=new Module("broadcast_fee","TV가 없어도 납부하는 수신료의 가치",ModuleLevel.of(1000,12),ModuleLevel.of(1800,17),ModuleLevel.of(2700,24),ModuleLevel.of(3900,24),ModuleLevel.of(5500,24));
+        for(int i=0;i<5;i++){var l=fee.levels.get(i);l.radius=i<3?24:32;l.targets=i<3?3:4;l.interval=i<4?2:1;}L.add(fee);
+        // value: durability of barriers, construction blocks and body armor in % of the normal one (cumulative).
+        L.add(new Module("material","신소재 개발",ModuleLevel.of(1000,125),ModuleLevel.of(1500,160),ModuleLevel.of(2250,210),ModuleLevel.of(3000,275)));
+        // Level 1: turret health +value, level 2: turret ammo capacity +value, level 3: turret repair speed x value.
+        L.add(new Module("turret_service","AS 서비스 센터",ModuleLevel.of(1500,100),ModuleLevel.of(2200,60),ModuleLevel.of(3000,2)));
+        return L;
+    }
+    /** Tower modules in shop order ([01], [02], ...). */
+    public List<Module> modules=defaultModules();
+    public Module module(String id){return modules.stream().filter(m->m.id.equals(id)).findFirst().orElse(null);}
+    public static final class Timing{public int waveSeconds=240,preparationSeconds=60,spawnStopSeconds=30,maxSpawnGapSeconds=8;}
+    /** Wave clear bonus = waveClearBase + waveClearPerRound x round; sideMission is paid for every cleared wave. The kill mission pays missionReward. */
+    public static final class Rewards{public int waveClearBase=75,waveClearPerRound=25,sideMission=200;}
+    /** Per cleared wave: perWave + performance (0..performanceMax); clearing all 16 adds allClearBonus. */
+    public static final class Experience{public int perWave=16,performanceMax=8,allClearBonus=80;}
+    /** Ammunition without an ammoPrices entry costs weapon price / defaultDivisor; pistols and shotguns always cost price / pistolShotgunDivisor, except weapons whose name contains one of pistolShotgunExcept. */
+    public static final class AmmoRules{public int defaultDivisor=12,pistolShotgunDivisor=15;public List<String> pistolShotgunExcept=new ArrayList<>(List.of("글록","Glock"));}
+    /** One enemy kind: name shown, base health / damage / movement speed, and kill reward. */
+    public static final class KindStats{
+        public String label;public double health,damage,speed;public int reward;
+        public KindStats(){}
+        KindStats(BaseDefenseRoster.Kind k){label=k.defaultLabel;health=k.defaultHealth;damage=k.defaultDamage;speed=k.defaultSpeed;reward=k.defaultReward;}
+    }
+    /** Enemy behaviour: movement multiplier, ticks between attacks, sight ranges (blocks) and how close a seen target is chased; per-kind stats. */
+    public static final class Enemies{
+        public double speedMultiplier=1.15,playerSight=44,skeletonSight=52,facilitySight=28,chaseRange=28;
+        public int meleeCooldownTicks=16,rangedCooldownTicks=32;
+        public Map<String,KindStats> kinds=defaultKinds();
+    }
+    static Map<String,KindStats> defaultKinds(){var m=new LinkedHashMap<String,KindStats>();for(var k:BaseDefenseRoster.Kind.values())m.put(k.name(),new KindStats(k));return m;}
+    public Timing timing=new Timing();
+    public Rewards rewards=new Rewards();
+    public Experience experience=new Experience();
+    public AmmoRules ammoRules=new AmmoRules();
+    public Enemies enemies=new Enemies();
+    /** Rounds 1-16: enemy kind -> count per starting player (MEGA and MAGMA: per match, their health scales with players instead). */
+    public List<Map<String,Integer>> rounds=BaseDefenseRoster.defaultRounds();
+    private static final List<String> SECTIONS=List.of("timing","rewards","experience","ammoRules","enemies","rounds","modules");
     public static BaseDefenseConfig load(){
         Path path=ServerFiles.root().resolve("server/base-defense.json");
         try{
@@ -36,9 +108,11 @@ public final class BaseDefenseConfig {
             else {c=new BaseDefenseConfig();Files.createDirectories(path.getParent());Files.writeString(path,ServerFiles.GSON.toJson(c),StandardCharsets.UTF_8);}
             if(c!=null&&(c.reconnectGraceSeconds<0||c.reconnectGraceSeconds>600))throw new IllegalArgumentException("재접속 유예는 0~600초입니다.");
             if(c==null)throw new IllegalArgumentException("빈 설정");
+            validateSections(c);
+            addMissingSections(path,c);
             if(!Double.isFinite(c.roundStatGrowth)||c.roundStatGrowth<0||c.roundStatGrowth>1)throw new IllegalArgumentException("roundStatGrowth는 0~1입니다.");
             // Legacy files may still specify 30 seconds; the defense cycle now always uses a 60-second day.
-            c.preparationSeconds=c.intermissionSeconds=BaseDefenseMatch.PREPARATION_SECONDS;
+            c.preparationSeconds=c.intermissionSeconds=c.timing.preparationSeconds;
             for(int n:new int[]{c.startingMoney,c.killReward,c.waveReward,c.missionReward,c.primaryPrice,c.secondaryPrice,c.repairPrice,c.fortifyPrice,c.medicalPrice,c.wallPrice,c.turretPrice,c.supplyPrice})
                 if(n<0||n>1000000)throw new IllegalArgumentException("금액은 0~1000000");
             if(c.baseHealth<100||c.baseHealth>1000000||c.maxEnemies<1||c.maxEnemies>32||c.intermissionSeconds<5||c.intermissionSeconds>300||c.preparationSeconds<5||c.preparationSeconds>300)
@@ -57,9 +131,70 @@ public final class BaseDefenseConfig {
             return c;
         }catch(java.io.IOException|RuntimeException e){throw new IllegalArgumentException("기지방어 설정: "+e.getMessage(),e);}
     }
+    private static void validateSections(BaseDefenseConfig c){
+        if(c.timing==null)c.timing=new Timing();if(c.rewards==null)c.rewards=new Rewards();if(c.experience==null)c.experience=new Experience();
+        if(c.ammoRules==null)c.ammoRules=new AmmoRules();if(c.enemies==null)c.enemies=new Enemies();if(c.rounds==null)c.rounds=BaseDefenseRoster.defaultRounds();
+        var t=c.timing;
+        if(t.waveSeconds<30||t.waveSeconds>1800||t.preparationSeconds<5||t.preparationSeconds>300||t.spawnStopSeconds<0||t.spawnStopSeconds>=t.waveSeconds||t.maxSpawnGapSeconds<1||t.maxSpawnGapSeconds>120)
+            throw new IllegalArgumentException("timing: 밤 30~1800초, 준비 5~300초, 스폰 마감 0~(밤 길이 미만)초, 최대 스폰 간격 1~120초");
+        var r=c.rewards;for(int n:new int[]{r.waveClearBase,r.waveClearPerRound,r.sideMission})if(n<0||n>1000000)throw new IllegalArgumentException("rewards: 금액은 0~1000000");
+        var x=c.experience;if(x.perWave<0||x.perWave>1000||x.performanceMax<0||x.performanceMax>1000||x.allClearBonus<0||x.allClearBonus>100000)throw new IllegalArgumentException("experience: 웨이브 0~1000, 퍼포먼스 0~1000, 전 웨이브 클리어 0~100000");
+        var a=c.ammoRules;if(a.defaultDivisor<1||a.defaultDivisor>1000||a.pistolShotgunDivisor<1||a.pistolShotgunDivisor>1000)throw new IllegalArgumentException("ammoRules: 나눗수는 1~1000");
+        if(a.pistolShotgunExcept==null)a.pistolShotgunExcept=new ArrayList<>();
+        var e=c.enemies;
+        if(!(e.speedMultiplier>=.1&&e.speedMultiplier<=5)||e.meleeCooldownTicks<1||e.meleeCooldownTicks>200||e.rangedCooldownTicks<1||e.rangedCooldownTicks>400)throw new IllegalArgumentException("enemies: 속도 배수 0.1~5, 공격 간격 1~200 / 1~400틱");
+        for(double d:new double[]{e.playerSight,e.skeletonSight,e.facilitySight,e.chaseRange})if(!(d>=1&&d<=128))throw new IllegalArgumentException("enemies: 감지·추적 거리는 1~128블록");
+        if(e.kinds==null)e.kinds=defaultKinds();
+        for(var entry:e.kinds.entrySet()){
+            BaseDefenseRoster.Kind.valueOf(entry.getKey());var k=entry.getValue();
+            if(k==null||!(k.health>=1&&k.health<=100000)||!(k.damage>=0&&k.damage<=10000)||!(k.speed>0&&k.speed<=2)||k.reward<0||k.reward>1000000)
+                throw new IllegalArgumentException("enemies.kinds."+entry.getKey()+": 체력 1~100000, 피해 0~10000, 속도 0~2, 보상 0~1000000");
+        }
+        if(c.modules==null)c.modules=defaultModules();
+        var seen=new HashSet<String>();
+        for(var m:c.modules){
+            if(m==null||m.id==null||!MODULE_IDS.contains(m.id))throw new IllegalArgumentException("modules: 알 수 없는 모듈 id "+(m==null?null:m.id)+" (사용 가능: "+new TreeSet<>(MODULE_IDS)+")");
+            if(!seen.add(m.id))throw new IllegalArgumentException("modules: 중복된 모듈 id "+m.id);
+            if(m.name==null||m.name.isBlank())m.name=m.id;
+            if(m.levels==null||m.levels.isEmpty()||m.levels.size()>10)throw new IllegalArgumentException("modules."+m.id+": 레벨은 1~10개");
+            for(var l:m.levels){
+                if(l==null||l.price<0||l.price>10000000)throw new IllegalArgumentException("modules."+m.id+": 가격은 0~10000000");
+                if(m.id.equals("supply")&&!(l.interval>=1&&l.interval<=600))throw new IllegalArgumentException("modules.supply: interval 1~600초");
+                if(m.id.equals("broadcast_fee")&&(!(l.interval>=.5&&l.interval<=600)||!(l.radius>=1&&l.radius<=128)||l.targets<1||l.targets>64))throw new IllegalArgumentException("modules.broadcast_fee: interval 0.5~600초, radius 1~128, targets 1~64");
+                if(m.id.equals("medic")&&!(l.radius>=1&&l.radius<=128))throw new IllegalArgumentException("modules.medic: radius 1~128");
+                if(m.id.equals("coin")&&!(l.min>=0&&l.min<=l.max&&l.max<=1000))throw new IllegalArgumentException("modules.coin: 0 <= min <= max <= 1000 (%)");
+                if((m.id.equals("discount")||m.id.equals("module_discount"))&&!(l.value>=0&&l.value<=95))throw new IllegalArgumentException("modules."+m.id+": 인하율 0~95%");
+                if(m.id.equals("material")&&!(l.value>=100&&l.value<=1000))throw new IllegalArgumentException("modules.material: 내구성 100~1000%");
+                if(!(l.value>=0&&l.value<=100000))throw new IllegalArgumentException("modules."+m.id+": value 0~100000");
+            }
+        }
+        if(c.rounds.size()!=16)throw new IllegalArgumentException("rounds는 1~16라운드, 정확히 16개입니다.");
+        for(int i=0;i<16;i++){
+            var round=c.rounds.get(i);if(round==null)throw new IllegalArgumentException("rounds "+(i+1)+"라운드가 비어 있습니다.");
+            for(var entry:round.entrySet()){
+                try{BaseDefenseRoster.Kind.valueOf(entry.getKey());}catch(IllegalArgumentException bad){throw new IllegalArgumentException("rounds "+(i+1)+"라운드: 없는 몹 종류 "+entry.getKey()+" (사용 가능: "+Arrays.toString(BaseDefenseRoster.Kind.values())+")");}
+                if(entry.getValue()==null||entry.getValue()<0||entry.getValue()>500)throw new IllegalArgumentException("rounds "+(i+1)+"라운드: 마릿수는 0~500");
+            }
+            if(round.values().stream().mapToInt(Integer::intValue).sum()==0)throw new IllegalArgumentException("rounds "+(i+1)+"라운드에 몹이 없습니다.");
+        }
+    }
+    /** An older base-defense.json gets the sections it lacks, with their defaults, so every setting can be edited there. */
+    private static void addMissingSections(Path path,BaseDefenseConfig c)throws java.io.IOException{
+        var tree=com.google.gson.JsonParser.parseString(Files.readString(path,StandardCharsets.UTF_8));
+        if(!tree.isJsonObject())return;var object=tree.getAsJsonObject();
+        var full=ServerFiles.GSON.toJsonTree(c).getAsJsonObject();boolean changed=false;
+        for(String key:SECTIONS)if(!object.has(key)){object.add(key,full.get(key));changed=true;}
+        // Kinds missing from enemies.kinds (an older or trimmed file) are written out too.
+        if(object.get("enemies") instanceof com.google.gson.JsonObject enemies){
+            for(var key:full.getAsJsonObject("enemies").keySet())if(!enemies.has(key)){enemies.add(key,full.getAsJsonObject("enemies").get(key));changed=true;}
+            if(enemies.get("kinds") instanceof com.google.gson.JsonObject kinds)
+                for(var k:BaseDefenseRoster.Kind.values())if(!kinds.has(k.name())){kinds.add(k.name(),ServerFiles.GSON.toJsonTree(new KindStats(k)));c.enemies.kinds.put(k.name(),new KindStats(k));changed=true;}
+        }
+        if(changed)Files.writeString(path,ServerFiles.GSON.toJson(object),StandardCharsets.UTF_8);
+    }
     public int price(boolean primary,String id){return (primary?primaryPrices:secondaryPrices).getOrDefault(id,primary?primaryPrice:secondaryPrice);}
     public boolean sells(boolean primary,String id){var list=primary?shopPrimary:shopSecondary;return list==null||list.contains(id);}
-    public int ammoPrice(boolean primary,String id){Integer n=ammoPrices.get(id);return n!=null?n:Math.max(1,price(primary,id)/12);}
+    public int ammoPrice(boolean primary,String id){Integer n=ammoPrices.get(id);return n!=null?n:Math.max(1,price(primary,id)/ammoRules.defaultDivisor);}
     public boolean perRound(String id){return ammoPerRound.contains(id);}
     public int unlock(boolean primary,String id){return (primary?primaryUnlocks:secondaryUnlocks).getOrDefault(id,1);}
 }

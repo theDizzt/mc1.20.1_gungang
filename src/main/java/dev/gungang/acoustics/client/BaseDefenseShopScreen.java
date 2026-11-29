@@ -70,6 +70,7 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
     /** Why a row cannot be bought right now ("" when it can), so a greyed-out button always says why. */
     private String blocked(BaseDefenseShop.Row row){
         if(row.available())return "";
+        if(row.kind().equals("upgrade")&&row.owned())return "최대 레벨";
         if(weaponRow(row)&&row.owned())return row.equipped()?"장착 중":"보유 중 · 장착 버튼으로 착용";
         if(!taken(row).isEmpty())return taken(row)+" 님이 보유한 무기";
         if(view.wave()<row.unlock())return row.unlock()+"웨이브부터 구매 가능";
@@ -81,7 +82,7 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
     private void place(BaseDefenseShop.Row row){BaseDefensePlacement.select(row.id());minecraft.setScreen(null);}
     @Override protected void init(){
         boolean focused=search!=null&&search.isFocused();int l=areaLeft(),w=areaWidth();
-        String[] keys={"primary","secondary","ammo","facility","upgrade","receipt"},names={"주무기","보조무기","탄약","배치 시설","기지 강화","영수증"};
+        String[] keys={"primary","secondary","ammo","upgrade","receipt"},names={"주무기","보조무기","탄약","송신탑 모듈","영수증"};
         for(int i=0;i<keys.length;i++){String key=keys[i];tabButton(names[i],l+i*(w/keys.length),58,w/keys.length-3,20,category.equals(key),()->{category=key;page=0;scroll=0;rebuildWidgets();});}
         if(receipt()){closeButton(l+w-67,82,67,18);initReceipt(l,w);return;}
         int toggles=VIEW_BUTTON*2+4;
@@ -121,7 +122,7 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
         scrollTo(scroll+(delta<0?1:-1));return true;
     }
     private static String taken(BaseDefenseShop.Row row){return row.takenBy()==null?"":row.takenBy();}
-    private String status(BaseDefenseShop.Row row){return view.wave()<row.unlock()?"W"+row.unlock()+" 해금":row.equipped()?"장착 중":row.owned()?"보유":!taken(row).isEmpty()?"선점됨":"";}
+    private String status(BaseDefenseShop.Row row){return row.kind().equals("upgrade")&&row.id().startsWith("module:")?(row.owned()?"MAX":row.stock()>0?"Lv."+row.stock():""):view.wave()<row.unlock()?"W"+row.unlock()+" 해금":row.equipped()?"장착 중":row.owned()?"보유":!taken(row).isEmpty()?"선점됨":"";}
     // ---- receipt tab: purchases (newest first) on the left, totals and the items spent on most on the right ----
     private boolean receipt(){return category.equals("receipt");}
     private static final int RECEIPT_ROW=13;
@@ -266,7 +267,7 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
                 g.pose().pushPose();g.pose().translate(x+w/2f-8*scale,y+6+(h-6)/2f-8*scale,0);g.pose().scale(scale,scale,1);
                 g.renderItem(stack,0,0);g.pose().popPose();return;
             }
-            String mark=switch(row.kind()){case "ammo"->"AMMO";case "facility"->"BUILD";case "upgrade"->"BASE";default->weapon?"…":"?";};
+            String mark=switch(row.kind()){case "ammo"->"AMMO";case "facility"->"BUILD";case "upgrade"->row.id().startsWith("module:")&&row.name().startsWith("[")&&row.name().length()>3?row.name().substring(1,3):"FIX";default->weapon?"…":"?";};
             var text=HudText.gungang(mark);
             g.pose().pushPose();float scale=1.6f;g.pose().translate(x+w/2f-font.width(text)*scale/2,y+h/2f-2,0);g.pose().scale(scale,scale,1);
             g.drawString(font,text,0,0,0xFF8C8A78,false);g.pose().popPose();

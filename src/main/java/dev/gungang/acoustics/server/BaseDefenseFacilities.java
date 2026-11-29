@@ -66,16 +66,22 @@ public final class BaseDefenseFacilities {
     public void interact(ServerPlayer p,BaseDefenseFacility facility){
         require(p);
         if(!owns(facility)||!facility.isAlive()||facility.isRemoved()||p.distanceToSqr(facility)>25||!p.hasLineOfSight(facility))throw new IllegalArgumentException("시설 가까이에서 사용하세요.");
+        if(facility.module()){supply(p);return;}
         if(p.isShiftKeyDown()){
             if(!p.getUUID().equals(facility.owner()))throw new IllegalArgumentException("설치자만 시설을 회수할 수 있습니다.");
             kits.computeIfAbsent(p.getUUID(),id->new ArrayList<>()).add(new Kit(facility.kind(),facility.getHealth()));placed.remove(facility);facility.discard();match.count(p.getUUID(),"recoveries",1);
             syncKits(p);p.displayClientMessage(Component.literal(facility.kind().label+" 회수 완료 · 키트를 들고 바닥을 우클릭하면 다시 설치"),true);return;
         }
-        if(facility.kind()!=Kind.SUPPLY){p.sendSystemMessage(Component.literal(facility.kind().label+" · 내구도 "+(int)facility.getHealth()+"/"+(int)facility.getMaxHealth()+" · 설치자: 웅크리고 우클릭하여 회수"));return;}
+        if(facility.kind()!=Kind.SUPPLY){p.displayClientMessage(Component.literal(facility.kind().label+" · 내구도 "+(int)facility.getHealth()+"/"+(int)facility.getMaxHealth()+" · 설치자: 웅크리고 우클릭하여 회수"),true);return;}
+        supply(p);
+    }
+    /** One resupply (bought primary ammunition and +25 health), once per player per supplyCooldownSeconds. */
+    public void supply(ServerPlayer p){
+        require(p);
         long now=level.getGameTime(),ready=supplied.getOrDefault(p.getUUID(),0L);
         if(now<ready)throw new IllegalArgumentException("보급 대기 "+((ready-now+19)/20)+"초");
         match.resupply(p);match.count(p.getUUID(),"resupplies",1);supplied.put(p.getUUID(),now+config.supplyCooldownSeconds*20L);
-        p.sendSystemMessage(Component.literal("보급 완료 · 구매한 주무기 탄약 보충 및 체력 +25"));
+        p.displayClientMessage(Component.literal("보급 완료 · 구매한 주무기 탄약 보충 및 체력 +25"),true);
     }
     public List<BaseDefenseFacility> entities(){return placed.stream().filter(e->e.isAlive()&&!e.isRemoved()).toList();}
     public void repair(ServerPlayer p){
@@ -87,7 +93,7 @@ public final class BaseDefenseFacilities {
         match.spend(p,config.facilityRepairPrice,"시설 수리");target.heal((float)amount);repaired.put(p.getUUID(),now+20);match.repaired(p,amount);
         p.displayClientMessage(Component.literal("시설 내구도 +"+(int)amount+" · $"+config.facilityRepairPrice+" 사용"),true);
     }
-    public LivingEntity target(BaseDefenseSoldier soldier){return entities().stream().filter(e->soldier.distanceToSqr(e)<BaseDefenseSoldier.FACILITY_SIGHT*BaseDefenseSoldier.FACILITY_SIGHT&&soldier.hasLineOfSight(e)).min(Comparator.comparingDouble(soldier::distanceToSqr)).orElse(null);}
+    public LivingEntity target(BaseDefenseSoldier soldier){return entities().stream().filter(e->!e.module()&&soldier.distanceToSqr(e)<BaseDefenseSoldier.FACILITY_SIGHT*BaseDefenseSoldier.FACILITY_SIGHT&&soldier.hasLineOfSight(e)).min(Comparator.comparingDouble(soldier::distanceToSqr)).orElse(null);}
     public void tick(boolean fighting){
         placed.removeIf(e->{if(!e.isRemoved()&&e.isAlive())return false;match.count(e.owner(),"facilityLosses",1);return true;});
         for(var facility:List.copyOf(placed)){

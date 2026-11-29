@@ -6,14 +6,14 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.state.BlockState;
 public final class BaseDefenseObjectives {
     public static final class Site {
-        public final int index,maximum;public final BlockPos block;public final Vec3 position;public int health;
+        public final int index;public int maximum;public final BlockPos block;public final Vec3 position;public int health;
         Site(int index,BaseDefensePlan.Point point,int maximum){this.index=index;this.block=BlockPos.containing(point.vector());this.position=new Vec3(block.getX()+.5,block.getY(),block.getZ()+.5);this.health=this.maximum=maximum;}
         public String name(){return String.valueOf((char)('A'+index));}
     }
     private record Original(BlockPos pos,BlockState state,net.minecraft.nbt.CompoundTag data){}
     private final ServerLevel level;private final List<Site> sites=new ArrayList<>();private final List<Original> originals=new ArrayList<>();
     BaseDefenseObjectives(ServerLevel level,BaseDefensePlan plan){
-        this.level=level;int hp=1200/plan.sites().size();
+        this.level=level;int hp=BASE_TOTAL/plan.sites().size();
         for(int i=0;i<plan.sites().size();i++){
             var site=new Site(i,plan.sites().get(i),hp);var state=level.getBlockState(site.block);
             if(!state.canBeReplaced()&&!(state.getBlock() instanceof BroadcastTowerBlock))throw new IllegalArgumentException("송신탑 "+site.name()+" 위치에 빈 공간이 필요합니다: "+site.block);
@@ -23,6 +23,13 @@ public final class BaseDefenseObjectives {
     public List<Site> sites(){return List.copyOf(sites);}
     public Site nearest(Vec3 position){return sites.stream().filter(s->s.health>0).min(Comparator.comparingDouble(s->s.position.distanceToSqr(position))).orElse(sites.get(0));}
     public int health(){return sites.stream().mapToInt(s->s.health).sum();}
+    /** The towers' starting health total (before 견고한 타워). */
+    public static final int BASE_TOTAL=1200;
+    /** 견고한 타워: the total maximum grows by {@code total}, shared by the towers; standing towers gain the health too. */
+    public void fortify(int total){
+        int share=Math.max(1,Math.round((float)total/sites.size()));
+        for(var site:sites){site.maximum+=share;if(site.health>0)site.health+=share;sync(site);}
+    }
     public int maximum(){return sites.stream().mapToInt(s->s.maximum).sum();}
     public boolean failed(){long lost=sites.stream().filter(s->s.health<=0).count();return lost>=(sites.size()<=2?1:2);}
     public String status(){return String.join(" / ",sites.stream().map(s->s.name()+" "+(s.health<=0?"함락":s.health+"/"+s.maximum)).toList());}

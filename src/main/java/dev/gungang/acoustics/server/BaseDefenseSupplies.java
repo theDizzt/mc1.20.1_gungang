@@ -31,6 +31,10 @@ public final class BaseDefenseSupplies {
     private final Map<String,Loadouts.Weapon> weapons=new HashMap<>();
     private final Set<BaseDefenseFacility> blocks=new HashSet<>();
     public boolean owns(BaseDefenseFacility block){return blocks.contains(block);}
+    /** Body armor and construction block durability, after 신소재 개발. */
+    float armorMax(){return (float)(50*match.material());}
+    private float blockMax(){return (float)Math.round(100*match.material());}
+    void rescaleArmor(double ratio){for(var s:stocks.values())s.armor=(float)(s.armor*ratio);}
     public void placeBlock(ServerPlayer p,ItemStack stack){
         if(!ready(p,stack)||!match.participant(p)||!p.isAlive()||p.isSpectator())return;
         var hit=p.pick(6,1,false);var from=p.getEyePosition();var end=from.add(p.getLookAngle().scale(6));
@@ -46,14 +50,14 @@ public final class BaseDefenseSupplies {
         var level=p.serverLevel();
         if(match.protectedPlacement(box.getCenter())||SafeZones.contains(level,pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)||!level.getWorldBorder().isWithinBounds(box)||pos.getY()<level.getMinBuildHeight()||pos.getY()>=level.getMaxBuildHeight()||!level.noCollision(box.deflate(.001))||!level.getEntities(p,box,e->!e.isSpectator()).isEmpty()||box.intersects(p.getBoundingBox())||level.containsAnyLiquid(box))throw new IllegalArgumentException("송신탑·스폰·안전지대와 다른 개체를 피해 설치하세요.");
         var entity=BaseDefenseFacility.TYPE.get().create(level);if(entity==null)return;
-        entity.construction(true);entity.setup(BaseDefenseFacility.Kind.WALL,p.getUUID(),100,100);
+        entity.construction(true);entity.setup(BaseDefenseFacility.Kind.WALL,p.getUUID(),blockMax(),blockMax());
         entity.moveTo(pos.getX()+.5,pos.getY(),pos.getZ()+.5,0,0);
         blocks.add(entity);if(!level.addFreshEntity(entity)){blocks.remove(entity);entity.discard();return;}
         SecondaryRuntime.commit(p,stack);
     }
     public void repairBlock(ServerPlayer p,BaseDefenseFacility block){
         if(!match.participant(p)||!p.isAlive()||p.isSpectator()||!owns(block)||p.distanceToSqr(block)>36||!p.hasLineOfSight(block))return;
-        block.setHealth(100);p.displayClientMessage(Component.literal("건설 블록 수리 완료 · 100/100 · 무료"),true);
+        block.setHealth(block.getMaxHealth());p.displayClientMessage(Component.literal("건설 블록 수리 완료 · "+(int)block.getMaxHealth()+"/"+(int)block.getMaxHealth()+" · 무료"),true);
     }
     BaseDefenseSupplies(BaseDefenseMatch match,Loadouts catalog){
         this.match=match;
@@ -73,12 +77,14 @@ public final class BaseDefenseSupplies {
         for(var item:PRODUCTS){
             int n=count(p.getUUID(),item.id());
             String detail="보유 "+n+"/"+item.maximum()+" · 대기 "+item.seconds()+"초";
-            if(item.id().equals("60"))detail+=" · 임시 체력 "+(int)s.armor+"/50 · 웨이브 종료 자동 수리";
-            if(item.id().equals("61"))detail+=" · 내구도 100 · 우클릭 무료 수리";
+            if(item.id().equals("60"))detail+=" · 임시 체력 "+(int)s.armor+"/"+(int)armorMax()+" · 웨이브 종료 자동 수리";
+            if(item.id().equals("61"))detail+=" · 내구도 "+(int)blockMax()+" · 우클릭 무료 수리";
             if(item.id().equals("93"))detail+=" · 연료 "+s.fuel+"/8";
-            rows.add(new BaseDefenseShop.Row("supply",item.id(),item.name()+" ["+item.id()+"]",detail,item.price(),1,n,selected(p.getUUID(),item.id()),near&&n<item.maximum()&&money>=item.price()&&(item.id().equals("60")||weapons.containsKey(item.id()))));
+            int price=match.discounted(item.price());
+            rows.add(new BaseDefenseShop.Row("supply",item.id(),item.name()+" ["+item.id()+"]",detail,price,1,n,selected(p.getUUID(),item.id()),near&&n<item.maximum()&&money>=price&&(item.id().equals("60")||weapons.containsKey(item.id()))));
         }
-        if(count(p.getUUID(),"93")>0)rows.add(new BaseDefenseShop.Row("ammo","jet_fuel","제트팩 1회 충전","연료 "+s.fuel+"/8",40,1,s.fuel,false,near&&s.fuel<8&&money>=40));
+        int fuelPrice=match.discounted(40);
+        if(count(p.getUUID(),"93")>0)rows.add(new BaseDefenseShop.Row("ammo","jet_fuel","제트팩 1회 충전","연료 "+s.fuel+"/8",fuelPrice,1,s.fuel,false,near&&s.fuel<8&&money>=fuelPrice));
     }
     public void buy(ServerPlayer p,String id){
         var item=product(id);if(item==null)throw new IllegalArgumentException("없는 보조무기입니다.");
@@ -86,12 +92,12 @@ public final class BaseDefenseSupplies {
         var s=stock(p.getUUID());int n=count(p.getUUID(),id);
         if(n>=item.maximum())throw new IllegalArgumentException("개인 보유 한도에 도달했습니다.");
         if(!id.equals("60")){var w=weapons.get(id);if(w==null)throw new IllegalArgumentException("서버에 보조무기 정의가 없습니다: "+id);w.stack();}
-        match.spend(p,item.price(),item.name());s.count.put(id,n+1);
-        if(id.equals("60"))s.armor=50;
+        match.spend(p,match.discounted(item.price()),item.name());s.count.put(id,n+1);
+        if(id.equals("60"))s.armor=armorMax();
         else {if(id.equals("93"))s.fuel=8;select(p,id);}
         match.count(p.getUUID(),"purchase:supply:"+id,1);
     }
-    public void refuel(ServerPlayer p){var s=stock(p.getUUID());if(count(p.getUUID(),"93")==0||s.fuel>=8)throw new IllegalArgumentException("제트팩을 보유하고 연료가 부족할 때 충전할 수 있습니다.");match.spend(p,40,"제트팩 연료");s.fuel++;update(p);}
+    public void refuel(ServerPlayer p){var s=stock(p.getUUID());if(count(p.getUUID(),"93")==0||s.fuel>=8)throw new IllegalArgumentException("제트팩을 보유하고 연료가 부족할 때 충전할 수 있습니다.");match.spend(p,match.discounted(40),"제트팩 연료");s.fuel++;update(p);}
     public void select(ServerPlayer p,String id){
         if(!p.isAlive()||p.isSpectator()||match.dead(p.getUUID())||SurvivalGadgets.jetting(p))throw new IllegalArgumentException("살아 있고 제트팩 비행 중이 아닐 때 장착할 수 있습니다.");
         if(id.equals("default")){deselect(p);match.unequipSecondary(p);match.equip(p);return;}
@@ -133,14 +139,14 @@ public final class BaseDefenseSupplies {
         supplies.configure(p,stack,id);
         if(p instanceof ServerPlayer sp)sp.displayClientMessage(Component.literal(product(id).name()+" · 잔여 "+(id.equals("93")?s.fuel+"/8회":supplies.count(p.getUUID(),id)+"개")),true);
     }
-    public void gauges(ServerPlayer p,List<CombatGadgets.Gauge> gauges){var s=stock(p.getUUID());if(count(p.getUUID(),"60")>0)gauges.add(new CombatGadgets.Gauge("defense_armor",s.armor,50,false));if(!s.selected.isEmpty()){var item=product(s.selected);if(item!=null)gauges.add(new CombatGadgets.Gauge(s.selected.equals("93")?"defense_fuel":"defense_stock",s.selected.equals("93")?s.fuel:count(p.getUUID(),s.selected),s.selected.equals("93")?8:item.maximum(),false));}}
-    public void repairArmor(){for(var s:stocks.values())if(s.count.getOrDefault("60",0)>0)s.armor=50;}
+    public void gauges(ServerPlayer p,List<CombatGadgets.Gauge> gauges){var s=stock(p.getUUID());if(count(p.getUUID(),"60")>0)gauges.add(new CombatGadgets.Gauge("defense_armor",s.armor,armorMax(),false));if(!s.selected.isEmpty()){var item=product(s.selected);if(item!=null)gauges.add(new CombatGadgets.Gauge(s.selected.equals("93")?"defense_fuel":"defense_stock",s.selected.equals("93")?s.fuel:count(p.getUUID(),s.selected),s.selected.equals("93")?8:item.maximum(),false));}}
+    public void repairArmor(){for(var s:stocks.values())if(s.count.getOrDefault("60",0)>0)s.armor=armorMax();}
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void damage(net.minecraftforge.event.entity.living.LivingDamageEvent e){
         if(!(e.getEntity() instanceof ServerPlayer p)||e.getSource().is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY))return;
         var supplies=of(p);if(supplies==null)return;var s=supplies.stock(p.getUUID());
         float absorb=Math.min(s.armor,e.getAmount());if(absorb<=0)return;
-        s.armor-=absorb;e.setAmount(e.getAmount()-absorb);p.displayClientMessage(Component.literal("방탄복 · 임시 체력 "+(int)Math.ceil(s.armor)+"/50"),true);
+        s.armor-=absorb;e.setAmount(e.getAmount()-absorb);p.displayClientMessage(Component.literal("방탄복 · 임시 체력 "+(int)Math.ceil(s.armor)+"/"+(int)supplies.armorMax()),true);
     }
     public static long placed(Player p,String kind){
         if(!(p.level() instanceof net.minecraft.server.level.ServerLevel level))return 0;

@@ -50,6 +50,8 @@ public final class TurretEntity extends LivingEntity {
     public UUID owner(){return entityData.get(OWNER).orElse(null);}
     public int ammo(){return entityData.get(AMMO);}
     public int capacity(){return entityData.get(CAPACITY);}
+    /** AS 서비스 센터 on a standing turret: a larger magazine, filled by the extra rounds. */
+    void addCapacity(int extra){if(extra<=0)return;entityData.set(CAPACITY,capacity()+extra);entityData.set(AMMO,Math.min(capacity(),ammo()+extra));}
     public float reloadRange(){return entityData.get(RELOAD_RANGE);}
     public float aimYaw(){return entityData.get(AIM);}
     public void setup(LivingEntity owner){
@@ -59,6 +61,11 @@ public final class TurretEntity extends LivingEntity {
                 owner.getTeam()!=null&&owner.getTeam().getColor().getColor()!=null?owner.getTeam().getColor().getColor():0xFFFFFF);
         entityData.set(CAPACITY,Turrets.config.capacity());entityData.set(AMMO,capacity());entityData.set(RELOAD_RANGE,(float)Turrets.config.reloadRange());
         getAttribute(Attributes.MAX_HEALTH).setBaseValue(Turrets.config.health());setHealth(getMaxHealth());entityData.set(AIM,getYRot());
+        // 기지방어 AS 서비스 센터: more health and ammo capacity for turrets set up after the upgrade.
+        if(defense()){
+            double bonus=BaseDefenseMatch.turretHealthBonus();if(bonus>0){getAttribute(Attributes.MAX_HEALTH).setBaseValue(Turrets.config.health()+bonus);setHealth(getMaxHealth());}
+            int extra=BaseDefenseMatch.turretCapacityBonus();if(extra>0){entityData.set(CAPACITY,capacity()+extra);entityData.set(AMMO,capacity());}
+        }
     }
     public BlockPos anchor(){return BlockPos.containing(getX()-1,Math.ceil(getY()-1e-6),getZ()-1);}
     void keepReloading(){keepReloading(null);}
@@ -86,7 +93,7 @@ public final class TurretEntity extends LivingEntity {
         if(ownerEntity==null&&!defense()){stopReload();return;}
         var service=servicing==null?ownerEntity:((ServerLevel)level()).getEntity(servicing);
         if(reloadUntil>level().getGameTime()&&service instanceof ServerPlayer p&&p.containerMenu==p.inventoryMenu&&(repairing?Turrets.canRepair(p,this):Turrets.canReload(p,this))){
-            if(repairing){heal(1);return;}
+            if(repairing){heal(defense()?BaseDefenseMatch.turretRepair():1);return;}
             reloadFraction+=Turrets.config.reloadPerSecond()/20;
             int rounds=(int)reloadFraction;
             if(rounds>0){

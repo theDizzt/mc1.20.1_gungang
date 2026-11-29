@@ -39,7 +39,11 @@ public final class BaseDefenseFacility extends LivingEntity {
     @Override public EntityDimensions getDimensions(Pose pose){return EntityDimensions.fixed(1,construction()?1:kind()==Kind.WALL?2:1.25f);}
     @Override public void onSyncedDataUpdated(EntityDataAccessor<?> key){super.onSyncedDataUpdated(key);if(KIND.equals(key)||CONSTRUCTION.equals(key))refreshDimensions();}
     @Override public void tick(){super.tick();setDeltaMovement(Vec3.ZERO);if(!level().isClientSide&&(MatchManager.baseDefense()==null||!(construction()?MatchManager.baseDefense().supplies().owns(this):cargo()?MatchManager.baseDefense().missions().owns(this):MatchManager.baseDefense().facilities().owns(this))))discard();}
+    /** A tower's built-in supply module: fixed to its tower, never damaged or taken back. */
+    public static final String MODULE="gungang_supply_module";
+    public boolean module(){return getTags().contains(MODULE);}
     @Override public boolean hurt(net.minecraft.world.damagesource.DamageSource source,float amount){
+        if(module())return false;
         if(level().isClientSide||!isAlive()||!construction()&&source.getEntity() instanceof net.minecraft.world.entity.player.Player)return false;
         invulnerableTime=0;boolean result=super.hurt(source,amount);if(getHealth()<=0)discard();return result;
     }
