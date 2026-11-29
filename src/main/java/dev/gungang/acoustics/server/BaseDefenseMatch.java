@@ -12,8 +12,8 @@ import net.minecraft.world.phys.Vec3;
 public final class BaseDefenseMatch {
     public static final String MODE="BASE_DEFENSE";
     public static final int WAVES=16,WAVE_TICKS=4*60*20,PREPARATION_SECONDS=60,SPAWN_STOP_TICKS=30*20;
-    /** Maps offering 기지방어 for now: 프랑스 - 노르망디 (map id "03") only. */
-    public static final Set<String> MAPS=Set.of("03");
+    /** Maps offering 기지방어, each with its own base-defense/maps/<id>.json: 일리오스, 리장타워, 어센트, 하이타워, 더스트 II. */
+    public static final Set<String> MAPS=Set.of("01","02","06","07","09");
     public static boolean supported(ArenaMap map){return map!=null&&MAPS.contains(map.id())&&DeathmatchRules.supported(map);}
     final BaseDefenseConfig config;
     private final MinecraftServer server;
