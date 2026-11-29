@@ -72,7 +72,7 @@ public final class BaseDefenseFacilities {
         match.spend(p,config.facilityRepairPrice,"시설 수리");target.heal((float)amount);repaired.put(p.getUUID(),now+20);match.repaired(p,amount);
         p.displayClientMessage(Component.literal("시설 내구도 +"+(int)amount+" · $"+config.facilityRepairPrice+" 사용"),true);
     }
-    public LivingEntity target(BaseDefenseSoldier soldier){return entities().stream().filter(e->soldier.distanceToSqr(e)<18*18&&soldier.hasLineOfSight(e)).min(Comparator.comparingDouble(soldier::distanceToSqr)).orElse(null);}
+    public LivingEntity target(BaseDefenseSoldier soldier){return entities().stream().filter(e->soldier.distanceToSqr(e)<BaseDefenseSoldier.FACILITY_SIGHT*BaseDefenseSoldier.FACILITY_SIGHT&&soldier.hasLineOfSight(e)).min(Comparator.comparingDouble(soldier::distanceToSqr)).orElse(null);}
     public void tick(boolean fighting){
         placed.removeIf(e->{if(!e.isRemoved()&&e.isAlive())return false;match.count(e.owner(),"facilityLosses",1);return true;});
         for(var facility:List.copyOf(placed)){

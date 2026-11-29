@@ -94,7 +94,7 @@ public final class BaseDefenseSupplies {
     public void refuel(ServerPlayer p){var s=stock(p.getUUID());if(count(p.getUUID(),"93")==0||s.fuel>=8)throw new IllegalArgumentException("제트팩을 보유하고 연료가 부족할 때 충전할 수 있습니다.");match.spend(p,40,"제트팩 연료");s.fuel++;update(p);}
     public void select(ServerPlayer p,String id){
         if(!p.isAlive()||p.isSpectator()||match.dead(p.getUUID())||SurvivalGadgets.jetting(p))throw new IllegalArgumentException("살아 있고 제트팩 비행 중이 아닐 때 장착할 수 있습니다.");
-        if(id.equals("default")){deselect(p);match.equip(p);return;}
+        if(id.equals("default")){deselect(p);match.unequipSecondary(p);match.equip(p);return;}
         if(id.equals("60"))throw new IllegalArgumentException("방탄복은 구매 즉시 자동 착용됩니다.");
         if(count(p.getUUID(),id)<=0||!weapons.containsKey(id))throw new IllegalArgumentException("보유한 보조무기가 없습니다.");
         stock(p.getUUID()).selected=id;equip(p);

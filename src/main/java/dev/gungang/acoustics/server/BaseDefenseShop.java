@@ -6,7 +6,9 @@ import net.minecraft.server.level.ServerPlayer;
 /** Only identifiers cross from client to server; prices, balances and placement come from the match. */
 public final class BaseDefenseShop {
     /** {@code takenBy}: the teammate who already holds this weapon (weapons are one per team), or "". */
-    public record Row(String kind,String id,String name,String description,int price,int unlock,int stock,boolean owned,boolean available,String takenBy){
+    /** {@code owned}: bought by this player; {@code equipped}: the one in hand (primaries are bought, then equipped). */
+    public record Row(String kind,String id,String name,String description,int price,int unlock,int stock,boolean owned,boolean available,String takenBy,boolean equipped){
+        public Row(String kind,String id,String name,String description,int price,int unlock,int stock,boolean owned,boolean available,String takenBy){this(kind,id,name,description,price,unlock,stock,owned,available,takenBy,owned);}
         public Row(String kind,String id,String name,String description,int price,int unlock,int stock,boolean owned,boolean available){this(kind,id,name,description,price,unlock,stock,owned,available,"");}
     }
     public record View(UUID session,boolean active,boolean open,boolean placed,long money,int wave,int seconds,boolean near,String message,int sequence,List<Row> rows,Receipt receipt){

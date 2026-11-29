@@ -34,7 +34,9 @@ public final class BaseDefenseMatch {
     private final Map<UUID,String> spawnSides=new HashMap<>();
     private final Set<UUID> dead=new HashSet<>();
     private final Set<net.minecraft.core.BlockPos> repairedPacks=new HashSet<>();
-    private final ArrayDeque<Integer> splitStages=new ArrayDeque<>();
+    /** Slime children waiting to spawn: the stage, and where their parent died (they split right there). */
+    private record Split(int stage,Vec3 at){}
+    private final ArrayDeque<Split> splitStages=new ArrayDeque<>();
     public void rememberSpawn(ServerPlayer p,String side){spawnSides.putIfAbsent(p.getUUID(),side);}
     public ArenaMap.Spawn spawn(ServerPlayer p){return "BRAVO".equals(spawnSides.get(p.getUUID()))?map.bravoSpawn():map.alphaSpawn();}
     public boolean dead(UUID id){return dead.contains(id);}
@@ -77,10 +79,13 @@ public final class BaseDefenseMatch {
     public void spend(ServerPlayer p,int price,String item){requirePlayer(p);if(teamMoney<price)throw new IllegalArgumentException("팀 자금이 부족합니다. 필요 $"+price);teamMoney-=price;count(p.getUUID(),"spent",price);receipt(p,item,price);}
     /** The teammate (name) who already bought weapon {@code id} in that slot, or "": bought weapons are one per team. */
     private String holder(ServerPlayer p,boolean primary,String id){
+        // The default secondary (laser pistol) is everyone's: never "taken".
+        if(!primary&&defaultSecondary!=null&&defaultSecondary.id().equals(id))return "";
         for(var entry:bought.entrySet()){
             if(entry.getKey().equals(p.getUUID())||!members.contains(entry.getKey()))continue;
             var w=entry.getValue()[primary?0:1];
-            if(w!=null&&w.id().equals(id)){var other=server.getPlayerList().getPlayer(entry.getKey());return other!=null?other.getGameProfile().getName():"팀원";}
+            boolean holds=w!=null&&w.id().equals(id)||(primary?ownedPrimaries:ownedSecondaries).getOrDefault(entry.getKey(),new LinkedHashMap<>()).containsKey(id);
+            if(holds){var other=server.getPlayerList().getPlayer(entry.getKey());return other!=null?other.getGameProfile().getName():"팀원";}
         }
         return "";
     }
@@ -150,6 +155,35 @@ public final class BaseDefenseMatch {
      */
     private final Map<UUID,int[]> ammo=new HashMap<>();
     private final Map<UUID,Loadouts.Weapon[]> bought=new HashMap<>();
+    /**
+     * Primaries each player has bought (equipped or not), with the ammunition {loaded, reserve} of those not in hand.
+     * Buying adds one here; the shop's equip button puts it in hand (bought[0]) and stores the previous one's rounds.
+     */
+    private final Map<UUID,LinkedHashMap<String,int[]>> ownedPrimaries=new HashMap<>(),ownedSecondaries=new HashMap<>();
+    private LinkedHashMap<String,int[]> owned(UUID id){return owned(id,true);}
+    private LinkedHashMap<String,int[]> owned(UUID id,boolean primary){return (primary?ownedPrimaries:ownedSecondaries).computeIfAbsent(id,k->new LinkedHashMap<>());}
+    /** Puts a bought weapon in hand (slot 0 primary, off hand secondary); the one it replaces keeps its rounds for later. */
+    void equipWeapon(ServerPlayer p,String id,boolean primary){
+        requirePlayer(p);
+        if(!p.isAlive()||p.isSpectator()||dead(p.getUUID()))throw new IllegalArgumentException("살아 있을 때 장착할 수 있습니다.");
+        String slotName=primary?"주무기":"보조무기";int index=primary?0:1;
+        var mine=owned(p.getUUID(),primary);if(!mine.containsKey(id))throw new IllegalArgumentException("먼저 이 "+slotName+"를 구매하세요.");
+        var weapons=bought.get(p.getUUID());var current=weapons[index];
+        if(current!=null&&current.id().equals(id)&&(primary||!supplies.selected(p.getUUID())))throw new IllegalArgumentException("이미 장착 중인 "+slotName+"입니다.");
+        var weapon=(primary?catalog.primary():catalog.secondary()).stream().filter(w->w.id().equals(id)).findFirst().orElseThrow(()->new IllegalArgumentException("구매 가능한 무기 ID가 아닙니다."));
+        syncAmmo(p);var state=ammo.get(p.getUUID());
+        if(current!=null&&!current.id().equals(id))mine.put(current.id(),new int[]{state[index*2],state[index*2+1]});
+        if(current==null||!current.id().equals(id)){int[] stored=mine.get(id);state[index*2]=stored[0];state[index*2+1]=stored[1];}
+        weapons[index]=weapon;
+        if(primary)switched.remove(p.getUUID());else supplies.deselect(p);
+        LobbyManager.grantDefenseWeapon(p,weapon,primary?0:40);applyAmmo(p,index);
+    }
+    /** Back to the default secondary (laser pistol): the bought one in hand is put away with its rounds. */
+    void unequipSecondary(ServerPlayer p){
+        var weapons=bought.get(p.getUUID());if(weapons==null||weapons[1]==null)return;
+        syncAmmo(p);var state=ammo.get(p.getUUID());
+        owned(p.getUUID(),false).put(weapons[1].id(),new int[]{state[2],state[3]});weapons[1]=null;
+    }
     private final List<BaseDefenseSoldier> enemies=new ArrayList<>();
     private int wave=1,remaining=WAVE_TICKS,health,maxHealth,elapsed,kills,totalKills;
     /** Client HUD data: each tower's health (A, B, ... in order), enemies on the field, kills this match, team money. */
@@ -433,7 +467,7 @@ public final class BaseDefenseMatch {
             count(null,"earlyClear",1);waveCleared();return;
         }
         for(int n=0;n<8&&!splitStages.isEmpty()&&enemies.size()<255;n++){
-            if(spawnKind(BaseDefenseRoster.Kind.SLIME,splitStages.peekFirst())){splitStages.removeFirst();count(null,"slimeChildren",1);}else break;
+            if(spawnSplit(splitStages.peekFirst())){splitStages.removeFirst();count(null,"slimeChildren",1);}else break;
         }
         if(enemies.size()>=255){blockedSince=-1;spawnWarning=false;}
         int nightElapsed=WAVE_TICKS-remaining;
@@ -499,7 +533,11 @@ public final class BaseDefenseMatch {
     }
     /** Experience earned in this match by player id, given out by ProgressionService at the end whatever the outcome. */
     public Map<String,Integer> experience(){var result=new HashMap<String,Integer>();for(var id:members)result.put(id.toString(),experience.getOrDefault(id,0));return result;}
+    /** Waves held to the end in this match (the ALPHA score and the match record's "waves survived"). */
+    private int survived;
+    public int survived(){return survived;}
     private void waveCleared(){
+        survived++;
         supplies.repairArmor();
         awardWave(wave==WAVES);
         spawnStopped=false;
@@ -524,7 +562,7 @@ public final class BaseDefenseMatch {
         var d=deployments.get(enemy);
         var destination=objectives.nearest(enemy.position()).position;
         if(enemy.kind()==BaseDefenseRoster.Kind.PHANTOM)destination=destination.add(0,1,0);
-        if(target!=null&&enemy.distanceToSqr(target)<20*20)destination=target.position();
+        if(target!=null&&enemy.distanceToSqr(target)<BaseDefenseSoldier.CHASE_RANGE*BaseDefenseSoldier.CHASE_RANGE)destination=target.position();
         if(enemy.kind()==BaseDefenseRoster.Kind.SKELETON&&target!=null&&enemy.distanceToSqr(target)<20*20){enemy.getNavigation().stop();d.stalled=0;d.last=enemy.position();return;}
         if(target!=null&&enemy.inMeleeRange(target)||target==null&&enemy.distanceToSqr(destination)<=4&&seesSite(enemy,objectives.nearest(enemy.position()))){enemy.getNavigation().stop();d.stalled=0;d.last=enemy.position();return;}
         d.stalled=enemy.position().distanceToSqr(d.last)<.25?d.stalled+20:0;d.last=enemy.position();
@@ -577,6 +615,20 @@ public final class BaseDefenseMatch {
         for(int i=0;i<3;i++){double a=(first+i)*2.1;if(fits(enemy,anchor.add(Math.cos(a)*1.5,0,Math.sin(a)*1.5)))return entrance;}
         enemy.moveTo(anchor.x,anchor.y,anchor.z,0,0);return entrance;
     }
+    /**
+     * A slime child appears where its parent died, nudged a little sideways (a fixed ring, as the bee nest places its
+     * bees) so the two do not overlap; inside a wall it falls back to the death spot, then to a normal spawn.
+     */
+    private boolean spawnSplit(Split split){
+        if(enemies.size()>=255)return false;
+        var enemy=createMonster(BaseDefenseRoster.Kind.SLIME,split.stage(),split.at());if(enemy==null)return false;
+        boolean placed=false;int first=level.random.nextInt(3);
+        for(int i=0;i<3&&!placed;i++){double a=(first+i)*2.1;placed=fits(enemy,split.at().add(Math.cos(a)*.6,0,Math.sin(a)*.6));}
+        if(!placed)placed=fits(enemy,split.at());
+        if(!placed&&!randomGround(enemy)){enemy.discard();return false;}
+        if(level.addFreshEntity(enemy)){enemies.add(enemy);deployments.put(enemy,new Deployment(plan.entrances().get(0),enemy.position()));return true;}
+        enemy.discard();return false;
+    }
     private boolean spawnKind(BaseDefenseRoster.Kind kind,int stage){
         if(enemies.size()>=255)return false;
         var enemy=createMonster(kind,stage,base());if(enemy==null)return false;
@@ -595,7 +647,7 @@ public final class BaseDefenseMatch {
         if(!started||resting||!enemies.remove(enemy))return;
         var deployment=deployments.remove(enemy);
         if(enemy.kind()==BaseDefenseRoster.Kind.SLIME&&enemy.stage()<2&&deployment!=null){
-            splitStages.addLast(enemy.stage()+1);splitStages.addLast(enemy.stage()+1);
+            var at=enemy.position();splitStages.addLast(new Split(enemy.stage()+1,at));splitStages.addLast(new Split(enemy.stage()+1,at));
         }
         // The event's credit can be missing (a weapon whose damage source names no attacker): the soldier's own
         // last attacker is the fallback.
@@ -641,10 +693,11 @@ public final class BaseDefenseMatch {
         var rows=new ArrayList<BaseDefenseShop.Row>();boolean near=nearShop(p);long balance=teamMoney;
         supplies.rows(p,rows,near,balance);
         for(boolean primary:new boolean[]{true,false})for(var w:primary?catalog.primary():catalog.secondary())if(!w.commandOnly()&&config.sells(primary,w.id())&&(primary||BaseDefenseSupplies.product(w.id())==null)){
-            int price=config.price(primary,w.id()),unlock=config.unlock(primary,w.id());var owned=bought.get(p.getUUID())[primary?0:1];
+            int price=config.price(primary,w.id()),unlock=config.unlock(primary,w.id());var inHand=bought.get(p.getUUID())[primary?0:1];
             String description=w.description()==null?"":w.description();if(description.length()>180)description=description.substring(0,180);
             String taken=holder(p,primary,w.id());
-            rows.add(new BaseDefenseShop.Row(primary?"primary":"secondary",w.id(),w.name(),description,price,unlock,0,owned!=null&&owned.id().equals(w.id()),near&&wave>=unlock&&affordable(balance,price)&&taken.isEmpty(),taken));
+            boolean equipped=inHand!=null&&inHand.id().equals(w.id())&&(primary||!supplies.selected(p.getUUID())),has=inHand!=null&&inHand.id().equals(w.id())||owned(p.getUUID(),primary).containsKey(w.id());
+            rows.add(new BaseDefenseShop.Row(primary?"primary":"secondary",w.id(),w.name(),description,price,unlock,0,has,!has&&near&&wave>=unlock&&affordable(balance,price)&&taken.isEmpty(),taken,equipped));
         }
         syncAmmo(p);var state=ammo.get(p.getUUID());
         for(int i=0;i<2;i++){
@@ -660,7 +713,7 @@ public final class BaseDefenseMatch {
         }
         rows.add(new BaseDefenseShop.Row("upgrade","repair","기지 수리","기지 내구도 +250",config.repairPrice,1,0,false,near&&objectives.nearest(p.position()).health<objectives.nearest(p.position()).maximum&&affordable(balance,config.repairPrice)));
         rows.add(new BaseDefenseShop.Row("upgrade","medical","기지 의무시설","기지 반경 12블록 · 2초마다 체력 +5",config.medicalPrice,1,0,medical,near&&!medical&&affordable(balance,config.medicalPrice)));
-        GungangNetwork.send(p,new GungangNetwork.DefenseShopView(ServerFiles.GSON.toJson(new BaseDefenseShop.View(session,true,open,placed,balance,wave,seconds(),near,message.isEmpty()?missionLine():message,shopSequences.getOrDefault(p.getUUID(),0),rows,receiptView()))));
+        GungangNetwork.send(p,new GungangNetwork.DefenseShopView(ServerFiles.GSON.toJson(new BaseDefenseShop.View(session,true,open,placed,balance,wave,seconds(),near,message,shopSequences.getOrDefault(p.getUUID(),0),rows,receiptView()))));
     }
     public void shopRequest(ServerPlayer p,int sequence,String action,String kind,String id){
         if(!participant(p)||closed)return;
@@ -676,7 +729,7 @@ public final class BaseDefenseMatch {
                 case "refresh"->{}
                 case "open"->open=true;
                 case "mission"->message=missionLine();
-                case "equip"->{syncAmmo(p);supplies.select(p,id);message="보조무기 장착 완료";}
+                case "equip"->{if(kind.equals("primary")||kind.equals("secondary")){equipWeapon(p,id,kind.equals("primary"));message=(kind.equals("primary")?"주무기":"보조무기")+" 장착 완료";}else{syncAmmo(p);supplies.select(p,id);message="보조무기 장착 완료";}}
                 case "buy"->{buy(p,kind.equals("upgrade")?id:kind,kind.equals("upgrade")?"":id);message="구매 완료";}
                 case "place"->{facilities.place(p,BaseDefenseFacility.Kind.parse(id));message="배치 완료";placed=true;}
                 default->throw new IllegalArgumentException("알 수 없는 상점 요청입니다.");
@@ -691,7 +744,7 @@ public final class BaseDefenseMatch {
         if(kind.equals("ammo")&&id.equals("jet_fuel")){supplies.refuel(p);return;}
         int price;Loadouts.Weapon weapon=null;boolean primary=kind.equals("primary");BaseDefenseFacility.Kind facility=null;
         switch(kind){
-            case "primary","secondary"->{String taken=holder(p,primary,id);if(!taken.isEmpty())throw new IllegalArgumentException(taken+" 님이 이미 보유한 무기입니다. 팀원끼리 같은 무기는 구매할 수 없습니다.");if(wave<config.unlock(primary,id))throw new IllegalArgumentException(config.unlock(primary,id)+"웨이브부터 구매할 수 있습니다.");weapon=(primary?catalog.primary():catalog.secondary()).stream().filter(w->w.id().equals(id)&&!w.commandOnly()).findFirst().orElseThrow(()->new IllegalArgumentException("구매 가능한 무기 ID가 아닙니다."));weapon.stack();price=config.price(primary,id);}
+            case "primary","secondary"->{var inHand=bought.get(p.getUUID())[primary?0:1];if(owned(p.getUUID(),primary).containsKey(id)||inHand!=null&&inHand.id().equals(id))throw new IllegalArgumentException("이미 보유한 무기입니다. 장착 버튼으로 착용하세요.");String taken=holder(p,primary,id);if(!taken.isEmpty())throw new IllegalArgumentException(taken+" 님이 이미 보유한 무기입니다. 팀원끼리 같은 무기는 구매할 수 없습니다.");if(wave<config.unlock(primary,id))throw new IllegalArgumentException(config.unlock(primary,id)+"웨이브부터 구매할 수 있습니다.");weapon=(primary?catalog.primary():catalog.secondary()).stream().filter(w->w.id().equals(id)&&!w.commandOnly()).findFirst().orElseThrow(()->new IllegalArgumentException("구매 가능한 무기 ID가 아닙니다."));weapon.stack();price=config.price(primary,id);}
             case "ammo"->{
                 int index=id.equals("secondary")?1:0;weapon=bought.get(p.getUUID())[index];
                 if(weapon==null)throw new IllegalArgumentException("먼저 "+(index==0?"주무기":"보조무기")+"를 구매하세요.");
@@ -708,9 +761,9 @@ public final class BaseDefenseMatch {
         else if(kind.equals("ammo"))addAmmo(p,id.equals("secondary")?1:0,unit(weapon));
         else if(weapon!=null){
             // A new gun comes with its loaded magazine and no reserve; magazines are bought separately.
-            int index=primary?0:1;var state=ammo.get(p.getUUID());state[index*2]=-1;state[index*2+1]=0;
-            if(!primary)supplies.deselect(p);
-            bought.get(p.getUUID())[index]=weapon;LobbyManager.grantDefenseWeapon(p,weapon,primary?0:40);applyAmmo(p,index);
+            // A primary goes into the player's owned list and is put in hand with the shop's equip button.
+            // Bought weapons go into the player's owned list; the shop's equip button puts one in hand.
+            owned(p.getUUID(),primary).put(weapon.id(),new int[]{-1,0});
         }
         else switch(kind){case "repair"->{int amount=objectives.repair(objectives.nearest(p.position()),250);health=objectives.health();repaired(p,amount);}case "medical"->medical=true;default->{}}
         String item=weapon!=null?(kind.equals("ammo")?weapon.name()+" 탄약":weapon.name()):facility!=null?facility.label:kind.equals("repair")?"기지 수리":kind.equals("medical")?"기지 의무시설":kind;
@@ -750,6 +803,6 @@ public final class BaseDefenseMatch {
     public void close(){
         if(closed)return;finish("ABORTED");closed=true;supplies.close();objectives.close();repairedPacks.clear();dead.clear();disconnected.clear();missions.endWave();facilities.close();clearEnemies();
         for(var id:members){var p=server.getPlayerList().getPlayer(id);if(p!=null)GungangNetwork.send(p,new GungangNetwork.DefenseShopView(ServerFiles.GSON.toJson(new BaseDefenseShop.View(session,false,false,false,0,0,0,false,"경기 종료",0,List.of()))));}
-        members.clear();ammo.clear();switched.clear();bought.clear();shopSequences.clear();shopRequests.clear();
+        members.clear();ammo.clear();switched.clear();bought.clear();ownedPrimaries.clear();ownedSecondaries.clear();shopSequences.clear();shopRequests.clear();
     }
 }

@@ -43,40 +43,52 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
     private int gridRows(){return Math.max(1,(areaBottom()-TOP+GAP)/(tileHeight()+GAP));}
     private int capacity(){return grid?columns()*gridRows():listCapacity();}
     private List<BaseDefenseShop.Row> rows(){String needle=query.toLowerCase(Locale.ROOT);return view.rows().stream().filter(r->(r.kind().equals(category)||category.equals("secondary")&&r.kind().equals("supply"))&&(r.name().toLowerCase(Locale.ROOT).contains(needle)||r.id().contains(needle))).toList();}
-    private int pages(){return Math.max(1,(rows().size()+capacity()-1)/capacity());}
+    // ---- scrolling list: one grid row (or list row) per wheel step, with a scrollbar instead of pages ----
+    private int scroll;
+    private int perRow(){return grid?columns():1;}
+    private int visibleRows(){return grid?gridRows():listCapacity();}
+    private int totalRows(){return (rows().size()+perRow()-1)/perRow();}
+    private int maxScroll(){return Math.max(0,totalRows()-visibleRows());}
+    private void scrollTo(int next){next=Math.max(0,Math.min(maxScroll(),next));if(next!=scroll){scroll=next;rebuildWidgets();}}
     private void buy(BaseDefenseShop.Row row){pending=true;waitTicks=0;BaseDefensePlacement.request("buy",row.kind(),row.id());rebuildWidgets();}
+    /** Buy / equip / equipped, under a primary's tile or row. */
+    private void equipButton(BaseDefenseShop.Row row,int x,int y,int w,int h){
+        if(row.equipped())button("장착 중",x,y,w,h,false,TacticalStyle.GOLD,()->{});
+        else if(row.owned())button("장착",x,y,w,h,!pending,READY,()->{pending=true;waitTicks=0;BaseDefensePlacement.request("equip",row.kind(),row.id());rebuildWidgets();});
+        else button(pending?"대기":"구매 $"+row.price(),x,y,w,h,!pending&&row.available(),ACCENT,()->buy(row));
+    }
     private void place(BaseDefenseShop.Row row){BaseDefensePlacement.select(row.id());minecraft.setScreen(null);}
     @Override protected void init(){
         boolean focused=search!=null&&search.isFocused();int l=areaLeft(),w=areaWidth();
-        button("임무",l+w-60,23,60,16,true,ACCENT,()->BaseDefensePlacement.request("mission","",""));
         String[] keys={"primary","secondary","ammo","facility","upgrade","receipt"},names={"주무기","보조무기","탄약","배치 시설","기지 강화","영수증"};
-        for(int i=0;i<keys.length;i++){String key=keys[i];tabButton(names[i],l+i*(w/keys.length),58,w/keys.length-3,20,category.equals(key),()->{category=key;page=0;rebuildWidgets();});}
+        for(int i=0;i<keys.length;i++){String key=keys[i];tabButton(names[i],l+i*(w/keys.length),58,w/keys.length-3,20,category.equals(key),()->{category=key;page=0;scroll=0;rebuildWidgets();});}
         if(receipt()){closeButton(l+w-67,82,67,18);initReceipt(l,w);return;}
         int toggles=VIEW_BUTTON*2+4;
         search=new EditBox(font,l,82,w-72-toggles-6,18,Component.literal("이름 / ID 검색"));search.setMaxLength(64);search.setValue(query);
-        search.setResponder(value->{query=value;page=0;rebuildWidgets();});addRenderableWidget(search);if(focused)setFocused(search);
+        search.setResponder(value->{query=value;scroll=0;rebuildWidgets();});addRenderableWidget(search);if(focused)setFocused(search);
         int toggleX=l+w-72-toggles;
-        button(Component.empty(),toggleX,82,VIEW_BUTTON,18,true,grid?MUTED:ACCENT,()->{grid=false;page=0;rebuildWidgets();});
-        button(Component.empty(),toggleX+VIEW_BUTTON+4,82,VIEW_BUTTON,18,true,grid?ACCENT:MUTED,()->{grid=true;page=0;rebuildWidgets();});
+        button(Component.empty(),toggleX,82,VIEW_BUTTON,18,true,grid?MUTED:ACCENT,()->{grid=false;scroll=0;rebuildWidgets();});
+        button(Component.empty(),toggleX+VIEW_BUTTON+4,82,VIEW_BUTTON,18,true,grid?ACCENT:MUTED,()->{grid=true;scroll=0;rebuildWidgets();});
         closeButton(l+w-67,82,67,18);
-        var rows=rows();page=Math.min(page,pages()-1);
-        int capacity=capacity();
-        for(int i=0;i<capacity&&page*capacity+i<rows.size();i++){
-            var row=rows.get(page*capacity+i);
+        var rows=rows();scroll=Math.min(scroll,maxScroll());
+        int capacity=capacity(),first=scroll*perRow();
+        for(int i=0;i<capacity&&first+i<rows.size();i++){
+            var row=rows.get(first+i);
             if(grid){
                 int cols=columns(),x=l+(i%cols)*(tileWidth()+GAP),y=TOP+(i/cols)*(tileHeight()+GAP);
-                boolean facility=row.kind().equals("facility")||row.kind().equals("supply");
-                var tile=new Tile(x,y,tileWidth(),facility?tileHeight()-18:tileHeight(),row);
-                tile.active=!pending&&row.available();addRenderableWidget(tile);
+                boolean facility=row.kind().equals("facility")||row.kind().equals("supply"),weapon=row.kind().equals("primary")||row.kind().equals("secondary");
+                var tile=new Tile(x,y,tileWidth(),facility||weapon?tileHeight()-18:tileHeight(),row);
+                tile.active=!pending&&row.available()&&!row.owned();addRenderableWidget(tile);
+                // Primaries: the price buys (into the owned list), the button under the tile puts an owned one in hand.
+                if(weapon)equipButton(row,x,y+tileHeight()-16,tileWidth(),16);
                 if(facility)button((row.kind().equals("supply")?"장착 (":"배치 (")+row.stock()+")",x,y+tileHeight()-16,tileWidth(),16,!pending&&row.stock()>0&&!row.id().equals("60"),READY,()->{if(row.kind().equals("supply"))BaseDefensePlacement.request("equip","supply",row.id());else place(row);});
             }else{
                 int y=TOP+i*42;
-                button(pending?"대기":"$"+row.price(),l+w-70,y+3,70,18,!pending&&row.available(),ACCENT,()->buy(row));
+                button(pending?"대기":row.owned()&&(row.kind().equals("primary")||row.kind().equals("secondary"))?"보유":"$"+row.price(),l+w-70,y+3,70,18,!pending&&row.available()&&!row.owned(),ACCENT,()->buy(row));
+                if(row.kind().equals("primary")||row.kind().equals("secondary"))equipButton(row,l+w-70,y+23,70,16);
                 if(row.kind().equals("facility")||row.kind().equals("supply"))button((row.kind().equals("supply")?"장착 (":"배치 (")+row.stock()+")",l+w-70,y+23,70,16,!pending&&row.stock()>0&&!row.id().equals("60"),READY,()->{if(row.kind().equals("supply"))BaseDefensePlacement.request("equip","supply",row.id());else place(row);});
             }
         }
-        button("‹",l,height-48,28,18,page>0,MUTED,()->{page--;rebuildWidgets();});
-        button("›",l+w-28,height-48,28,18,page+1<pages(),MUTED,()->{page++;rebuildWidgets();});
     }
     @Override public void tick(){
         super.tick();if(search!=null)search.tick();
@@ -85,10 +97,10 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
     }
     @Override public boolean mouseScrolled(double x,double y,double delta){
         if(receipt()){int next=Math.max(0,Math.min(receiptPages()-1,page+(delta<0?1:-1)));if(next!=page){page=next;rebuildWidgets();}return true;}
-        int next=Math.max(0,Math.min(pages()-1,page+(delta<0?1:-1)));if(next!=page){page=next;rebuildWidgets();}return true;
+        scrollTo(scroll+(delta<0?1:-1));return true;
     }
     private static String taken(BaseDefenseShop.Row row){return row.takenBy()==null?"":row.takenBy();}
-    private String status(BaseDefenseShop.Row row){return view.wave()<row.unlock()?"W"+row.unlock()+" 해금":row.owned()?"보유":!taken(row).isEmpty()?"선점됨":"";}
+    private String status(BaseDefenseShop.Row row){return view.wave()<row.unlock()?"W"+row.unlock()+" 해금":row.equipped()?"장착 중":row.owned()?"보유":!taken(row).isEmpty()?"선점됨":"";}
     // ---- receipt tab: purchases (newest first) on the left, totals and the items spent on most on the right ----
     private boolean receipt(){return category.equals("receipt");}
     private static final int RECEIPT_ROW=13;
@@ -157,16 +169,21 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
         if(receipt()){renderReceipt(g,l,w);super.render(g,mx,my,partial);return;}
         if(!grid){
             var rows=rows();int capacity=capacity();
-            for(int i=0;i<capacity&&page*capacity+i<rows.size();i++){
-                var row=rows.get(page*capacity+i);int y=TOP+i*42;
+            for(int i=0;i<capacity&&scroll+i<rows.size();i++){
+                var row=rows.get(scroll+i);int y=TOP+i*42;
                 g.fill(l,y,l+w,y+40,i%2==0?0xFF20231B:0xFF191C16);
                 String suffix=status(row).isEmpty()?"":" · "+status(row)+(taken(row).isEmpty()?"":" ("+taken(row)+")");
                 g.drawString(font,font.plainSubstrByWidth(row.name()+suffix,w-83),l+6,y+5,view.wave()<row.unlock()?MUTED:INK,false);
                 g.drawString(font,font.plainSubstrByWidth(row.description(),w-83),l+6,y+23,MUTED,false);
             }
         }
-        g.drawCenteredString(font,(page+1)+" / "+pages(),width/2,height-44,MUTED);
-        g.drawString(font,font.plainSubstrByWidth(view.message().isEmpty()?"시설: 배치 선택 → 바닥 우클릭 · 회수: 설치자 웅크리고 우클릭":view.message(),w),l,height-24,ACCENT,false);
+        // Scrollbar at the list's right edge.
+        if(maxScroll()>0){
+            int top=TOP,track=areaBottom()-TOP,total=totalRows(),thumb=Math.max(12,track*visibleRows()/Math.max(1,total)),ty=top+(track-thumb)*scroll/maxScroll();
+            g.fill(l+w+4,top,l+w+6,top+track,TacticalStyle.TRACK);TacticalStyle.round(g,l+w+3,ty,4,thumb,ACCENT);
+        }
+        // Only an actual result (purchase failed, placed, ...) shows at the bottom.
+        if(!view.message().isEmpty())g.drawString(font,font.plainSubstrByWidth(view.message(),w),l,height-24,ACCENT,false);
         super.render(g,mx,my,partial);
         viewIcons(g,l+w-72-VIEW_BUTTON*2-4);
     }

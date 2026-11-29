@@ -51,6 +51,8 @@ public final class MatchHud {
     static Component resultTitle(MatchSnapshot result) {
         if(result.winner().equals("DRAW"))return Component.literal(Lang.tr("무승부"));
         if(result.winner().equals("ABORTED"))return Component.literal(Lang.tr("경기 종료"));
+        if(result.point()!=null&&"BASE_DEFENSE".equals(result.point().mode()))
+            return result.winner().equals("ALPHA")?Component.literal(Lang.tr("방어 성공")).withStyle(ChatFormatting.GREEN):Component.literal(Lang.tr("방어 실패")).withStyle(ChatFormatting.RED);
         if(FreeForAllHud.is(result)){var row=result.players().stream().filter(r->r.id().equals(result.winner())).findFirst().orElse(null);return Component.literal((row==null?"":row.name())+Lang.tr(" 승리")).withStyle(style->style.withColor(row==null?0xFFFFFF:row.color()));}
         var options=result.options()==null?TeamOptions.defaults():result.options();
         return Component.empty().append(Component.literal("Team "+result.winner()).withStyle(s->s.withColor(options.color(result.winner())&0xFFFFFF)))
@@ -243,6 +245,10 @@ public final class MatchHud {
                         .append(Component.literal(winner.name()+" "+winner.score()+Lang.tr("점")).withStyle(s->s.withColor(winner.color()&0xFFFFFF)));
                 shell(g,subtitle);
             }
+            else if(result.point()!=null&&"BASE_DEFENSE".equals(result.point().mode()))
+                shell(g,Component.literal(result.map()+Lang.tr(" · 플레이 시간 ")+MatchReport.time(result.seconds())+" · ")
+                        .append(Component.literal((result.winner().equals("ALPHA")?Lang.tr("방어 성공"):Lang.tr("방어 실패"))+" · "+result.alphaScore()+" / 16 "+Lang.tr("웨이브 버팀"))
+                                .withStyle(result.winner().equals("ALPHA")?ChatFormatting.GREEN:ChatFormatting.RED)));
             else shell(g,Component.literal(result.map()+Lang.tr(" · 플레이 시간 ")+MatchReport.time(result.seconds())+" · ")
                     .append(Component.literal("Team ALPHA "+result.alphaScore()).withStyle(s->s.withColor((result.options()==null?TeamOptions.defaults():result.options()).color("ALPHA")&0xFFFFFF)))
                     .append(Component.literal(" : ").withStyle(ChatFormatting.GRAY))

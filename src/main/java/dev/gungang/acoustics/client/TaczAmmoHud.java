@@ -381,25 +381,29 @@ public final class TaczAmmoHud {
 
         float scale=(float)(2.0/mc.getWindow().getGuiScale());
         int width=mc.getWindow().getWidth()/2,height=mc.getWindow().getHeight()/2,right=width-MARGIN,bottom=height-MARGIN;
-        var font=mc.font;String count=String.valueOf(ammo);
+        // An unlimited magazine (e.g. the laser pistol's 9999) reads "∞" in both the count and the total.
+        boolean infinite=heatData==null&&ammo>=9000;
+        var font=mc.font;String count=infinite?"":String.valueOf(ammo);
         // Always three digits so the number keeps one width from full to empty.
         int places=Math.max(3,count.length());
         String padding="0".repeat(places-count.length());
         var layout=layout(places);int countW=layout.countW(),countTop=layout.countTop(),barTop=layout.barTop(),rowTop=layout.rowTop();
         int iconW=Math.round(ICON_W*ICON_SCALE),iconH=Math.round(ICON_H*ICON_SCALE);
-        // Spare magazines (reserve rounds / magazine, rounded up) small between the silhouette and the count, for guns
-        // that carry their reserve on the stack (기지방어's bought ammunition); "∞" for an unlimited reserve.
-        String mags=null;
-        if(heatData==null&&capacity>0&&stack.hasTag()&&stack.getTag().contains("DummyAmmo")){
+        // Total rounds left (magazine + reserve, counting down with every shot) small between the silhouette and the
+        // count, in the GUNGANG font, for guns that carry their reserve on the stack (기지방어's bought ammunition).
+        net.minecraft.network.chat.Component mags=null;boolean empty=false;
+        if(infinite)mags=HudText.gungang("∞");
+        else if(heatData==null&&stack.hasTag()&&stack.getTag().contains("DummyAmmo")){
             int reserve=stack.getTag().getInt("DummyAmmo");
-            mags=reserve>=9999?"×∞":"×"+((reserve+capacity-1)/capacity);
+            empty=ammo+reserve<=0;
+            mags=HudText.gungang(reserve>=9999?"∞":String.valueOf(Math.max(0,ammo)+reserve));
         }
         float magScale=1.4f;int magW=mags==null?0:Math.round(font.width(mags)*magScale)+6;
         g.pose().pushPose();g.pose().scale(scale,scale,1);
         if(mags!=null){
             float mx=right-countW-6-magW+3,my=rowTop+Math.max(0,(Math.round(ICON_H*ICON_SCALE)-Math.round(8*magScale))/2f);
             g.pose().pushPose();g.pose().translate(mx,my,0);g.pose().scale(magScale,magScale,1);
-            g.drawString(font,mags,1,1,SHADOW,false);g.drawString(font,mags,0,0,mags.endsWith("×0")||mags.equals("×0")?0xFFFF7A7A:0xFFD8D8D0,false);
+            g.drawString(font,mags,1,1,SHADOW,false);g.drawString(font,mags,0,0,empty?0xFFFF7A7A:0xFFD8D8D0,false);
             g.pose().popPose();
         }
         if(texture!=null) {
@@ -447,9 +451,17 @@ public final class TaczAmmoHud {
         float cx=x0+countW/2f,cy=countTop+3.5f*AMMO_SCALE;
         g.pose().pushPose();g.pose().translate(cx,cy-2.5f*kick,0);g.pose().scale(grow,grow,1);g.pose().translate(-cx,-cy,0);
         g.pose().translate(x0,countTop,0);g.pose().scale(AMMO_SCALE,AMMO_SCALE,1);
-        // An empty magazine shows a solid red "000" instead of dimmed padding.
-        digits(g,font,padding,0,alert?color:ArenaScreen.blend(0xFF1A2230,color,.35f));
-        digits(g,font,count,padding.length(),digitColor);g.pose().popPose();
+        if(infinite){
+            // One large "∞" centred in the count's three-digit box.
+            var sign=HudText.gungang("∞");float box=countW/AMMO_SCALE,size=1.4f;
+            g.pose().translate(box/2-font.width(sign)*size/2,-.5f,0);g.pose().scale(size,size,1);
+            g.drawString(font,sign,1,1,SHADOW,false);g.drawString(font,sign,0,0,digitColor,false);
+        }else{
+            // An empty magazine shows a solid red "000" instead of dimmed padding.
+            digits(g,font,padding,0,alert?color:ArenaScreen.blend(0xFF1A2230,color,.35f));
+            digits(g,font,count,padding.length(),digitColor);
+        }
+        g.pose().popPose();
         // Fire selector to the right of the name: every mode the gun has, the current one lit.
         String current=String.valueOf(api.fireMode().invoke(gun,stack));
         var modes=new java.util.ArrayList<String>();
