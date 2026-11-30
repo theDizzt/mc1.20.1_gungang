@@ -22,6 +22,7 @@ final class BaseDefenseEditor {
         Map.entry("missionPlayerBase","미션 보상 · 인원 가중치 기본 %"),Map.entry("missionPlayerPer","미션 보상 · 인원 1명당 %"),Map.entry("missionRoundBase","미션 보상 · 라운드 가중치 기본 %"),Map.entry("missionRoundPer","미션 보상 · 라운드당 %"),
         Map.entry("goldenPlayerBase","황금 슬라임 체력 · 인원 가중치 기본 %"),Map.entry("goldenPlayerPer","황금 슬라임 체력 · 인원 1명당 %"),
         Map.entry("killQuotaPercent","킬 미션 · 목표 비율 (전체 몹 %)"),Map.entry("killRewardPerTarget","킬 미션 · 목표 1마리당 기본 보상"),
+        Map.entry("deliveryReward","배달의 민족 · 기본 보상"),Map.entry("safeReward","와정규의 금고 · 기본 보상"),Map.entry("slotsReward","강원랜드 · 기본 보상"),Map.entry("sideLimitSeconds","신규 보조미션 · 제한 시간 (초)"),Map.entry("safeRevealSeconds","금고 · 암호 출현 시간 (초)"),
         Map.entry("telepathyReward","텔레파시 · 기본 보상"),Map.entry("telepathyHoldSeconds","텔레파시 · 집결 유지 시간 (초)"),Map.entry("telepathyLimitSeconds","텔레파시 · 제한 시간 (초)"),Map.entry("telepathyRadius","텔레파시 · 집결 반경 (블록)"),
         Map.entry("blackoutReward","정전 · 기본 보상"),Map.entry("blackoutSeconds","정전 · 모듈 비활성 시간 (초)"),
         Map.entry("goldenReward","황금 슬라임 · 기본 보상"),Map.entry("goldenSpawnSeconds","황금 슬라임 · 종료 몇 초 전 출현"),Map.entry("goldenHealth","황금 슬라임 · 기본 체력"),Map.entry("goldenSpeedMultiplier","황금 슬라임 · 속도 배수 (슬라임 기준)"),

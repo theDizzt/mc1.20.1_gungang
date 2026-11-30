@@ -28,6 +28,7 @@ public final class BaseDefenseFacility extends LivingEntity {
     private static final EntityDataAccessor<Boolean> CARGO=SynchedEntityData.defineId(BaseDefenseFacility.class,EntityDataSerializers.BOOLEAN);
     void cargo(boolean value){entityData.set(CARGO,value);}
     public boolean cargo(){return entityData.get(CARGO);}
+    void cargoCarrier(UUID id){entityData.set(OWNER,Optional.ofNullable(id));}
     public static void register(net.minecraftforge.eventbus.api.IEventBus bus){
         TYPES.register(bus);bus.addListener((net.minecraftforge.event.entity.EntityAttributeCreationEvent e)->e.put(TYPE.get(),LivingEntity.createLivingAttributes().add(Attributes.MAX_HEALTH,500).build()));
     }
@@ -43,7 +44,7 @@ public final class BaseDefenseFacility extends LivingEntity {
     public static final String MODULE="gungang_supply_module";
     public boolean module(){return getTags().contains(MODULE);}
     @Override public boolean hurt(net.minecraft.world.damagesource.DamageSource source,float amount){
-        if(module())return false;
+        if(module()||cargo())return false;
         if(level().isClientSide||!isAlive()||!construction()&&source.getEntity() instanceof net.minecraft.world.entity.player.Player)return false;
         invulnerableTime=0;boolean result=super.hurt(source,amount);if(getHealth()<=0)discard();return result;
     }

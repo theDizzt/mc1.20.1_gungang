@@ -15,8 +15,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Pseudo
 @Mixin(targets="me.xjqsh.lrtactical.item.MeleeItem",remap=false)
 public abstract class MeleeAttackMixin {
-    @Inject(method="attack",at=@At("HEAD"),require=0)
+    @Inject(method="attack",at=@At("HEAD"),require=0,cancellable=true)
     private void gungang$begin(Player player,ItemStack stack,@Coerce Object action,List<Entity> targets,int count,CallbackInfo ci){
+        if(dev.gungang.acoustics.server.BaseDefenseMissionWorld.blocked(player)){ci.cancel();return;}
         dev.gungang.acoustics.server.KatanaSpin.begin(player,stack,action);
         dev.gungang.acoustics.server.BaseDefenseDurability.attack(player,stack);
     }

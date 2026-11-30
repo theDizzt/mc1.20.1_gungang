@@ -18,7 +18,7 @@ public final class BaseDefenseConfig {
     public int defaultAmmoPrice=20;
     public Map<String,Integer> ammoPrices=defaultAmmoPrices();
     /** Explicit rounds per purchase; absent IDs buy one issued magazine. */
-    public Map<String,Integer> ammoUnits=new LinkedHashMap<>(Map.of("26",8,"19",3,"21",3,"30",3));
+    public Map<String,Integer> ammoUnits=new LinkedHashMap<>(Map.of("26",8,"19",3,"21",3,"30",3,"05",5));
     public Map<String,Integer> weaponDurability=new LinkedHashMap<>(Map.of("88",255,"16",255,"29",384,"31",512,"27",512,"32",384));
     public Map<String,Integer> weaponRepairPrices=new LinkedHashMap<>(Map.of("88",60,"16",90,"29",110,"31",130,"27",100,"32",110));
     public List<String> rechargeableWeapons=new ArrayList<>(List.of("27","32"));
@@ -26,14 +26,14 @@ public final class BaseDefenseConfig {
     public Map<String,Integer> primaryPrices=defaultPrimaryPrices(),secondaryPrices=new LinkedHashMap<>();
     public static Map<String,Integer> defaultPrimaryPrices(){
         var m=new LinkedHashMap<String,Integer>();
-        String[] ids={"08","01","02","09","15","17","07","13","04","06","25","26","18","24","34","19","21","30","88","16","29","31","27","32"};
-        int[] prices={180,240,240,240,270,270,300,300,390,390,390,450,600,600,600,720,720,720,360,450,660,780,600,660};
+        String[] ids={"08","01","02","09","15","17","07","13","04","06","25","26","18","24","34","19","21","30","88","16","29","31","27","32","03","22","20","14","05"};
+        int[] prices={180,240,240,240,270,270,300,300,390,390,390,450,600,600,600,720,720,720,360,450,660,780,600,660,390,450,450,600,840};
         for(int i=0;i<ids.length;i++)m.put(ids[i],prices[i]);return m;
     }
     public static Map<String,Integer> defaultAmmoPrices(){
         var m=new LinkedHashMap<String,Integer>();
-        String[] ids={"08","01","02","09","15","17","07","13","04","06","25","26","18","24","34","19","21","30"};
-        int[] prices={10,15,15,15,16,16,18,18,24,24,24,14,36,36,36,45,45,45};
+        String[] ids={"08","01","02","09","15","17","07","13","04","06","25","26","18","24","34","19","21","30","03","22","20","14","05"};
+        int[] prices={10,15,15,15,16,16,18,18,24,24,24,14,36,36,36,45,45,45,24,28,14,36,52};
         for(int i=0;i<ids.length;i++)m.put(ids[i],prices[i]);return m;
     }
     public Map<String,Integer> primaryUnlocks=new LinkedHashMap<>(),secondaryUnlocks=new LinkedHashMap<>();
@@ -108,9 +108,10 @@ public final class BaseDefenseConfig {
     /** Round missions: the kill quota and every side mission's goal, time and base reward. */
     public static final class Missions{
         public int killQuotaPercent=80,killRewardPerTarget=8;
-        public int telepathyReward=84,telepathyHoldSeconds=42,telepathyLimitSeconds=240;public double telepathyRadius=12;
-        public int blackoutReward=75,blackoutSeconds=60;
-        public int goldenReward=200,goldenSpawnSeconds=120;public double goldenHealth=333,goldenSpeedMultiplier=2.4;
+        public int telepathyReward=125,telepathyHoldSeconds=42,telepathyLimitSeconds=240;public double telepathyRadius=12;
+        public int blackoutReward=85,blackoutSeconds=60;
+        public int deliveryReward=200,safeReward=165,slotsReward=150,sideLimitSeconds=240,safeRevealSeconds=60;
+        public int goldenReward=185,goldenSpawnSeconds=120;public double goldenHealth=333,goldenSpeedMultiplier=2.4;
     }
     /** Enemy attacks beyond kind stats: burns (damage per second, x round growth), creeper blasts, arrow headshots, boss knockback. */
     public static final class Combat{
@@ -215,9 +216,10 @@ public final class BaseDefenseConfig {
             if(n<0||n>10000)throw new IllegalArgumentException("scaling: 가중치는 0~10000%");
         var ms=c.missions;
         if(ms.killQuotaPercent<1||ms.killQuotaPercent>100||ms.killRewardPerTarget<0||ms.killRewardPerTarget>100000)throw new IllegalArgumentException("missions: 킬 미션 비율 1~100%, 목표당 보상 0~100000");
-        for(int n:new int[]{ms.telepathyReward,ms.blackoutReward,ms.goldenReward})if(n<0||n>1000000)throw new IllegalArgumentException("missions: 보상은 0~1000000");
+        for(int n:new int[]{ms.telepathyReward,ms.blackoutReward,ms.goldenReward,ms.deliveryReward,ms.safeReward,ms.slotsReward})if(n<0||n>1000000)throw new IllegalArgumentException("missions: 보상은 0~1000000");
         if(ms.telepathyHoldSeconds<1||ms.telepathyHoldSeconds>ms.telepathyLimitSeconds||ms.telepathyLimitSeconds>1800||!(ms.telepathyRadius>=1&&ms.telepathyRadius<=128))
             throw new IllegalArgumentException("missions: 텔레파시 유지 1초~제한 시간, 제한 1800초 이하, 반경 1~128");
+        if(ms.sideLimitSeconds<1||ms.sideLimitSeconds>1800||ms.safeRevealSeconds<0||ms.safeRevealSeconds>=ms.sideLimitSeconds)throw new IllegalArgumentException("missions: 보조미션 제한 1~1800초, 암호 출현은 제한 시간 미만");
         if(ms.blackoutSeconds<1||ms.blackoutSeconds>1800||ms.goldenSpawnSeconds<1||ms.goldenSpawnSeconds>1800)throw new IllegalArgumentException("missions: 정전·황금 슬라임 시간은 1~1800초");
         if(!(ms.goldenHealth>=1&&ms.goldenHealth<=100000)||!(ms.goldenSpeedMultiplier>=.1&&ms.goldenSpeedMultiplier<=10))throw new IllegalArgumentException("missions: 황금 슬라임 체력 1~100000, 속도 배수 0.1~10");
         var cb=c.combat;

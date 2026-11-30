@@ -75,6 +75,7 @@ public final class BaseDefenseMatch {
     public BaseDefenseSupplies supplies(){return supplies;}
     private final BaseDefenseMissions missions;
     public BaseDefenseMissions missions(){return missions;}
+    ArenaMap missionMap(){return map;}
     public int missionReward(int base){
         int players=missionPlayers();
         var s=config.scaling;
@@ -937,6 +938,7 @@ public final class BaseDefenseMatch {
         var wanted=new HashSet<net.minecraft.world.level.ChunkPos>();if(!closed)for(var site:objectives.sites())wanted.add(new net.minecraft.world.level.ChunkPos(site.block));for(var e:enemies)wanted.add(e.chunkPosition());
         for(var facility:facilities.entities())wanted.add(facility.chunkPosition());
         for(var cargo:missions.entities())wanted.add(cargo.chunkPosition());
+        for(var pos:missions.world().positions())wanted.add(new net.minecraft.world.level.ChunkPos(pos));
         for(var old:List.copyOf(chunks))if(!wanted.contains(old)){level.getChunkSource().removeRegionTicket(TICKET,old,3,old);chunks.remove(old);}
         for(var chunk:wanted)holdChunk(chunk);
     }

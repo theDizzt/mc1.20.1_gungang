@@ -388,7 +388,8 @@ public final class LobbyManager {
         // A double-tap dash must not be dropped by the rate limit below; charges and the running dash limit it instead.
         if(action.action().equals("hermesDash")){try{HermesBoots.request(sender,Integer.parseInt(action.value()));}catch(NumberFormatException ignored){}return;}
         // Plant/defuse key: press and release must both arrive, so it bypasses the action rate limit.
-        if(action.action().equals("bomb")){var defense=MatchManager.baseDefense();if(defense!=null){if(action.value().equals("down"))try{defense.repairPack(sender);}catch(IllegalArgumentException e){sender.sendSystemMessage(Component.literal(e.getMessage()));}return;}var bomb=MatchManager.bomb();if(bomb!=null)bomb.key(sender,action.value().equals("down"));return;}
+        if(action.action().equals("bomb")){var defense=MatchManager.baseDefense();if(defense!=null){if(action.value().equals("down"))try{if(!defense.missions().world().key(sender))defense.repairPack(sender);}catch(IllegalArgumentException e){sender.sendSystemMessage(Component.literal(e.getMessage()));}return;}var bomb=MatchManager.bomb();if(bomb!=null)bomb.key(sender,action.value().equals("down"));return;}
+        if(action.action().equals("defenseCode")){var defense=MatchManager.baseDefense();if(defense!=null)defense.missions().world().code(sender,action.value(),action.target());return;}
         if(action.action().equals("emote")){Emotes.request(sender,action.value());return;}
         if(action.action().equals("prop")){if(MatchManager.propHunt()!=null)MatchManager.propHunt().action(sender,action.value());return;}
         if(action.action().equals("place")||action.action().equals("cancelplace")) { GadgetManager.action(sender,action.action());return; }

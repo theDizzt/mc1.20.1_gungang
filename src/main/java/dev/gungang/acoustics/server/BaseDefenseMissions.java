@@ -16,7 +16,7 @@ public final class BaseDefenseMissions {
                     :id.equals("blackout")?progress+"/"+target+"초":progress+"/"+target;
         }
     }
-    private static final List<String> SIDE=List.of("telepathy","blackout","golden");
+    private static final List<String> SIDE=List.of("telepathy","blackout","golden","delivery","safe","slots");
     private static final class State {
         final String id;int progress;boolean paid,failed;
         State(String id){this.id=id;}
@@ -28,11 +28,16 @@ public final class BaseDefenseMissions {
     private int wave,ticks,togetherTicks;
     private boolean active;
     private BaseDefenseSoldier golden;
+    private final BaseDefenseMissionWorld world;
+    public BaseDefenseMissionWorld world(){return world;}
+    boolean pending(String id){var s=state(id);return active&&s!=null&&!s.paid&&!s.failed;}
+    void success(String id){var s=state(id);if(pending(id)){s.progress=1;complete(s);}}
+    void fail(String id,String reason){var s=state(id);if(pending(id)){s.failed=true;match.count(null,"missionFailed:"+id,1);match.announceMission("미션 실패: "+name(id)+" · "+reason);}}
     private BaseDefenseConfig.Missions settings(){return match.config.missions;}
-    BaseDefenseMissions(BaseDefenseMatch match,ServerLevel level,BaseDefensePlan plan){this.match=match;this.level=level;}
-    // Old facility ownership hooks remain inert for legacy map files.
-    public boolean owns(BaseDefenseFacility cargo){return false;}
-    public List<BaseDefenseFacility> entities(){return List.of();}
+    BaseDefenseMissions(BaseDefenseMatch match,ServerLevel level,BaseDefensePlan plan){this.match=match;this.level=level;this.world=new BaseDefenseMissionWorld(match,this,level,plan);}
+    // The delivery crate is tracked by the same ownership and chunk lifecycle as facilities.
+    public boolean owns(BaseDefenseFacility cargo){return world.owns(cargo);}
+    public List<BaseDefenseFacility> entities(){return world.entities();}
     private List<String> selection(int wave){
         return selections.computeIfAbsent(wave,w->{
             var side=new ArrayList<>(SIDE);Collections.shuffle(side,new Random(level.random.nextLong()));
@@ -44,17 +49,17 @@ public final class BaseDefenseMissions {
     public void start(int wave){
         endWave();this.wave=wave;active=true;ticks=0;togetherTicks=0;
         for(String id:selection(wave))states.add(new State(id));
-        match.setModulesDisabled(state("blackout")!=null);
+        match.setModulesDisabled(state("blackout")!=null);world.start();
         match.announceMission("이번 라운드 미션 · "+summary());
     }
     private static String name(String id){return switch(id){
         case "round_kills"->"[01] 킬 미션";case "telepathy"->"[02] 텔레파시";
-        case "blackout"->"[03] 정전";default->"[04] 쌀슝좍 샤낭꾼";
+        case "blackout"->"[03] 정전";case "delivery"->"[05] 배달의 민족";case "safe"->"[06] 와정규의 금고";case "slots"->"[07] 강원랜드";default->"[04] 쌀슝좍 샤낭꾼";
     };}
     private int target(String id,int wave){return switch(id){case "round_kills"->match.missionQuota(wave);case "telepathy"->settings().telepathyHoldSeconds*10;case "blackout"->settings().blackoutSeconds;default->1;};}
     private int reward(String id,int wave){
         if(id.equals("round_kills"))return match.missionReward(match.missionQuota(wave)*settings().killRewardPerTarget);
-        int base=switch(id){case "telepathy"->settings().telepathyReward;case "blackout"->settings().blackoutReward;default->settings().goldenReward;};
+        int base=switch(id){case "telepathy"->settings().telepathyReward;case "blackout"->settings().blackoutReward;case "delivery"->settings().deliveryReward;case "safe"->settings().safeReward;case "slots"->settings().slotsReward;default->settings().goldenReward;};
         // Round scaling and then roster scaling both round upward, with exact integer arithmetic.
         var s=match.config.scaling;
         int roundBase=(int)(((long)base*(s.missionRoundBase+(long)s.missionRoundPer*wave)+99)/100);
@@ -66,6 +71,7 @@ public final class BaseDefenseMissions {
         return switch(id){
             case "round_kills"->"전체 몹의 "+m.killQuotaPercent+"% 처치 (올림 · 슬라임 분열 및 황금 슬라임 포함)";
             case "telepathy"->active&&ticks>limit*20&&state("telepathy")!=null&&!state("telepathy").paid?"시간 초과 · "+limit+"초 내 집결 유지 실패":"같은 송신탑 "+radius+"블록 안에 전원 집결 · "+m.telepathyHoldSeconds+"초 연속 유지 · "+limit+"초 제한";
+            case "delivery","safe","slots"->world.description(id);
             case "blackout"->"라운드 시작부터 "+m.blackoutSeconds+"초간 모든 송신탑 모듈 비활성화";
             default->golden!=null&&golden.isAlive()?"황금 슬라임 출현 · 라운드 시간 종료 전까지 처치 (못 잡으면 실패)":"종료 "+m.goldenSpawnSeconds+"초 전 황금 슬라임 출현 · 찾아서 처치";
         };
@@ -73,7 +79,7 @@ public final class BaseDefenseMissions {
     public List<View> view(int wave){
         return selection(wave).stream().map(id->{
             State s=active&&this.wave==wave?state(id):null;
-            return new View(id,name(id),s==null?0:s.progress,target(id,wave),reward(id,wave),s!=null&&s.paid,false,description(id),s!=null&&s.failed);
+            return new View(id,name(id),s==null?0:s.progress,target(id,wave),reward(id,wave),s!=null&&s.paid,id.equals("delivery")&&world.carrier()!=null,description(id),s!=null&&s.failed);
         }).toList();
     }
     public int sideReward(int wave){return selection(wave).stream().filter(id->!id.equals("round_kills")).mapToInt(id->reward(id,wave)).sum();}
@@ -81,7 +87,7 @@ public final class BaseDefenseMissions {
     /** 텔레파시 is running and not yet done: everyone should gather at one tower. */
     public boolean gathering(){State s=state("telepathy");return active&&s!=null&&!s.paid&&!s.failed&&ticks<=settings().telepathyLimitSeconds*20;}
     public boolean killDone(){State s=state("round_kills");return s!=null&&s.paid;}
-    public boolean blocksClear(){State s=state("golden");return active&&s!=null&&!s.paid&&!s.failed;}
+    public boolean blocksClear(){return List.of("golden","delivery","safe","slots").stream().anyMatch(this::pending);}
     /** The round's time ran out: every side mission not yet done fails (the golden slime leaves with it). */
     public void timeUp(){
         if(!active)return;
@@ -91,17 +97,18 @@ public final class BaseDefenseMissions {
             match.announceMission("미션 실패: "+name(s.id)+" · 라운드 시간 종료");
         }
         if(golden!=null&&!golden.isRemoved())golden.discard();
-        golden=null;
+        golden=null;world.close();
     }
     public void tick(){
         if(!active)return;
-        ticks++;
+        ticks++;world.tick(ticks);
         State telepathy=state("telepathy");
         if(telepathy!=null&&!telepathy.paid&&!telepathy.failed&&ticks<=settings().telepathyLimitSeconds*20){
             if(match.allGathered())togetherTicks++;else togetherTicks=0;
             telepathy.progress=Math.min(settings().telepathyHoldSeconds*10,togetherTicks/2);
             if(togetherTicks>=settings().telepathyHoldSeconds*20)complete(telepathy);
         }
+        if(pending("telepathy")&&ticks>settings().telepathyLimitSeconds*20)fail("telepathy","제한 시간 초과");
         State blackout=state("blackout");
         if(blackout!=null&&!blackout.paid&&!blackout.failed){
             blackout.progress=Math.min(settings().blackoutSeconds,ticks/20);
@@ -143,6 +150,6 @@ public final class BaseDefenseMissions {
     public void endWave(){
         active=false;match.setModulesDisabled(false);
         if(golden!=null&&!golden.isRemoved())golden.discard();
-        golden=null;states.clear();
+        golden=null;world.close();states.clear();
     }
 }
