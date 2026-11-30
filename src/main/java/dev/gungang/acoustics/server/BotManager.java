@@ -103,6 +103,8 @@ public final class BotManager {
     static void defenseLoadout(UUID id){var a=agent(id);if(a!=null)a.defenseLoadout();}
     /** 기지방어: copies the rounds bot {@code id} has left back into its kit. */
     static void defenseSync(UUID id){var a=agent(id);if(a!=null)a.defenseSync();}
+    /** 기지방어: rounds were added to bot {@code id}'s kit; they reach its gun (or bring the bought gun back). */
+    static void defenseAmmo(UUID id){var a=agent(id);if(a!=null)a.defenseAmmo();}
     static void damageDealt(Entity attacker,double amount){var a=agent(attacker);if(a!=null)a.damageDealt(amount);}
 
     // ---- lobby ----
@@ -178,8 +180,10 @@ public final class BotManager {
     @SubscribeEvent public static void login(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event){
         if(event.getEntity() instanceof ServerPlayer p){for(int i=0;i<PROFILES;i++)sendSkin(p,i);GungangNetwork.send(p,profilesPacket());}
     }
-    static void finish(MatchSnapshot match){
-        if(database!=null)try{database.finish(match,LobbyManager.options().experience());}
+    static void finish(MatchSnapshot match){finish(match,null);}
+    /** {@code fixed}: experience already earned per participant id (기지방어), as players get it. */
+    static void finish(MatchSnapshot match,Map<String,Integer> fixed){
+        if(database!=null)try{database.finish(match,LobbyManager.options().experience(),fixed);}
         catch(Exception e){LogUtils.getLogger().error("[GunGang] Could not save bot-db.json",e);}
         if(server!=null)ProgressionService.broadcastLevels(server);
         broadcastProfiles();

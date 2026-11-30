@@ -70,6 +70,8 @@ public final class BaseDefenseMissions {
     }
     public int sideReward(int wave){return selection(wave).stream().filter(id->!id.equals("round_kills")).mapToInt(id->reward(id,wave)).sum();}
     public int killReward(int wave){return reward("round_kills",wave);}
+    /** 텔레파시 is running and not yet done: everyone should gather at one tower. */
+    public boolean gathering(){State s=state("telepathy");return active&&s!=null&&!s.paid&&ticks<=240*20;}
     public boolean killDone(){State s=state("round_kills");return s!=null&&s.paid;}
     public boolean blocksClear(){State s=state("golden");return active&&s!=null&&!s.paid;}
     public void tick(){

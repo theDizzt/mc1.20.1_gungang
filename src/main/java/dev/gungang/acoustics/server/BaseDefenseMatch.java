@@ -80,7 +80,8 @@ public final class BaseDefenseMatch {
     int missionPlayers(){return started?rosterPlayers:Math.max(1,members.size());}
     void payMission(int amount){rewardAll(amount);}
     boolean allGathered(){
-        var present=living().stream().filter(p->!dead.contains(p.getUUID())).toList();
+        var present=new ArrayList<net.minecraft.world.entity.LivingEntity>(living().stream().filter(p->!dead.contains(p.getUUID())).toList());
+        present.addAll(livingBots());
         if(present.size()!=members.size()||present.size()!=missionPlayers())return false;
         return objectives.sites().stream().anyMatch(s->s.health>0&&present.stream().allMatch(p->p.distanceToSqr(s.position)<=144));
     }
@@ -216,7 +217,8 @@ public final class BaseDefenseMatch {
         var medic=moduleAt("medic");
         if(medic!=null&&medic.value>0){
             double r2=medic.radius*medic.radius;
-            for(var p:living())if(!dead.contains(p.getUUID())&&p.getHealth()<p.getMaxHealth()&&objectives.sites().stream().anyMatch(s->s.health>0&&p.distanceToSqr(s.position)<=r2)){
+            var everyone=new ArrayList<net.minecraft.world.entity.LivingEntity>(living());everyone.addAll(livingBots());
+            for(var p:everyone)if(!dead.contains(p.getUUID())&&p.getHealth()<p.getMaxHealth()&&objectives.sites().stream().anyMatch(s->s.health>0&&p.distanceToSqr(s.position)<=r2)){
                 p.heal((float)medic.value);
                 if(elapsed%40==0)level.sendParticles(ParticleTypes.HEART,p.getX(),p.getY()+2,p.getZ(),1,.2,.1,.2,0);
             }
@@ -225,7 +227,7 @@ public final class BaseDefenseMatch {
     /** Every tick of a night: 보급 전문가 and the 수신료 broadcast. */
     private void modulesInWave(){
         var supply=moduleAt("supply");
-        if(supply!=null&&++supplyClock>=Math.max(20,(int)Math.round(supply.interval*20))){supplyClock=0;for(var p:living())if(!dead.contains(p.getUUID()))giveMagazine(p);}
+        if(supply!=null&&++supplyClock>=Math.max(20,(int)Math.round(supply.interval*20))){supplyClock=0;for(var p:living())if(!dead.contains(p.getUUID()))giveMagazine(p);for(var bot:livingBots())botMagazine(bot.getUUID());}
         var fee=moduleAt("broadcast_fee");
         if(fee!=null&&++feeClock>=Math.max(10,(int)Math.round(fee.interval*20))){feeClock=0;broadcastFee(fee);}
     }
@@ -237,6 +239,15 @@ public final class BaseDefenseMatch {
         if(index<0)return;
         addAmmo(p,index,unit(weapons[index]));count(p.getUUID(),"moduleMagazines",1);
         p.displayClientMessage(Component.literal("보급 전문가 · "+weapons[index].name()+" 탄창 +1"),true);
+    }
+    /** 보급 전문가 for a bot: one magazine for its bought primary (or bought secondary gun). */
+    private void botMagazine(UUID id){
+        var k=botKits.get(id);if(k==null)return;
+        int index=k.primary!=null?0:k.secondary!=null&&BaseDefenseSupplies.product(k.secondary.id())==null?1:-1;if(index<0)return;
+        BotManager.defenseSync(id);
+        var w=index==0?k.primary:k.secondary;
+        k.ammo[index*2+1]=(int)Math.min(Integer.MAX_VALUE,(long)k.ammo[index*2+1]+unit(w));count(id,"moduleMagazines",1);
+        BotManager.defenseAmmo(id);
     }
     /** TV가 없어도 납부하는 수신료의 가치: every standing tower lasers random enemies in its radius. */
     private void broadcastFee(BaseDefenseConfig.ModuleLevel fee){
@@ -290,8 +301,8 @@ public final class BaseDefenseMatch {
     // ---- TAB statistics: damage to enemies, healing, assist credit ----
     private final Map<BaseDefenseSoldier,Set<UUID>> attackers=new WeakHashMap<>();
     /** Damage a participant dealt to an enemy, capped by the health it had left. */
-    public void damaged(ServerPlayer p,BaseDefenseSoldier enemy,float amount){
-        if(!participant(p)||amount<=0)return;
+    public void damaged(net.minecraft.world.entity.LivingEntity p,BaseDefenseSoldier enemy,float amount){
+        if(!member(p)||amount<=0)return;
         float actual=Math.min(amount,Math.max(0,enemy.getHealth()));if(actual<=0)return;
         count(p.getUUID(),"damageMilli",Math.round(actual*1000));attackers.computeIfAbsent(enemy,e->new HashSet<>()).add(p.getUUID());
     }
@@ -316,8 +327,8 @@ public final class BaseDefenseMatch {
         return true;
     }
     /** Health a participant regained (capped by what was missing). */
-    public void healed(ServerPlayer p,float amount){
-        if(!participant(p)||!p.isAlive()||p.isSpectator())return;
+    public void healed(net.minecraft.world.entity.LivingEntity p,float amount){
+        if(!member(p)||!p.isAlive()||p.isSpectator())return;
         float actual=Math.min(amount,p.getMaxHealth()-p.getHealth());if(actual>0)count(p.getUUID(),"healMilli",Math.round(actual*1000));
     }
     /**
@@ -460,6 +471,7 @@ public final class BaseDefenseMatch {
         stats.sort(Comparator.comparingInt(Stat::kills).reversed().thenComparing(Comparator.comparingDouble(Stat::damage).reversed()));
         var markers=new ArrayList<Marker>();
         for(var p:living())markers.add(new Marker(p.getUUID().toString(),p.getX(),p.getZ(),p.getYRot()));
+        for(var b:livingBots())markers.add(new Marker(b.getUUID().toString(),b.getX(),b.getZ(),b.getYRot()));
         var foes=new ArrayList<Enemy>();
         for(var e:enemies)if(e.isAlive()&&!e.isRemoved()&&foes.size()<200)foes.add(new Enemy(e.getX(),e.getZ(),e.kind().boss()));
         return new View(objectives.sites().stream().map(s->new SiteView(s.index,Math.max(0,s.health),s.maximum,s.position.x,s.position.z)).toList(),
@@ -551,12 +563,27 @@ public final class BaseDefenseMatch {
     }
     /** Live soldiers, for the defending bots' perception. */
     List<BaseDefenseSoldier> soldiers(){return enemies.stream().filter(e->e.isAlive()&&!e.isRemoved()).toList();}
-    private static final double GUARD_RADIUS=12;
-    /** The defending bots' mission: hold the base, contested while a soldier is inside the guard radius. */
-    BotObjective botObjective(){
-        var base=base();
-        boolean attacked=enemies.stream().anyMatch(e->e.isAlive()&&e.distanceToSqr(base)<GUARD_RADIUS*GUARD_RADIUS);
-        return BotObjective.guard(base,GUARD_RADIUS,attacked);
+    /** Bots defend within this many blocks of a tower. */
+    private static final double GUARD_RADIUS=32;
+    /** 텔레파시: bots gather this close to the meeting tower (the mission counts 12 blocks). */
+    private static final double GATHER_RADIUS=8;
+    /**
+     * The defending bots' mission. While 텔레파시 runs, everyone meets at one tower: the one the living players are
+     * already closest to (all together), so the bots join them. Otherwise the bots spread over the standing towers by
+     * slot and guard each within {@link #GUARD_RADIUS}, contested while a soldier is inside.
+     */
+    BotObjective botObjective(int slot){
+        var live=objectives.sites().stream().filter(s->s.health>0).toList();
+        if(live.isEmpty())return BotObjective.guard(base(),GUARD_RADIUS,true);
+        if(missions.gathering()){
+            var humans=living().stream().filter(p->!dead.contains(p.getUUID())).toList();
+            var meet=live.stream().min(Comparator.comparingDouble(s->humans.isEmpty()?s.position.distanceToSqr(base()):humans.stream().mapToDouble(p->p.distanceToSqr(s.position)).sum())).get();
+            return new BotObjective("텔레파시 집결",new net.minecraft.world.phys.AABB(meet.position,meet.position).inflate(GATHER_RADIUS),meet.position,GATHER_RADIUS,
+                    BotObjective.Stance.CONTEST,true,"송신탑 "+meet.name()+" 집결",BotObjective.Act.NONE,null);
+        }
+        var site=live.get(Math.floorMod(slot,live.size()));
+        boolean attacked=enemies.stream().anyMatch(e->e.isAlive()&&e.distanceToSqr(site.position)<GUARD_RADIUS*GUARD_RADIUS);
+        return BotObjective.guard(site.position,GUARD_RADIUS,attacked);
     }
     public void add(ServerPlayer p){
         record.add(p);
@@ -625,7 +652,8 @@ public final class BaseDefenseMatch {
      */
     private boolean allDown(){
         if(!started||resting)return false;
-        var online=players();if(online.isEmpty()||!online.stream().allMatch(p->dead.contains(p.getUUID())))return false;
+        var online=new ArrayList<UUID>(players().stream().map(ServerPlayer::getUUID).toList());online.addAll(botIds());
+        if(online.isEmpty()||!online.stream().allMatch(dead::contains))return false;
         int now=server.getTickCount();
         return disconnected.entrySet().stream().noneMatch(e->now<e.getValue()&&!dead.contains(e.getKey()));
     }
@@ -808,6 +836,10 @@ public final class BaseDefenseMatch {
             experience.merge(p.getUUID(),xp,Integer::sum);count(p.getUUID(),"experience",xp);
             p.sendSystemMessage(Component.literal("웨이브 "+wave+" 경험치 +"+xp+(finalWave?" (전 웨이브 클리어 +"+clearXp()+" 포함)":"")+" · 누적 "+experience.get(p.getUUID())));
         }
+        for(var id:botIds()){
+            int xp=waveXp()+performance(waveKills.getOrDefault(id,0),best,dead.contains(id),performanceXp())+(finalWave?clearXp():0);
+            experience.merge(id,xp,Integer::sum);count(id,"experience",xp);
+        }
         waveKills.clear();
     }
     /** Experience earned in this match by player id, given out by ProgressionService at the end whatever the outcome. */
@@ -828,7 +860,8 @@ public final class BaseDefenseMatch {
         wave++;resting=true;remaining=PREPARATION_SECONDS*20;MapEnvironment.override(6000L);
         announce("낮 · 60초 준비 · 무기와 시설을 정비하세요.");
         for(var p:players()){if(dead.remove(p.getUUID()))LobbyManager.reviveDefense(p);else if(!p.isSpectator()){p.setHealth(p.getMaxHealth());equip(p);}}
-        dead.clear();
+        for(var bot:livingBots()){bot.setHealth(bot.getMaxHealth());BotManager.defenseLoadout(bot.getUUID());}
+        dead.clear(); // dead bots respawn on their next tick
     }
     private Vec3 base(){return objectives.nearest(plan.base().vector()).position;}
     private Vec3 base(ServerPlayer p){return objectives.nearest(p.position()).position;}
@@ -959,9 +992,10 @@ public final class BaseDefenseMatch {
         // whoever or whatever killed it (players, bots, turrets, the map); players also get it in their own stats.
         int reward=bounty(enemy.reward());
         earn(reward);kills++;totalKills++;
-        if(killer instanceof ServerPlayer player&&participant(player)){
-            waveKills.merge(player.getUUID(),1,Integer::sum);
-            count(player.getUUID(),"kills",1);count(player.getUUID(),"killIncome",reward);count(player.getUUID(),"kills:"+enemy.kind().name().toLowerCase(Locale.ROOT),1);
+        if(killer instanceof net.minecraft.world.entity.LivingEntity living&&member(living)){
+            waveKills.merge(living.getUUID(),1,Integer::sum);
+            count(living.getUUID(),"kills",1);count(living.getUUID(),"killIncome",reward);count(living.getUUID(),"kills:"+enemy.kind().name().toLowerCase(Locale.ROOT),1);
+            if(living instanceof BotEntity)count(null,"botKills",1);
         }else if(killer!=null&&BotManager.identity(killer.getUUID()))count(null,"botKills",1);
         else count(null,"otherKills",1);
         count(null,"killIncome",reward);
@@ -1094,6 +1128,20 @@ public final class BaseDefenseMatch {
     private final Map<UUID,BotKit> botKits=new HashMap<>();
     /** A defending AI bot of this match. */
     boolean botMember(UUID id){return id!=null&&BotManager.roster().stream().anyMatch(a->a.id.equals(id)&&a.team.equals("ALPHA"));}
+    /** A participating player or defending bot: bots are members like players (head count, money, stats, XP). */
+    private boolean member(net.minecraft.world.entity.LivingEntity e){return e instanceof ServerPlayer p?participant(p):e instanceof BotEntity&&members.contains(e.getUUID());}
+    /** Joins a defending bot as a player joins: starting money, stats, experience. */
+    public void addBot(UUID id,String name){
+        record.add(id,name);
+        if(members.add(id)){earn(config.startingMoney);count(id,"startingContribution",config.startingMoney);}
+    }
+    /** Defending bots alive in the match's level and not out for the wave. */
+    private List<BotEntity> livingBots(){
+        return BotManager.entities().stream().filter(b->b.level()==level&&members.contains(b.getUUID())&&!dead.contains(b.getUUID())).toList();
+    }
+    private List<UUID> botIds(){return BotManager.roster().stream().map(a->a.id).filter(members::contains).toList();}
+    /** A defending bot died: like a player, it stays out until the wave ends. */
+    public void botDied(UUID id){if(!members.contains(id))return;count(id,"deaths",1);if(started&&!resting)dead.add(id);}
     boolean defaultWeapon(Loadouts.Weapon w){return w==null||defaultPrimary!=null&&defaultPrimary.id().equals(w.id());}
     private static boolean hasRounds(int[] state,int index){return state[index*2]!=0||state[index*2+1]>0;}
     /** The primary a bot carries: its bought gun while it has rounds left, otherwise the laser pistol. */
@@ -1275,6 +1323,7 @@ public final class BaseDefenseMatch {
         debugRequireStarted();if(number<1||number>WAVES)throw new IllegalArgumentException("웨이브는 1~"+WAVES+"입니다.");
         clearEnemies();missions.endWave();wave=number;resting=true;remaining=1;
         for(var p:players())if(dead.remove(p.getUUID()))LobbyManager.reviveDefense(p);
+        dead.removeAll(botIds());
         return "웨이브 "+number+"/"+WAVES+"로 이동합니다.";
     }
     public String debugMoney(long amount){teamMoney=Math.max(0,teamMoney+amount);return "팀 자금 $"+teamMoney;}
@@ -1289,7 +1338,7 @@ public final class BaseDefenseMatch {
         var site=sites.get(index);objectives.set(site,value);health=objectives.health();
         return "송신탑 "+site.name()+" 체력 "+site.health+"/"+site.maximum;
     }
-    public String debugRevive(){int n=0;for(var p:players())if(dead.remove(p.getUUID())){LobbyManager.reviveDefense(p);n++;}return n+"명을 부활시켰습니다.";}
+    public String debugRevive(){int n=0;for(var p:players())if(dead.remove(p.getUUID())){LobbyManager.reviveDefense(p);n++;}for(var id:botIds())if(dead.remove(id))n++;return n+"명을 부활시켰습니다.";}
     private void clearEnemies(){
         count(null,"unspawned",pending.size());pending.clear();splitStages.clear();burns.clear();
         for(var arrow:level.getEntitiesOfClass(BaseDefenseArrow.class,new net.minecraft.world.phys.AABB(base(),base()).inflate(4096)))arrow.discard();

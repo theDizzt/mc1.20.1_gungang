@@ -16,7 +16,9 @@ public final class BaseDefenseRecord {
     private final Map<UUID,Player> players=new LinkedHashMap<>();
     private final Map<Integer,Map<String,Long>> waves=new TreeMap<>();
     private boolean saved;
-    public void add(ServerPlayer p){players.computeIfAbsent(p.getUUID(),id->new Player()).name=p.getGameProfile().getName();}
+    public void add(ServerPlayer p){add(p.getUUID(),p.getGameProfile().getName());}
+    /** A participant by id and name (a defending AI bot has no ServerPlayer). */
+    public void add(UUID id,String name){players.computeIfAbsent(id,key->new Player()).name=name;}
     public void count(UUID id,int wave,String key,long amount){
         if(amount==0)return;
         if(id!=null){var p=players.get(id);if(p==null)return;p.counters.merge(key,amount,Long::sum);}
