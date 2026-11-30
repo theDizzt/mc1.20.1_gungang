@@ -105,7 +105,25 @@ final class BaseDefenseEditor {
         fields.put(prefix,new Field(LABELS.getOrDefault(leaf,leaf),value,false));
     }
     static void entries(List<WeaponPatch.Entry> entries,Loadouts loadouts)throws Exception{
-        for(var e:pages(BaseDefenseConfig.load(),loadouts).entrySet())entries.add(new WeaponPatch.Entry(e.getKey(),e.getValue().name(),"기지방어",null,100,WeaponPatch.DEFENSE));
+        // Grouped by category (the screen lists them as collapsible headers); categories appear in the order of their first page.
+        var grouped=new LinkedHashMap<String,List<WeaponPatch.Entry>>();
+        for(var e:pages(BaseDefenseConfig.load(),loadouts).entrySet())
+            grouped.computeIfAbsent(category(e.getKey()),k->new ArrayList<>()).add(new WeaponPatch.Entry(e.getKey(),e.getValue().name(),category(e.getKey()),null,100,WeaponPatch.DEFENSE));
+        for(var list:grouped.values())entries.addAll(list);
+    }
+    /** The list category a page belongs to. */
+    private static String category(String id){
+        if(id.startsWith("enemy_"))return "몬스터";
+        if(id.startsWith("round_"))return "웨이브 출현표";
+        if(id.startsWith("module_"))return "모듈";
+        if(id.startsWith("supply_"))return "보급품";
+        if(id.startsWith("weapon_"))return "주무기";
+        if(id.startsWith("secondary_"))return "보조무기";
+        return switch(id){
+            case "general","rewards","experience","facilities"->"경제·보상";
+            case "enemies","combat"->"몬스터";
+            default->"경기 진행";
+        };
     }
     static WeaponPatch.View view(List<WeaponPatch.Entry> entries,String requested,String message,String error,Loadouts loadouts)throws Exception{
         var pages=pages(BaseDefenseConfig.load(),loadouts);String id=pages.containsKey(requested)?requested:"general";var page=pages.get(id);

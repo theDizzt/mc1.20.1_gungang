@@ -35,8 +35,8 @@ public final class BaseDefenseRoster {
     private static final Object[][] DEFAULT_TABLE={
         {"ZOMBIE",16},
         {"ZOMBIE",24},
-        {"ZOMBIE",16,"PLAIN_SKELETON",8},
-        {"ZOMBIE",8,"PLAIN_SKELETON",16},
+        {"ZOMBIE",16,"PLAIN_SKELETON",4},
+        {"ZOMBIE",12,"PLAIN_SKELETON",8},
         {"ZOMBIE",16,"SLIME",4},
         {"ZOMBIE",8,"PLAIN_SKELETON",8,"SLIME",3},
         {"ZOMBIE",12,"PLAIN_SKELETON",12,"SLIME",2},
