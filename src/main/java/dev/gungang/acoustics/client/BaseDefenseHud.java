@@ -33,8 +33,8 @@ final class BaseDefenseHud {
             int shake=hit<.2f?Math.round((float)Math.sin(hit*90)*(1-hit/.2f)*1.5f):0;
             int bx=x+shake;
             // Outline: a black frame, then the tower colour dimmed as an inner edge.
-            g.fill(bx-1,BAR_Y-1,bx+part+1,BAR_Y+BAR_H+1,0xFF000000);
-            g.fill(bx,BAR_Y,bx+part,BAR_Y+BAR_H,0xD0141B23);
+            g.fill(bx-1,BAR_Y-1,bx+part+1,BAR_Y+BAR_H+1,0x80000000);
+            g.fill(bx,BAR_Y,bx+part,BAR_Y+BAR_H,0x60141B23);
             // Trailing damage: the lost share lingers in light red, then drains towards the real value.
             int fillEnd=bx+Math.round(part*share),ghostEnd=bx+Math.round(part*anim.ghost);
             if(ghostEnd>fillEnd)g.fill(fillEnd,BAR_Y,ghostEnd,BAR_Y+BAR_H,0xFFFFB0A0);
@@ -48,16 +48,14 @@ final class BaseDefenseHud {
             int textColor=site.health()>0?0xFFFFFFFF:0xFF9A9A9A;
             var font=Minecraft.getInstance().font;
             var big=HudText.gungang("["+(char)('A'+site.index())+"] "+site.health());var small=HudText.gungang("/"+site.maximum());
-            float bigW=font.width(big)*.85f,smallW=font.width(small)*.6f,start=bx+part/2f-(bigW+smallW)/2;
+            float bigW=font.width(big)*.85f,smallW=font.width(small)*.72f,start=bx+part/2f-(bigW+smallW)/2;
             text(g,big,start,BAR_Y+.7f,.85f,textColor,-1);
-            text(g,small,start+bigW,BAR_Y+2.8f,.6f,(textColor&0x00FFFFFF)|0xC0000000,-1);
+            text(g,small,start+bigW,BAR_Y+1.9f,.72f,(textColor&0x00FFFFFF)|0xC0000000,-1);
         }
         ANIMS.keySet().removeIf(index->sites.stream().noneMatch(s->s.index()==index));
         int chanceMax=dev.gungang.acoustics.server.BaseDefenseObjectives.chanceLimit(sites.size());
         int chances=Math.max(0,chanceMax-(int)sites.stream().filter(s->s.health()<=0).count());
-        g.fill(L,13,L+48,40,0xD0141B23);
-        outline(g,L,13,48,27,chances>0?0xFF6CA4B8:0xFFFF6A6A);
-        text(g,HudText.gungang("기회 "+chances+"/"+chanceMax),L+24,16,.65f,chances>0?0xFFB7E9FF:0xFFFF6A6A,0);
+        text(g,HudText.gungang("기회 "+chances+"/"+chanceMax),L+24,15,.8f,chances>0?0xFFB7E9FF:0xFFFF6A6A,0);
         int slotWidth=12,slotGap=4,slotsX=L+24-(chanceMax*slotWidth+(chanceMax-1)*slotGap)/2;
         for(int i=0;i<chanceMax;i++){
             int slotX=slotsX+i*(slotWidth+slotGap);
@@ -67,12 +65,12 @@ final class BaseDefenseHud {
         MatchTimerHud.drawAt(g,state,0,16,true);
         // Left of the clock: enemies on the field and total kills, each a small label over its number.
         FIELD.set(view.field(),now);KILLED.set(view.killed(),now);MONEY.set(view.money(),now);ROUND.set(view.wave(),now);
-        text(g,HudText.gungang("필드 위 몹"),-100,15,.55f,0xFFAAA99E,0);
-        text(g,HudText.gungang("총 처치"),-64,15,.55f,0xFFAAA99E,0);
+        text(g,HudText.gungang("필드 위 몹"),-100,14,.72f,0xFFAAA99E,0);
+        text(g,HudText.gungang("총 처치"),-64,14,.72f,0xFFAAA99E,0);
         pop(g,HudText.gungang(String.valueOf(view.field())),-100,26,1.05f,FIELD,now,0xFFE9E5D8,0xFFFF8A6A);
         pop(g,HudText.gungang(String.valueOf(view.killed())),-64,26,1.05f,KILLED,now,0xFFE9E5D8,0xFF7BE08A);
         // Right of the clock: the team's money, large, flashing green/red on income/spending with a rising delta.
-        text(g,HudText.gungang("팀 자금"),60,13,.55f,0xFFAAA99E,-1);
+        text(g,HudText.gungang("팀 자금"),60,12,.72f,0xFFAAA99E,-1);
         pop(g,HudText.gungang("$"+String.format(java.util.Locale.ROOT,"%,d",view.money())),60,20,1.45f,MONEY,now,0xFFFFD25A,MONEY.delta>=0?0xFF7BE08A:0xFFFF6A6A,-1);
         float age=MONEY.age(now);
         if(MONEY.delta!=0&&age<1.1f){
@@ -80,7 +78,7 @@ final class BaseDefenseHud {
             var delta=HudText.gungang((MONEY.delta>0?"+$":"-$")+String.format(java.util.Locale.ROOT,"%,d",Math.abs(MONEY.delta)));
             text(g,delta,62,12-age*10,.7f,(alpha<<24)|(MONEY.delta>0?0x7BE08A:0xFF6A6A),-1);
         }
-        pop(g,HudText.gungang("ROUND "+view.wave()+"/"+view.waves()+(view.resting()?" · 준비":"")),0,34,.6f,ROUND,now,0xFFFFFFFF,0xFFFFD84A);
+        pop(g,HudText.gungang("ROUND "+view.wave()+"/"+view.waves()+(view.resting()?" · 준비":"")),0,34,.75f,ROUND,now,0xFFFFFFFF,0xFFFFD84A);
         g.pose().popPose();
         roster(g,view);
         return top+Math.round(46*scale);
@@ -153,7 +151,7 @@ final class BaseDefenseHud {
         float scale=SIDE;int sw=Math.round(width*scale),sh=Math.round(height*scale);
         int x=g.guiWidth()-4-sw,y=Math.max(4,(g.guiHeight()-sh)/2);
         g.pose().pushPose();g.pose().translate(x,y,0);g.pose().scale(scale,scale,1);
-        g.fill(0,0,width,height,0x90141511);g.fill(0,0,width,12,0xB0141511);g.fill(0,12,width,13,0xFFD0B75E);
+        g.fill(0,0,width,height,0x60141511);g.fill(0,0,width,12,0x80141511);g.fill(0,12,width,13,0xFFD0B75E);
         g.drawString(font,title,5,2,0xFFFFFFFF,false);
         int ly=16;
         for(var l:lines){

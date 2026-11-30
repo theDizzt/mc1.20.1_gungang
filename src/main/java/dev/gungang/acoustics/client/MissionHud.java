@@ -42,7 +42,7 @@ final class MissionHud {
         for(var line:lines)textWidth=Math.max(textWidth,font.width(line));
         textWidth=Math.min(textWidth,Math.max(60,width/2-2*PAD));
         int h=HEIGHT+missions.size()*25,w=textWidth+2*PAD,x=width-8-w;
-        ShooterHud.card(g,x,TOP,w,h,ShooterHud.EDGE,ShooterHud.SURFACE,0xFFD0B75E);
+        ShooterHud.card(g,x,TOP,w,h,0xA055564C,0x70141511,0xFFD0B75E);
         g.drawString(font,"MISSION",x+PAD,TOP+3,0xFFFFD84A,false);
         g.drawString(font,mode,x+PAD+font.width("MISSION")+6,TOP+3,0xFFB8BCC4,false);
         g.drawString(font,main,x+PAD,TOP+13,0xFFF2F2EA,false);
