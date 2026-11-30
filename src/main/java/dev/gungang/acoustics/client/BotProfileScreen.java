@@ -42,6 +42,8 @@ final class BotProfileScreen extends ArenaScreen {
         int w=body()-24;
         closeButton(gridLeft()+w-80,height-48,80,22);
         button(Lang.tr("← 대기실"),gridLeft()+w-80-6-80,height-48,80,22,true,MUTED,this::onClose);
+        // Removes this lobby bot outright, as the lobby's "선택한 봇 제거" does.
+        colorButton(Lang.tr("봇 제거"),gridLeft(),height-48,80,22,true,0xFFCC3333,()->{LobbyClient.action("botRemove","",bot);minecraft.setScreen(parent);});
     }
     private ProfileView at(double x,double y){
         var list=BotProfilesClient.profiles();int cw=cardWidth(),ch=cardHeight();

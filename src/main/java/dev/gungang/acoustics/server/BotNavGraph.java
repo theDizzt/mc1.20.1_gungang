@@ -105,6 +105,12 @@ final class BotNavGraph {
         return volume(r)>MAX_CELLS||r[4]<r[1]?null:r;
     }
     private static long volume(int[] r){return (long)(r[3]-r[0]+1)*(r[4]-r[1]+1)*(r[5]-r[2]+1);}
+    /** The map's playable area as {minX, minZ, maxX, maxZ} in blocks (the preview area, or a box around both spawns). */
+    static int[] area(ArenaMap arena){
+        var p=arena.previewArea();if(p!=null)return new int[]{p.minX(),p.minZ(),p.maxX(),p.maxZ()};
+        var a=arena.alphaSpawn();var b=arena.bravoSpawn();
+        return new int[]{Mth.floor(Math.min(a.x(),b.x()))-48,Mth.floor(Math.min(a.z(),b.z()))-48,Mth.floor(Math.max(a.x(),b.x()))+48,Mth.floor(Math.max(a.z(),b.z()))+48};
+    }
 
     // ---- scan ----
     private void build(ServerLevel level){

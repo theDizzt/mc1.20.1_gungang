@@ -333,12 +333,29 @@ public final class BotManager {
         LogUtils.getLogger().error("[GunGang] Bots suspended; use /gungang bot status and /gungang bot on after fixing the cause",error);
         if(server!=null)for(var p:server.getPlayerList().getPlayers())if(p.hasPermissions(2))p.sendSystemMessage(Component.literal("[GunGang] 봇 중지: "+fault));
     }
+    /**
+     * Keeps the whole map loaded while bots play. A bot only holds the chunks around itself, so far from every player
+     * a path toward a goal more than a few chunks away ran into unloaded ground, failed, and the bot stood still.
+     * Loaded only (not ticking), refreshed every second, released on its own a few seconds after the bots stop.
+     */
+    private static final net.minecraft.server.level.TicketType<net.minecraft.world.level.ChunkPos> ARENA_CHUNKS=
+            net.minecraft.server.level.TicketType.create("gungang_bot_arena",Comparator.comparingLong(net.minecraft.world.level.ChunkPos::toLong),60);
+    private static final int ARENA_CHUNK_LIMIT=1600;
+    private static void holdArena(ServerLevel level,ArenaMap arena){
+        if(level==null||arena==null)return;
+        int[] r=BotNavGraph.area(arena);
+        int x0=r[0]>>4,z0=r[1]>>4,x1=r[2]>>4,z1=r[3]>>4;
+        if((long)(x1-x0+1)*(z1-z0+1)>ARENA_CHUNK_LIMIT)return; // an unbounded map: bots keep only their own chunks
+        var source=level.getChunkSource();
+        for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){var chunk=new net.minecraft.world.level.ChunkPos(x,z);source.addRegionTicket(ARENA_CHUNKS,chunk,0,chunk);}
+    }
     static void tick(boolean running){
         if(arena==null||!added()||!fault.isEmpty())return;
         long start=System.nanoTime();
         BotMovement.newTick();
         try{
             BotNavGraph.tick(level(),arena);
+            if(server.getTickCount()%20==0)holdArena(level(),arena);
             var scheduled=BotPathSchedule.order(agents,server.getTickCount());
             for(var a:scheduled){
                 long begin=System.nanoTime();BotPathSchedule.begin(a);
