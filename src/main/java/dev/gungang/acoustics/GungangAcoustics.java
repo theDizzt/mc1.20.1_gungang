@@ -28,6 +28,7 @@ public final class GungangAcoustics {
         dev.gungang.acoustics.server.EscortBlocks.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
         dev.gungang.acoustics.server.GungangCreativeTabs.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
         dev.gungang.acoustics.server.GimmickBlocks.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
+        dev.gungang.acoustics.server.BaseDefenseMissionEvents.registerTacz();
         dev.gungang.acoustics.server.GimmickEvents.registerTacz();
         dev.gungang.acoustics.server.StationBlocks.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
         dev.gungang.acoustics.server.GadgetItems.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
@@ -36,6 +37,7 @@ public final class GungangAcoustics {
         dev.gungang.acoustics.server.SecondaryRuntime.registerTacz();
         dev.gungang.acoustics.server.M95.registerTacz();
         dev.gungang.acoustics.server.BotManager.registerTacz();
+        dev.gungang.acoustics.server.BaseDefenseDurability.registerTacz();
         dev.gungang.acoustics.server.SafeZones.registerTacz();
         dev.gungang.acoustics.server.SpawnGateProtection.registerTacz();
     }

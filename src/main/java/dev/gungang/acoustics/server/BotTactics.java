@@ -135,7 +135,8 @@ final class BotTactics {
         Action best=action;float bestScore=Float.NEGATIVE_INFINITY,current=0;
         for(var candidate:Action.values()) {
             float score=score(candidate,s);
-            if(candidate==Action.RALLY&&rally&&s.visible()==0&&!s.underFire()&&s.health()>=.5f&&!s.reloading()&&s.ammo()>=.15f)score=58;
+            // A teammate's newest marker is an order: above any mission pull (contest 66), below fights and reloads.
+            if(candidate==Action.RALLY&&rally&&s.visible()==0&&!s.underFire()&&s.health()>=.5f&&!s.reloading()&&s.ammo()>=.15f)score=70;
             if(candidate==Action.OBJECTIVE)score=objective;
             // Losing sight of the enemy on the way into cover must not cancel a needed reload.
             if(candidate==Action.COVER&&action==Action.COVER&&s.visible()==0&&(s.reloading()||s.ammo()<.5f))

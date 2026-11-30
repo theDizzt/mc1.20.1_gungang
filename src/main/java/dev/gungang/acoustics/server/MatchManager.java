@@ -110,6 +110,8 @@ public final class MatchManager {
         if(freeForAll!=null)for(var p:s.getPlayerList().getPlayers())if(java.util.Set.of("ALPHA","BRAVO").contains(LobbyManager.team(p.getUUID())))freeForAll.add(p);
         server=s; map=arena; ledger=new MatchLedger(); capture=new CaptureGame(); ticks=0; running=false;
         if(baseDefense!=null)for(var p:s.getPlayerList().getPlayers())if(LobbyManager.team(p.getUUID()).equals("ALPHA"))baseDefense.add(p);
+        // Defending bots take part as players do: head count, starting money, stats and experience.
+        if(baseDefense!=null)for(var id:BotManager.lobbyIds())if(BotManager.team(id).equals("ALPHA"))baseDefense.addBot(id,BotManager.name(id));
         normandy=arena.normandy()==null?null:new NormandyGame(arena.normandy(),LobbyManager.options().game().normandyTicks(arena.normandy()));
         bomb=arena.bomb()==null?null:new BombMatch(s,arena);
         escort=escortRoute==null?null:new EscortMatch(s,arena,escortRoute);
@@ -134,7 +136,7 @@ public final class MatchManager {
             baseDefense.tick(running);
             // Defending AI bots, after the match tick (which may have just finished the match).
             if(bots&&map!=null){BotManager.tick(running);if(running&&map!=null)for(var id:BotManager.activeIds())ledger.played(id);}
-            if(map!=null&&server.getTickCount()%4==0)send(snapshot(false,"",preparationSeconds));
+            if(map!=null&&server.getTickCount()%2==0)send(snapshot(false,"",preparationSeconds));
             return;
         }
         if(bots){BotManager.tick(running);if(map==null)return;if(running)for(var id:BotManager.activeIds())ledger.played(id);}
@@ -274,7 +276,7 @@ public final class MatchManager {
         var result=snapshot(true,winner,0); var ended=ZonedDateTime.now();
         BotLearning.matchEnd(winner,alphaScore(),bravoScore());
         BotManager.close();
-        BotManager.finish(result);
+        BotManager.finish(result,baseDefense==null?null:baseDefense.experience());
         ProgressionService.finish(server,result,baseDefense==null?null:baseDefense.experience());
         LogUtils.getLogger().info("[GunGang] MATCH END date={} started={} map={} ({}) dimension={} winner={} score={}:{} playTime={}",ended,started,map.name(),map.id(),map.dimension(),winner,alphaScore(),bravoScore(),format(ticks/20));
         try {
@@ -363,6 +365,7 @@ public final class MatchManager {
             for(var player:server.getPlayerList().getPlayers())player.sendSystemMessage(message);
         }
         ledger.death(bot,killer,server.getTickCount(),deathmatch!=null);
+        if(baseDefense!=null)baseDefense.botDied(bot);
         if(freeForAll!=null)freeForAll.death(bot,killer);
         BotManager.died(bot,killer);
         if(bomb!=null){bomb.botDied(bot);BotManager.bench(bot);return;} // out until the next round, like an eliminated player
@@ -380,7 +383,7 @@ public final class MatchManager {
     /** The mission bots of {@code team} work toward in the running mode, or null (team deathmatch). */
     static BotObjective botObjective(String team,int slot){
         if(map==null||!bots||deathmatch!=null||freeForAll!=null)return null;
-        if(baseDefense!=null)return baseDefense.botObjective();
+        if(baseDefense!=null)return baseDefense.botObjective(slot);
         if(bomb!=null)return bomb.game.phase()==BombGame.Phase.PREPARING||bomb.activePlay()?bomb.objective(team,slot):null;
         if(escort!=null) {
             if(!escort.game.winner.isEmpty())return null;

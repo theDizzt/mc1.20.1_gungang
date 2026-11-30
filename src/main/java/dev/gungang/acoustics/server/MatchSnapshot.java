@@ -37,6 +37,8 @@ public record MatchSnapshot(boolean active, boolean result, String map, String p
     }
     public record Row(String id, String name, String team, int kills, int deaths, int assists, double damage, int playSeconds,
                       int score,int color,int protectionTicks,int protectionTotal,String skin) {
+        /** The same row with no kills or deaths: 기지방어 adds neither to career records. */
+        public Row withoutKillsDeaths(){return new Row(id,name,team,0,0,assists,damage,playSeconds,score,color,protectionTicks,protectionTotal,skin);}
         public Row(String id,String name,String team,int kills,int deaths,int assists,double damage,int playSeconds,int score,int color,int protectionTicks,int protectionTotal){
             this(id,name,team,kills,deaths,assists,damage,playSeconds,score,color,protectionTicks,protectionTotal,"");
         }

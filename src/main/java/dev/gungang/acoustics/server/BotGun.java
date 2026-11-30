@@ -166,6 +166,7 @@ final class BotGun {
         return Math.min(15,peak);
     }
     String fire(float pitch,float yaw)throws ReflectiveOperationException{
+        if(BaseDefenseDurability.blocked(entity.getMainHandItem()))return "NO_AMMO";
         if(reloading())return "RELOADING";
         // Aiming the twin blades is their guard, which blocks every swing: bots swing them from the hip.
         api.aim.invoke(operator,!TwinBlades.is(entity.getMainHandItem()));

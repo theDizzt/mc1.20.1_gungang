@@ -143,7 +143,9 @@ public final class BotDatabase {
      * share of the team's contribution, counting the human teammates), kept here only: it never enters player-db.json
      * and players' own rewards are computed without bot rows.
      */
-    public void finish(MatchSnapshot match,ExperienceRules rules)throws IOException{
+    public void finish(MatchSnapshot match,ExperienceRules rules)throws IOException{finish(match,rules,null);}
+    /** {@code fixed}: experience already earned per participant id (기지방어 waves), used instead of the formula. */
+    public void finish(MatchSnapshot match,ExperienceRules rules,Map<String,Integer> fixed)throws IOException{
         reloadIfEdited(); // results add onto the edited records, not the ones loaded at startup
         var eligible=match.players().stream().filter(r->Set.of("ALPHA","BRAVO").contains(r.team())&&(r.playSeconds()>0||r.kills()>0||r.deaths()>0||r.damage()>0)).toList();
         Map<String,Double> totals=new HashMap<>();
@@ -152,9 +154,10 @@ public final class BotDatabase {
         for(var row:eligible){
             int slot=slot(row.id());if(slot<0)continue;
             boolean won=row.team().equals(match.winner());
-            int xp=reward?rules.reward(won,rules.contribution(row),totals.getOrDefault(row.team(),0d)):0;
+            int xp=fixed!=null?fixed.getOrDefault(row.id(),0):reward?rules.reward(won,rules.contribution(row),totals.getOrDefault(row.team(),0d)):0;
             var profile=profiles[slot];
-            update(new Profile(profile.name(),profile.skin(),profile.statistics().match(row,xp,won)));
+            // 기지방어 (fixed experience) keeps its kills and deaths out of the career totals, as for players.
+            update(new Profile(profile.name(),profile.skin(),profile.statistics().match(fixed!=null?row.withoutKillsDeaths():row,xp,won)));
         }
     }
 }

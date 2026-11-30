@@ -31,27 +31,33 @@ final class MissionHud {
         return TOP + HEIGHT + 6;
     }
 
-    /** 기지방어: the main objective, then the round's kill mission and side mission with their rewards. */
+    /** All defense missions share one list, progress display and team reward. */
     private static int defense(GuiGraphics g, int width, dev.gungang.acoustics.server.BaseDefenseMatch.View v) {
         var font = Minecraft.getInstance().font;
+        var missions = v.missions() == null ? java.util.List.<dev.gungang.acoustics.server.BaseDefenseMissions.View>of() : v.missions();
         String main = Lang.tr("송신탑을 끝까지 사수하라");
-        var kill = HudText.gungang("처치 임무 " + v.missionKills() + "/" + v.missionQuota() + (v.missionDone() ? " 완료" : " · +$" + v.missionReward()));
-        var side = HudText.gungang("보조 임무 자동 완료 · +$" + v.sideReward());
         String mode = LobbyScreen.modeName("BASE_DEFENSE");
-        int textWidth = Math.max(Math.max(font.width(main), font.width("MISSION") + 6 + font.width(mode)), Math.max(font.width(kill), font.width(side)));
-        textWidth = Math.min(textWidth, Math.max(60, width / 2 - 2 * PAD));
-        int h = HEIGHT + 22, w = textWidth + 2 * PAD, x = width - 8 - w;
-        ShooterHud.card(g, x, TOP, w, h, ShooterHud.EDGE, ShooterHud.SURFACE, 0xFFD0B75E);
-        g.drawString(font, "MISSION", x + PAD, TOP + 3, 0xFFFFD84A, false);
-        g.drawString(font, mode, x + PAD + font.width("MISSION") + 6, TOP + 3, 0xFFB8BCC4, false);
-        g.drawString(font, main, x + PAD, TOP + 13, 0xFFF2F2EA, false);
-        // Kill mission progress as a thin bar under its line.
-        g.drawString(font, kill, x + PAD, TOP + 24, v.missionDone() ? 0xFF7BE08A : 0xFFE9E5D8, false);
-        float share = v.missionQuota() <= 0 ? 0 : Math.min(1, v.missionKills() / (float) v.missionQuota());
-        g.fill(x + PAD, TOP + 33, x + PAD + textWidth, TOP + 34, 0xFF23241D);
-        g.fill(x + PAD, TOP + 33, x + PAD + Math.round(textWidth * share), TOP + 34, v.missionDone() ? 0xFF7BE08A : 0xFFD0B75E);
-        g.drawString(font, side, x + PAD, TOP + 36, 0xFF7BE08A, false);
-        return TOP + h + 6;
+        var lines = missions.stream().map(m -> HudText.gungang(m.name()+" "+m.progressText()+" · +$"+m.reward()+m.outcome())).toList();
+        int textWidth = Math.max(font.width(main), font.width("MISSION") + 6 + font.width(mode));
+        for(var line:lines)textWidth=Math.max(textWidth,font.width(line));
+        textWidth=Math.min(textWidth,Math.max(60,width/2-2*PAD));
+        int h=HEIGHT+missions.size()*25,w=textWidth+2*PAD,x=width-8-w;
+        ShooterHud.card(g,x,TOP,w,h,0xA055564C,0x70141511,0xFFD0B75E);
+        g.drawString(font,"MISSION",x+PAD,TOP+3,0xFFFFD84A,false);
+        g.drawString(font,mode,x+PAD+font.width("MISSION")+6,TOP+3,0xFFB8BCC4,false);
+        g.drawString(font,main,x+PAD,TOP+13,0xFFF2F2EA,false);
+        for(int i=0;i<missions.size();i++){
+            var mission=missions.get(i);int y=TOP+24+i*25,color=mission.done()?0xFF7BE08A:mission.failed()?0xFFFF6A6A:0xFFE9E5D8;
+            g.pose().pushPose();g.pose().translate(x+PAD,y,0);
+            Marquee.draw(g,font,lines.get(i),0,0,textWidth,color,false);g.pose().popPose();
+            float share=mission.target()<=0?0:Math.min(1,mission.progress()/(float)mission.target());
+            g.fill(x+PAD,y+10,x+PAD+textWidth,y+11,0xFF23241D);
+            g.fill(x+PAD,y+10,x+PAD+Math.round(textWidth*share),y+11,mission.done()?0xFF7BE08A:0xFFD0B75E);
+            g.pose().pushPose();g.pose().translate(x+PAD,y+13,0);
+            Marquee.draw(g,font,HudText.gungang(mission.description()==null?"":mission.description()),0,0,textWidth,0xFFAAA99E,false);
+            g.pose().popPose();
+        }
+        return TOP+h+6;
     }
     /** The objective line for this viewer, or null when no match is shown. */
     static String mission() {

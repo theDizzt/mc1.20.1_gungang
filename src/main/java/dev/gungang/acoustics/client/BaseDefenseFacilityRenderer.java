@@ -34,7 +34,7 @@ public final class BaseDefenseFacilityRenderer extends EntityRenderer<BaseDefens
         else switch(entity.kind()){
             case WALL->{block(pose,buffers,light,Blocks.POLISHED_DEEPSLATE,-.5,0,-.5,1,1,1);block(pose,buffers,light,Blocks.SMOOTH_SANDSTONE,-.5,1,-.5,1,1,1);}
             case TURRET->{block(pose,buffers,light,Blocks.IRON_BLOCK,-.5,0,-.5,1,.35f,1);block(pose,buffers,light,Blocks.POLISHED_DEEPSLATE,-.25,.35,-.25,.5f,.5f,.5f);block(pose,buffers,light,Blocks.OBSERVER,-.35,.85,-.35,.7f,.4f,.7f);block(pose,buffers,light,Blocks.BLACK_CONCRETE,-.1,.95,-.5,.2f,.2f,.55f);}
-            case SUPPLY->{block(pose,buffers,light,Blocks.BARREL,-.5,0,-.5,1,1,1);block(pose,buffers,light,Blocks.GREEN_CONCRETE,-.5,1,-.5,1,.25f,1);block(pose,buffers,light,Blocks.WHITE_CONCRETE,-.1,1.251,-.4,.2f,.01f,.8f);block(pose,buffers,light,Blocks.WHITE_CONCRETE,-.4,1.251,-.1,.8f,.01f,.2f);}
+            case SUPPLY->{if(entity.cargo()){block(pose,buffers,light,Blocks.CHEST,-.5,0,-.5,1,1,1);break;}block(pose,buffers,light,Blocks.BARREL,-.5,0,-.5,1,1,1);block(pose,buffers,light,Blocks.GREEN_CONCRETE,-.5,1,-.5,1,.25f,1);block(pose,buffers,light,Blocks.WHITE_CONCRETE,-.1,1.251,-.4,.2f,.01f,.8f);block(pose,buffers,light,Blocks.WHITE_CONCRETE,-.4,1.251,-.1,.8f,.01f,.2f);}
         }
         pose.popPose();super.render(entity,yaw,partial,pose,buffers,light);
     }

@@ -37,7 +37,7 @@ public final class WeaponPatch {
     public record Request(String id, Map<String, String> changes, String kind) {
         public Request(String id, Map<String, String> changes) { this(id, changes, null); }
     }
-    public static final String PRIMARY = "weapon", SECONDARY = "secondary", GENERAL = "general", MAP = "map";
+    public static final String PRIMARY = "weapon", SECONDARY = "secondary", GENERAL = "general", MAP = "map", DEFENSE = "defense";
     private static final String MAP_CATEGORY = "맵";
     /** Map tab: top-level fields shown first, in this order; the rest follow alphabetically. */
     private static final List<String> MAP_TOP = List.of("name", "description", "enabled", "releaseDate", "timeLimitSeconds", "propHuntMinutes",
@@ -234,7 +234,7 @@ public final class WeaponPatch {
         if (!GungangNetwork.installed(player)) throw new IllegalArgumentException("패치 화면은 GunGang 모드가 설치된 클라이언트에서만 열 수 있습니다.");
         send(player, kindOf(kind), id, "", "");
     }
-    private static String kindOf(String kind) { return SECONDARY.equals(kind) ? SECONDARY : GENERAL.equals(kind) ? GENERAL : MAP.equals(kind) ? MAP : PRIMARY; }
+    private static String kindOf(String kind) { return DEFENSE.equals(kind) ? DEFENSE : SECONDARY.equals(kind) ? SECONDARY : GENERAL.equals(kind) ? GENERAL : MAP.equals(kind) ? MAP : PRIMARY; }
     /** Server-thread handler for the screen's requests: {@code open} (select a weapon) or {@code apply}. */
     public static void receive(ServerPlayer player, String action, String json) {
         if (player == null) return;
@@ -253,7 +253,7 @@ public final class WeaponPatch {
                     if (now - last < COOLDOWN_MS) throw new IllegalStateException("잠시 후 다시 적용하세요.");
                     LAST_APPLY.put(player.getUUID(), now);
                     var changes = request.changes() == null ? Map.<String, String>of() : request.changes();
-                    send(player, kind, id, kind.equals(SECONDARY) ? applySecondary(player, id, changes) : kind.equals(GENERAL) ? applyGeneral(player, id, changes)
+                    send(player, kind, id, kind.equals(DEFENSE) ? BaseDefenseEditor.apply(id, changes) : kind.equals(SECONDARY) ? applySecondary(player, id, changes) : kind.equals(GENERAL) ? applyGeneral(player, id, changes)
                             : kind.equals(MAP) ? applyMap(player, id, changes) : apply(player, id, changes), "");
                 }
                 default -> throw new IllegalArgumentException("알 수 없는 요청입니다.");
@@ -306,6 +306,10 @@ public final class WeaponPatch {
         for (var w : loadouts.secondary()) entries.add(new Entry(w.id(), w.name(), w.category(), weight(w), w.movementSpeed(), SECONDARY, WeaponToggles.disabled(false, w.id())));
         for (var setting : new TreeMap<>(GENERAL_SETTINGS).entrySet()) entries.add(new Entry(setting.getKey(), setting.getValue(), GENERAL_CATEGORY, null, 100, GENERAL));
         for (var setting : BLOCK_SETTINGS.entrySet()) entries.add(new Entry(setting.getKey(), setting.getValue(), GENERAL_CATEGORY, null, 100, GENERAL));
+        if(kind.equals(DEFENSE)){
+            BaseDefenseEditor.entries(entries,loadouts);
+            GungangNetwork.send(player,new GungangNetwork.WeaponPatchView(ServerFiles.GSON.toJson(BaseDefenseEditor.view(entries,requested,message,error,loadouts))));return;
+        }
         var maps = ConfigModify.maps();
         for (var map : maps.entrySet()) entries.add(new Entry(map.getKey(), map.getValue()[0], MAP_CATEGORY, null, 100, MAP));
         if (kind.equals(MAP)) {

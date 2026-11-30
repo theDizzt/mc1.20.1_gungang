@@ -63,6 +63,7 @@ public final class UtilityHud {
         CombatGadgets.Gauge turretAmmo=null,flagHealth=null;
         for(var gauge:state.gauges())if(gauge.kind().equals("turret_ammo"))turretAmmo=gauge;
         for(var gauge:state.gauges()) {
+            if(gauge.kind().equals("defense_armor"))continue; // Shown as blue bonus health on the main health bar.
             if(gauge.kind().equals("command_flag_range")){flagRange=" · "+HudHealth.number(gauge.remaining())+Lang.tr("블럭");continue;}
             // Each flag: its survival time first (purple bar), then its health above it.
             if(gauge.kind().equals("command_flag_health")){flagHealth=gauge;continue;}

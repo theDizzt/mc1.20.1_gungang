@@ -5,7 +5,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraft.commands.Commands;
 import com.mojang.brigadier.arguments.StringArgumentType;
 
-@Mod.EventBusSubscriber(modid="gungang")
+@Mod.EventBusSubscriber(modid=dev.gungang.acoustics.GungangAcoustics.ID)
 public final class BaseDefenseEvents {
     @SubscribeEvent public static void commands(net.minecraftforge.event.RegisterCommandsEvent event){
         var root=Commands.literal("defense").then(Commands.literal("shop").executes(c->run(c,false,"","")));
@@ -37,7 +37,7 @@ public final class BaseDefenseEvents {
             try{if(match==null)throw new IllegalArgumentException("기지방어 경기가 없습니다.");match.facilities().place(p,BaseDefenseFacility.Kind.parse(StringArgumentType.getString(c,"kind")));return 1;}
             catch(IllegalArgumentException e){c.getSource().sendFailure(net.minecraft.network.chat.Component.literal(e.getMessage()));return 0;}
         })));
-        for(String kind:java.util.List.of("repair","fortify","medical"))buy.then(Commands.literal(kind).executes(c->run(c,true,kind,"")));
+        for(String kind:java.util.List.of("repair"))buy.then(Commands.literal(kind).executes(c->run(c,true,kind,"")));
         event.getDispatcher().register(Commands.literal("gungang").then(root.then(buy)));
     }
     private static int run(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> c,boolean buy,String kind,String id)throws com.mojang.brigadier.exceptions.CommandSyntaxException{
@@ -61,12 +61,9 @@ public final class BaseDefenseEvents {
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void damage(net.minecraftforge.event.entity.living.LivingDamageEvent event){
         var match=MatchManager.baseDefense();if(match==null||event.isCanceled()||!(event.getEntity() instanceof BaseDefenseSoldier soldier))return;
-        if(DamageCredit.attacker(soldier,event.getSource()) instanceof net.minecraft.server.level.ServerPlayer player)match.damaged(player,soldier,event.getAmount());
-    }
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
-    public static void heal(net.minecraftforge.event.entity.living.LivingHealEvent event){
-        var match=MatchManager.baseDefense();if(match==null||event.isCanceled()||!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player))return;
-        match.healed(player,event.getAmount());
+        match.struck(soldier,event.getSource());
+        var attacker=DamageCredit.attacker(soldier,event.getSource());
+        if(attacker instanceof net.minecraft.server.level.ServerPlayer||attacker instanceof BotEntity)match.damaged((net.minecraft.world.entity.LivingEntity)attacker,soldier,event.getAmount());
     }
     private BaseDefenseEvents(){}
 }

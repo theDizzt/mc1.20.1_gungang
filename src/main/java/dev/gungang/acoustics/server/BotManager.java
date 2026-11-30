@@ -99,6 +99,12 @@ public final class BotManager {
     static boolean avoid(BotEntity bot,int x,int y,int z){var a=agent(bot);return a!=null&&a.perception.avoid(x+.5,y,z+.5);}
     static float routeCost(BotEntity bot,int x,int y,int z){var a=agent(bot);return a==null?0:
             (float)a.movement.routeMemory.risk(x+.5,y,z+.5,bot.getServer().getTickCount())*4;}
+    /** 기지방어: the shop gave bot {@code id} something; it takes its kit in hand at once. */
+    static void defenseLoadout(UUID id){var a=agent(id);if(a!=null)a.defenseLoadout();}
+    /** 기지방어: copies the rounds bot {@code id} has left back into its kit. */
+    static void defenseSync(UUID id){var a=agent(id);if(a!=null)a.defenseSync();}
+    /** 기지방어: rounds were added to bot {@code id}'s kit; they reach its gun (or bring the bought gun back). */
+    static void defenseAmmo(UUID id){var a=agent(id);if(a!=null)a.defenseAmmo();}
     static void damageDealt(Entity attacker,double amount){var a=agent(attacker);if(a!=null)a.damageDealt(amount);}
 
     // ---- lobby ----
@@ -174,8 +180,10 @@ public final class BotManager {
     @SubscribeEvent public static void login(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event){
         if(event.getEntity() instanceof ServerPlayer p){for(int i=0;i<PROFILES;i++)sendSkin(p,i);GungangNetwork.send(p,profilesPacket());}
     }
-    static void finish(MatchSnapshot match){
-        if(database!=null)try{database.finish(match,LobbyManager.options().experience());}
+    static void finish(MatchSnapshot match){finish(match,null);}
+    /** {@code fixed}: experience already earned per participant id (기지방어), as players get it. */
+    static void finish(MatchSnapshot match,Map<String,Integer> fixed){
+        if(database!=null)try{database.finish(match,LobbyManager.options().experience(),fixed);}
         catch(Exception e){LogUtils.getLogger().error("[GunGang] Could not save bot-db.json",e);}
         if(server!=null)ProgressionService.broadcastLevels(server);
         broadcastProfiles();
@@ -325,12 +333,29 @@ public final class BotManager {
         LogUtils.getLogger().error("[GunGang] Bots suspended; use /gungang bot status and /gungang bot on after fixing the cause",error);
         if(server!=null)for(var p:server.getPlayerList().getPlayers())if(p.hasPermissions(2))p.sendSystemMessage(Component.literal("[GunGang] 봇 중지: "+fault));
     }
+    /**
+     * Keeps the whole map loaded while bots play. A bot only holds the chunks around itself, so far from every player
+     * a path toward a goal more than a few chunks away ran into unloaded ground, failed, and the bot stood still.
+     * Loaded only (not ticking), refreshed every second, released on its own a few seconds after the bots stop.
+     */
+    private static final net.minecraft.server.level.TicketType<net.minecraft.world.level.ChunkPos> ARENA_CHUNKS=
+            net.minecraft.server.level.TicketType.create("gungang_bot_arena",Comparator.comparingLong(net.minecraft.world.level.ChunkPos::toLong),60);
+    private static final int ARENA_CHUNK_LIMIT=1600;
+    private static void holdArena(ServerLevel level,ArenaMap arena){
+        if(level==null||arena==null)return;
+        int[] r=BotNavGraph.area(arena);
+        int x0=r[0]>>4,z0=r[1]>>4,x1=r[2]>>4,z1=r[3]>>4;
+        if((long)(x1-x0+1)*(z1-z0+1)>ARENA_CHUNK_LIMIT)return; // an unbounded map: bots keep only their own chunks
+        var source=level.getChunkSource();
+        for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){var chunk=new net.minecraft.world.level.ChunkPos(x,z);source.addRegionTicket(ARENA_CHUNKS,chunk,0,chunk);}
+    }
     static void tick(boolean running){
         if(arena==null||!added()||!fault.isEmpty())return;
         long start=System.nanoTime();
         BotMovement.newTick();
         try{
             BotNavGraph.tick(level(),arena);
+            if(server.getTickCount()%20==0)holdArena(level(),arena);
             var scheduled=BotPathSchedule.order(agents,server.getTickCount());
             for(var a:scheduled){
                 long begin=System.nanoTime();BotPathSchedule.begin(a);

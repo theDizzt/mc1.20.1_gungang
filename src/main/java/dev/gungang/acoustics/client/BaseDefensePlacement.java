@@ -7,7 +7,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.eventbus.api.*;
 import net.minecraftforge.fml.common.Mod;
 
-@Mod.EventBusSubscriber(modid="gungang",value=Dist.CLIENT)
+@Mod.EventBusSubscriber(modid=dev.gungang.acoustics.GungangAcoustics.ID,value=Dist.CLIENT)
 public final class BaseDefensePlacement {
     private static UUID session;
     private static int sequence,waiting,arming;

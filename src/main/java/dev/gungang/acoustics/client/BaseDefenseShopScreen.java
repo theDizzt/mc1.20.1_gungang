@@ -19,6 +19,8 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
     private int page,waitTicks,refresh;
     private EditBox search;
     private boolean pending;
+    /** The row whose "봇" button was pressed: the bot picker is open for it. */
+    private BaseDefenseShop.Row botFor;
     /** Grid view is the default; the list view is one click away and kept for the rest of the session. */
     private static boolean grid=true;
     private static final int VIEW_BUTTON=22,TOP=107,GAP=4,TILE_MIN=78;
@@ -41,12 +43,18 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
     private int tileWidth(){return (areaWidth()-GAP*(columns()-1))/columns();}
     private int tileHeight(){return Math.max(56,Math.min(tileWidth(),90));}
     private int gridRows(){return Math.max(1,(areaBottom()-TOP+GAP)/(tileHeight()+GAP));}
-    private int capacity(){return grid?columns()*gridRows():listCapacity();}
+    private int capacity(){return modules()?moduleColumns()*moduleRows():grid?columns()*gridRows():listCapacity();}
+    // ---- tower module tab: wide cards with level pips and the next / current effect, whatever the view toggle says ----
+    private static final int MODULE_MIN=188,MODULE_H=50,BOT_MIN=176,BOT_H=46;
+    private boolean modules(){return category.equals("upgrade");}
+    private int moduleColumns(){return Math.max(1,Math.min(3,(areaWidth()+GAP)/(MODULE_MIN+GAP)));}
+    private int moduleWidth(){return (areaWidth()-GAP*(moduleColumns()-1))/moduleColumns();}
+    private int moduleRows(){return Math.max(1,(areaBottom()-TOP+GAP)/(MODULE_H+GAP));}
     private List<BaseDefenseShop.Row> rows(){String needle=query.toLowerCase(Locale.ROOT);return view.rows().stream().filter(r->(r.kind().equals(category)||category.equals("secondary")&&r.kind().equals("supply"))&&(r.name().toLowerCase(Locale.ROOT).contains(needle)||r.id().contains(needle))).toList();}
     // ---- scrolling list: one grid row (or list row) per wheel step, with a scrollbar instead of pages ----
     private int scroll;
-    private int perRow(){return grid?columns():1;}
-    private int visibleRows(){return grid?gridRows():listCapacity();}
+    private int perRow(){return modules()?moduleColumns():grid?columns():1;}
+    private int visibleRows(){return modules()?moduleRows():grid?gridRows():listCapacity();}
     private int totalRows(){return (rows().size()+perRow()-1)/perRow();}
     private int maxScroll(){return Math.max(0,totalRows()-visibleRows());}
     private void scrollTo(int next){next=Math.max(0,Math.min(maxScroll(),next));if(next!=scroll){scroll=next;rebuildWidgets();}}
@@ -79,36 +87,64 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
         return "보유 한도 도달 또는 지금 살 수 없음";
     }
     private static boolean weaponRow(BaseDefenseShop.Row row){return row.kind().equals("primary")||row.kind().equals("secondary");}
+    private List<BaseDefenseShop.BotView> bots(){return view.bots()==null?List.of():view.bots();}
+    /** Weapons and supplies (not the default pistol or body armor) can go to a defending bot. */
+    private boolean botTarget(BaseDefenseShop.Row row){
+        return !bots().isEmpty()&&(weaponRow(row)||row.kind().equals("supply"))&&!row.id().equals("default")&&!row.id().equals("60");
+    }
+    private void botButton(BaseDefenseShop.Row row,int x,int y,int w,int h){
+        button("봇",x,y,w,h,!pending,TacticalStyle.GOLD,()->{botFor=row;rebuildWidgets();});
+    }
+    /** The bot picker: the item on a header strip, then one card per defending bot; the choice buys (or hands over) the item. */
+    private static final int PICK_TOP=TOP+50;
+    private int botColumns(){return Math.max(1,Math.min(3,(areaWidth()+GAP)/(BOT_MIN+GAP)));}
+    private void initBotPicker(int l,int w){
+        button("취소",l+w-74,TOP+8,66,18,true,MUTED,()->{botFor=null;rebuildWidgets();});
+        int cols=botColumns(),cw=(w-GAP*(cols-1))/cols,i=0;
+        for(var bot:bots()){
+            int x=l+(i%cols)*(cw+GAP),y=PICK_TOP+(i/cols)*(BOT_H+GAP);
+            if(y+BOT_H>areaBottom())break;
+            var card=new BotCard(x,y,cw,BOT_H,bot,botFor);card.active=!pending;addRenderableWidget(card);i++;
+        }
+    }
     private void place(BaseDefenseShop.Row row){BaseDefensePlacement.select(row.id());minecraft.setScreen(null);}
     @Override protected void init(){
         boolean focused=search!=null&&search.isFocused();int l=areaLeft(),w=areaWidth();
         String[] keys={"primary","secondary","ammo","upgrade","receipt"},names={"주무기","보조무기","탄약","송신탑 모듈","영수증"};
         for(int i=0;i<keys.length;i++){String key=keys[i];tabButton(names[i],l+i*(w/keys.length),58,w/keys.length-3,20,category.equals(key),()->{category=key;page=0;scroll=0;rebuildWidgets();});}
         if(receipt()){closeButton(l+w-67,82,67,18);initReceipt(l,w);return;}
-        int toggles=VIEW_BUTTON*2+4;
+        int toggles=modules()?-6:VIEW_BUTTON*2+4;
         search=new EditBox(font,l,82,w-72-toggles-6,18,Component.literal("이름 / ID 검색"));search.setMaxLength(64);search.setValue(query);
         search.setResponder(value->{query=value;scroll=0;rebuildWidgets();});addRenderableWidget(search);if(focused)setFocused(search);
         int toggleX=l+w-72-toggles;
-        button(Component.empty(),toggleX,82,VIEW_BUTTON,18,true,grid?MUTED:ACCENT,()->{grid=false;scroll=0;rebuildWidgets();});
-        button(Component.empty(),toggleX+VIEW_BUTTON+4,82,VIEW_BUTTON,18,true,grid?ACCENT:MUTED,()->{grid=true;scroll=0;rebuildWidgets();});
+        if(!modules())button(Component.empty(),toggleX,82,VIEW_BUTTON,18,true,grid?MUTED:ACCENT,()->{grid=false;scroll=0;rebuildWidgets();});
+        if(!modules())button(Component.empty(),toggleX+VIEW_BUTTON+4,82,VIEW_BUTTON,18,true,grid?ACCENT:MUTED,()->{grid=true;scroll=0;rebuildWidgets();});
         closeButton(l+w-67,82,67,18);
+        if(botFor!=null&&!bots().isEmpty()){initBotPicker(l,w);return;}
+        botFor=null;
         var rows=rows();scroll=Math.min(scroll,maxScroll());
         int capacity=capacity(),first=scroll*perRow();
         for(int i=0;i<capacity&&first+i<rows.size();i++){
             var row=rows.get(first+i);
-            if(grid){
+            if(modules()){
+                int cols=moduleColumns(),cw=moduleWidth(),x=l+(i%cols)*(cw+GAP),y=TOP+(i/cols)*(MODULE_H+GAP);
+                var card=new ModuleCard(x,y,cw,MODULE_H,row);card.active=!pending&&row.available();addRenderableWidget(card);
+            }else if(grid){
                 int cols=columns(),x=l+(i%cols)*(tileWidth()+GAP),y=TOP+(i/cols)*(tileHeight()+GAP);
                 boolean facility=row.kind().equals("facility")||row.kind().equals("supply"),weapon=row.kind().equals("primary")||row.kind().equals("secondary");
                 var tile=new Tile(x,y,tileWidth(),facility||weapon?tileHeight()-18:tileHeight(),row);
                 tile.active=!pending&&row.available()&&!(weapon&&row.owned());addRenderableWidget(tile);
                 // Primaries: the price buys (into the owned list), the button under the tile puts an owned one in hand.
-                if(weapon)equipButton(row,x,y+tileHeight()-16,tileWidth(),16);
-                if(facility)button((row.kind().equals("supply")?"장착 (":"배치 (")+row.stock()+")",x,y+tileHeight()-16,tileWidth(),16,!pending&&row.stock()>0&&!row.id().equals("60"),READY,()->{if(row.kind().equals("supply"))BaseDefensePlacement.request("equip","supply",row.id());else place(row);});
+                int spare=botTarget(row)?24:0;
+                if(spare>0)botButton(row,x+tileWidth()-22,y+tileHeight()-16,22,16);
+                if(weapon)equipButton(row,x,y+tileHeight()-16,tileWidth()-spare,16);
+                if(facility)button((row.kind().equals("supply")?"장착 (":"배치 (")+row.stock()+")",x,y+tileHeight()-16,tileWidth()-spare,16,!pending&&row.stock()>0&&!row.id().equals("60"),READY,()->{if(row.kind().equals("supply"))BaseDefensePlacement.request("equip","supply",row.id());else place(row);});
             }else{
                 int y=TOP+i*42;
                 button(pending?"대기":row.owned()&&(row.kind().equals("primary")||row.kind().equals("secondary"))?"보유":"$"+row.price(),l+w-70,y+3,70,18,!pending&&row.available()&&!(weaponRow(row)&&row.owned()),ACCENT,()->buy(row));
                 if(row.kind().equals("primary")||row.kind().equals("secondary"))equipButton(row,l+w-70,y+23,70,16);
                 if(row.kind().equals("facility")||row.kind().equals("supply"))button((row.kind().equals("supply")?"장착 (":"배치 (")+row.stock()+")",l+w-70,y+23,70,16,!pending&&row.stock()>0&&!row.id().equals("60"),READY,()->{if(row.kind().equals("supply"))BaseDefensePlacement.request("equip","supply",row.id());else place(row);});
+                if(botTarget(row))botButton(row,l+w-98,y+23,26,16);
             }
         }
     }
@@ -186,15 +222,16 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
         return y+16;
     }
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
-        shell(g,"팀 자금 $"+view.money()+" · 웨이브 "+view.wave()+"/16 · "+(view.near()?"구매 가능":"구매: 기지 반경 12블록으로 이동"));
+        shell(g,"팀 자금 $"+view.money()+" · 웨이브 "+view.wave()+"/"+BaseDefenseMatch.WAVES+" · "+(view.near()?"구매 가능":"구매: 기지 반경 12블록으로 이동"));
         int l=areaLeft(),w=areaWidth();
         if(receipt()){renderReceipt(g,l,w);super.render(g,mx,my,partial);return;}
+        if(botFor!=null&&!bots().isEmpty()){renderBotHeader(g,l,w);super.render(g,mx,my,partial);return;}
         // Out of range (or dead): every buy button is off, so say so above the list instead of leaving them grey.
         if(!view.near()){
             g.fill(l,areaBottom()+4,l+w,areaBottom()+15,0xC05A1414);
             g.drawCenteredString(font,"송신탑 12블록 밖이거나 사망 상태입니다 · 송신탑 근처에서 구매할 수 있습니다",l+w/2,areaBottom()+6,0xFFFFB0A0);
         }
-        if(!grid){
+        if(!grid&&!modules()){
             var rows=rows();int capacity=capacity();
             for(int i=0;i<capacity&&scroll+i<rows.size();i++){
                 var row=rows.get(scroll+i);int y=TOP+i*42;
@@ -210,10 +247,32 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
             int top=TOP,track=areaBottom()-TOP,total=totalRows(),thumb=Math.max(12,track*visibleRows()/Math.max(1,total)),ty=top+(track-thumb)*scroll/maxScroll();
             g.fill(l+w+4,top,l+w+6,top+track,TacticalStyle.TRACK);TacticalStyle.round(g,l+w+3,ty,4,thumb,ACCENT);
         }
-        // Only an actual result (purchase failed, placed, ...) shows at the bottom.
-        if(!view.message().isEmpty())g.drawString(font,font.plainSubstrByWidth(view.message(),w),l,height-24,ACCENT,false);
+        // The server supplies the mission list when there is no purchase result to show.
+        if(!view.message().isEmpty()){
+            g.pose().pushPose();g.pose().translate(l,height-24,0);
+            Marquee.draw(g,font,HudText.gungang(view.message()),0,0,w,ACCENT,false);
+            g.pose().popPose();
+        }
         super.render(g,mx,my,partial);
-        viewIcons(g,l+w-72-VIEW_BUTTON*2-4);
+        if(!modules())viewIcons(g,l+w-72-VIEW_BUTTON*2-4);
+    }
+    /** Bot picker header: the item's icon and name, what it costs, and which slot it fills. */
+    private void renderBotHeader(GuiGraphics g,int l,int w){
+        var row=botFor;
+        TacticalStyle.surface(g,l,TOP-2,w,36,0xFF23251C,0xFF181912,BORDER);
+        g.fill(l+1,TOP-1,l+3,TOP+33,ACCENT);
+        TacticalStyle.round(g,l+8,TOP+3,26,26,0xFF0F100C);
+        var stack=stack(row);
+        if(stack!=null&&!stack.isEmpty())g.renderItem(stack,l+13,TOP+8);
+        int tx=l+42,room=Math.max(1,w-42-84);
+        var label=HudText.gungang("봇에게 배정");
+        g.drawString(font,label,tx,TOP+4,ACCENT,false);
+        Marquee.draw(g,font,HudText.gungang(row.name()),tx+font.width(label)+8,TOP+4,Math.max(1,room-font.width(label)-8),INK,false);
+        boolean free=weaponRow(row)&&row.owned(),poor=!free&&view.money()<row.price();
+        String slot=row.kind().equals("primary")?"주무기 슬롯":"보조 슬롯";
+        String cost=free?"보유한 무기 · 무료 전달":"팀 자금 $"+String.format(Locale.ROOT,"%,d",row.price())+" 사용"+(poor?" · 자금 부족":"");
+        g.drawString(font,HudText.gungang(slot+" · "+cost),tx,TOP+18,free?READY:poor?0xFFE07A5F:MUTED,false);
+        g.drawString(font,HudText.gungang("받을 봇을 선택하세요 · "+bots().size()+"명"),l+2,PICK_TOP-11,DIM,false);
     }
     /** List icon (three bars) and grid icon (2×2 squares) over the two view buttons, as in the weapon selection. */
     private void viewIcons(GuiGraphics g,int x){
@@ -261,7 +320,7 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
         /** Weapons show their item (fetched as in the weapon selection); other kinds a large mark. */
         private void icon(GuiGraphics g,int x,int y,int w,int h){
             boolean weapon=row.kind().equals("primary")||row.kind().equals("secondary")||row.kind().equals("supply");
-            var stack=row.kind().equals("supply")&&row.id().equals("60")?new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_CHESTPLATE):row.kind().equals("supply")&&row.id().equals("61")?new net.minecraft.world.item.ItemStack(GadgetItems.DEFENSE_BLOCK.get()):weapon?PreviewCache.item(row.id().equals("default")?"82":row.id(),row.kind().equals("primary")):null;
+            var stack=stack(row);
             if(stack!=null&&!stack.isEmpty()){
                 float scale=Math.max(1,Math.min((w-8)/16f,(h-14)/16f));
                 g.pose().pushPose();g.pose().translate(x+w/2f-8*scale,y+6+(h-6)/2f-8*scale,0);g.pose().scale(scale,scale,1);
@@ -271,6 +330,142 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
             var text=HudText.gungang(mark);
             g.pose().pushPose();float scale=1.6f;g.pose().translate(x+w/2f-font.width(text)*scale/2,y+h/2f-2,0);g.pose().scale(scale,scale,1);
             g.drawString(font,text,0,0,0xFF8C8A78,false);g.pose().popPose();
+        }
+    }
+    /** The item a weapon or supply row stands for (fetched as in the weapon selection), or null for other kinds. */
+    private net.minecraft.world.item.ItemStack stack(BaseDefenseShop.Row row){
+        boolean weapon=weaponRow(row)||row.kind().equals("supply");
+        if(row.kind().equals("supply")&&row.id().equals("60"))return new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_CHESTPLATE);
+        if(row.kind().equals("supply")&&row.id().equals("61"))return new net.minecraft.world.item.ItemStack(GadgetItems.DEFENSE_BLOCK.get());
+        // The default row (laser pistol, a sub-weapon entry) is previewed from the secondary catalog in either tab.
+        return weapon?PreviewCache.item(row.id().equals("default")?"82":row.id(),row.kind().equals("primary")&&!row.id().equals("default")):null;
+    }
+    private static void outline(GuiGraphics g,int x,int y,int w,int h,int color){
+        g.fill(x,y,x+w,y+1,color);g.fill(x,y+h-1,x+w,y+h,color);g.fill(x,y,x+1,y+h,color);g.fill(x+w-1,y,x+w,y+h,color);
+    }
+    private static final java.util.regex.Pattern MODULE_NAME=java.util.regex.Pattern.compile("^\\[(\\d+)\\]\\s*(.*?)\\s*Lv\\.(\\d+)/(\\d+)$");
+    private static final String BLACKOUT="정전 중 · 전력 복구 후 효과 적용 · ";
+    /**
+     * Tower module card: number badge and name, price (or MAX) at the top right, one pip per level, then the next
+     * level's effect and the current one. The server sends the name as "[NN] name Lv.a/b" and the description as
+     * "다음 Lv.n: effect · 현재: effect" (or "최대 레벨 · ..."), so they are split apart here. A row that is not a module
+     * (the emergency repair) keeps its name and whole description. Click buys the next level.
+     */
+    private final class ModuleCard extends Button {
+        private final BaseDefenseShop.Row row;
+        private final String number,title,next,current;
+        private final int level,max;
+        private final boolean blackout;
+        /** Module art from assets/gungang/textures/gui/module/&lt;id&gt;.png; null for the repair row. */
+        private final net.minecraft.resources.ResourceLocation icon;
+        ModuleCard(int x,int y,int w,int h,BaseDefenseShop.Row row){
+            super(x,y,w,h,Component.literal(row.name()),b->buy(row),DEFAULT_NARRATION);this.row=row;
+            String why=blocked(row);
+            setTooltip(Tooltip.create(Component.literal(row.name()+(row.description().isEmpty()?"":"\n"+row.description())+(why.isEmpty()?"":"\n· "+why))));
+            var m=MODULE_NAME.matcher(row.name());
+            String text=row.description();blackout=text.startsWith(BLACKOUT);if(blackout)text=text.substring(BLACKOUT.length());
+            if(row.id().startsWith("module:")&&m.matches()){
+                number=m.group(1);title=m.group(2);level=Integer.parseInt(m.group(3));max=Math.max(1,Integer.parseInt(m.group(4)));
+                int cut=text.lastIndexOf(" · ");
+                String head=cut<0?text:text.substring(0,cut),tail=cut<0?"":text.substring(cut+3);
+                next=head.startsWith("최대 레벨")?"":head.replaceFirst("^다음 Lv\\.\\d+:\\s*","");
+                current=tail.replaceFirst("^현재:\\s*","");
+            }else{number="FIX";title=row.name();level=0;max=0;next=text;current="";}
+            var art=new net.minecraft.resources.ResourceLocation("gungang","textures/gui/module/"+row.id().substring(row.id().indexOf(':')+1)+".png");
+            icon=max>0&&Minecraft.getInstance().getResourceManager().getResource(art).isPresent()?art:null;
+        }
+        @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
+            int x=getX(),y=getY(),w=width,h=height;boolean hover=isHovered()&&active,maxed=max>0&&level>=max;
+            int edge=maxed?blend(BORDER,TacticalStyle.GOLD,.7f):hover?ACCENT:BORDER;
+            TacticalStyle.surface(g,x,y,w,h,hover?0xFF2A2C21:0xFF22241B,0xFF15160F,edge);
+            if(maxed)g.fill(x+2,y+1,x+w-2,y+2,TacticalStyle.GOLD);
+            // Icon well on the left (module art, or a FIX mark), with the shop number on its corner.
+            int is=h-8;
+            TacticalStyle.round(g,x+4,y+4,is,is,0xFF0E0F0B);
+            if(icon!=null){
+                com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+                // Not yet bought: the art is dimmed so owned modules stand out.
+                float shade=level>0||max==0?1f:.55f;
+                g.setColor(shade,shade,shade,1f);
+                g.blit(icon,x+6,y+6,is-4,is-4,0,0,128,128,128,128);
+                g.setColor(1f,1f,1f,1f);
+                com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+            }else{var fix=HudText.gungang(number);g.drawString(font,fix,x+4+(is-font.width(fix))/2,y+4+is/2-4,0xFFE07A5F,false);}
+            int badgeColor=maxed?TacticalStyle.GOLD:level>0?ACCENT:DIM;
+            if(icon!=null){
+                var badge=HudText.gungang(number);int bw=font.width(badge)+4;
+                TacticalStyle.round(g,x+3,y+3,bw,10,blend(PANEL,badgeColor,maxed?.9f:.45f));
+                g.drawString(font,badge,x+5,y+4,maxed?0xFF1A1B15:INK,false);
+            }
+            x+=is+6;w-=is+6;
+            int bw=-5;
+            var price=HudText.gungang(maxed?"MAX":pending?"대기":"$"+String.format(Locale.ROOT,"%,d",row.price()));
+            int priceColor=maxed?TacticalStyle.GOLD:row.available()&&!pending?0xFFFFD25A:view.money()<row.price()?0xFFE07A5F:DIM;
+            int pw=font.width(price);
+            g.drawString(font,price,x+w-6-pw,y+6,priceColor,false);
+            int nameX=x+5+bw+5;
+            Marquee.draw(g,font,HudText.gungang(title),nameX,y+6,Math.max(1,x+w-6-pw-6-nameX),maxed?TacticalStyle.GOLD:INK,false);
+            int labelW=Math.max(font.width(HudText.gungang("다음")),font.width(HudText.gungang("현재")))+6;
+            if(max==0){
+                // Not a module (emergency repair): its description over two lines' worth of room.
+                Marquee.draw(g,font,HudText.gungang(next),x+6,y+20,w-12,MUTED,false);
+                if(!row.available()){String why=blocked(row);Marquee.draw(g,font,HudText.gungang(why),x+6,y+h-11,w-12,0xFFE07A5F,false);}
+            }else{
+                // Level pips: owned levels lit, the next one outlined on hover.
+                int line=y+19;
+                var lv=HudText.gungang("Lv."+level+"/"+max);int lw=font.width(lv);
+                g.drawString(font,lv,x+6,line,level>0?ACCENT:DIM,false);
+                int tagW=blackout?font.width("정전")+12:0,px=x+6+lw+6,room=x+w-6-tagW-px,pip=Math.max(4,(room-(max-1)*2)/max);
+                for(int i=0;i<max;i++){
+                    int sx=px+i*(pip+2);
+                    if(i<level)TacticalStyle.round(g,sx,line+1,pip,5,maxed?TacticalStyle.GOLD:ACCENT);
+                    else{TacticalStyle.round(g,sx,line+1,pip,5,TacticalStyle.TRACK);if(i==level&&hover)outline(g,sx,line+1,pip,5,ACCENT);}
+                }
+                if(blackout)badge(g,"정전",x+w-6-tagW+4,line-1,0xFFE07A5F);
+                // Next and current effect.
+                if(maxed)g.drawString(font,HudText.gungang("최대 레벨 달성"),x+6,y+h-22,TacticalStyle.GOLD,false);
+                else{
+                    g.drawString(font,HudText.gungang("다음"),x+6,y+h-22,ACCENT,false);
+                    Marquee.draw(g,font,HudText.gungang(next),x+6+labelW,y+h-22,Math.max(1,w-12-labelW),INK,false);
+                }
+                g.drawString(font,HudText.gungang("현재"),x+6,y+h-11,DIM,false);
+                Marquee.draw(g,font,HudText.gungang(current.isEmpty()?"미설치":current),x+6+labelW,y+h-11,Math.max(1,w-12-labelW),level>0?MUTED:DIM,false);
+            }
+            if(!active&&!maxed)g.fill(getX()+1,y+1,getX()+width-1,y+h-1,0x38000000);
+        }
+    }
+    /** Bot picker card: name and state, the two slots, and the slot the chosen item fills marked "now → item". */
+    private final class BotCard extends Button {
+        private final BaseDefenseShop.BotView bot;
+        private final BaseDefenseShop.Row row;
+        BotCard(int x,int y,int w,int h,BaseDefenseShop.BotView bot,BaseDefenseShop.Row row){
+            super(x,y,w,h,Component.literal(bot.name()),b->{BaseDefensePlacement.request("bot",row.kind(),row.id()+"@"+bot.slot());botFor=null;rebuildWidgets();},DEFAULT_NARRATION);
+            this.bot=bot;this.row=row;
+        }
+        @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
+            int x=getX(),y=getY(),w=width,h=height;boolean hover=isHovered()&&active;
+            int state=bot.alive()?READY:0xFFE07A5F;
+            TacticalStyle.surface(g,x,y,w,h,hover?0xFF2A2C21:0xFF22241B,0xFF15160F,hover?ACCENT:BORDER);
+            g.fill(x+1,y+2,x+3,y+h-2,state);
+            String tag=bot.alive()?"전투 중":"사망";int tw=font.width(tag)+8;
+            badge(g,tag,x+w-6-tw,y+4,state);
+            Marquee.draw(g,font,HudText.gungang(bot.name()),x+8,y+6,Math.max(1,w-20-tw),bot.alive()?INK:MUTED,false);
+            boolean primary=row.kind().equals("primary");
+            String second=bot.secondary().isEmpty()?"":bot.secondary()+(bot.stock()>0?" x"+bot.stock():"");
+            slot(g,x,y+20,w,"주",bot.primary(),primary,hover);
+            slot(g,x,y+32,w,"보조",second,!primary,hover);
+            if(!active)g.fill(x+1,y+1,x+w-1,y+h-1,0x38000000);
+        }
+        /** One slot line; the target slot gets a tinted band and "now → item". */
+        private void slot(GuiGraphics g,int x,int y,int w,String label,String now,boolean target,boolean hover){
+            if(target)g.fill(x+5,y-2,x+w-5,y+10,blend(PANEL,ACCENT,hover?.3f:.15f));
+            var l=HudText.gungang(label);int lx=x+8+Math.max(font.width(HudText.gungang("보조")),font.width(l))+6,room=x+w-8-lx;
+            g.drawString(font,l,x+8,y,target?ACCENT:DIM,false);
+            String text=now.isEmpty()?"없음":now;int color=now.isEmpty()?DIM:MUTED;
+            if(!target){Marquee.draw(g,font,HudText.gungang(text),lx,y,Math.max(1,room),color,false);return;}
+            var arrow=HudText.gungang("→ "+row.name());int aw=Math.min(font.width(arrow),room*3/5);
+            Marquee.draw(g,font,HudText.gungang(text),lx,y,Math.max(1,room-aw-4),color,false);
+            Marquee.draw(g,font,arrow,x+w-8-aw,y,Math.max(1,aw),ACCENT,false);
         }
     }
 }

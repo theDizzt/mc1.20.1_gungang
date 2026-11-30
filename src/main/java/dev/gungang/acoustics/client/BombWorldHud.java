@@ -112,6 +112,17 @@ public final class BombWorldHud {
         var hit=mc.player.pick(4.5,1,false);
         return hit instanceof net.minecraft.world.phys.BlockHitResult block&&hit.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK&&mc.level.getBlockState(block.getBlockPos()).getBlock() instanceof StationBlock station&&station.healthPack();
     }
+    private static boolean defenseCargo(){
+        var mc=Minecraft.getInstance();if(!"BASE_DEFENSE".equals(MatchHud.gateRule())||mc.player==null||mc.player.isSpectator()||!mc.player.isAlive()||mc.level==null)return false;
+        return !mc.level.getEntitiesOfClass(dev.gungang.acoustics.server.BaseDefenseFacility.class,mc.player.getBoundingBox().inflate(4),e->e.cargo()&&mc.player.distanceToSqr(e)<=16&&mc.player.hasLineOfSight(e)).isEmpty();
+    }
+    private static boolean defenseSafe(){
+        var mc=Minecraft.getInstance();var state=MatchHud.state();
+        if(!"BASE_DEFENSE".equals(MatchHud.gateRule())||mc.player==null||!mc.player.isAlive()||mc.player.isSpectator()||state==null||state.defense()==null||state.defense().missions()==null)return false;
+        var hit=mc.player.pick(4.5,1,false);
+        if(!(hit instanceof net.minecraft.world.phys.BlockHitResult block)||hit.getType()!=net.minecraft.world.phys.HitResult.Type.BLOCK)return false;
+        return state.defense().missions().stream().anyMatch(m->m.id().equals("safe")&&!m.done()&&!m.failed()&&m.location()!=null&&block.getBlockPos().equals(net.minecraft.core.BlockPos.containing(m.location().vector())));
+    }
     private static boolean holding;
     /**
      * The bomb key (E by default, shared with the inventory) plants or defuses only where it applies; elsewhere E still opens the inventory or loadout.
@@ -122,7 +133,7 @@ public final class BombWorldHud {
         if(!KEY.isActiveAndMatches(com.mojang.blaze3d.platform.InputConstants.getKey(key,scan)))return false;
         if(action==org.lwjgl.glfw.GLFW.GLFW_RELEASE){if(!holding)return false;release();return true;}
         if(holding)return true;
-        if(action!=org.lwjgl.glfw.GLFW.GLFW_PRESS||mc.screen!=null||(plantCheck()==null&&!defusable()&&!defensePack()))return false;
+        if(action!=org.lwjgl.glfw.GLFW.GLFW_PRESS||mc.screen!=null||(plantCheck()==null&&!defusable()&&!defensePack()&&!defenseCargo()&&!defenseSafe()))return false;
         holding=true;LobbyClient.action("bomb","down","");return true;
     }
     private static void release(){holding=false;LobbyClient.action("bomb","up","");}
@@ -135,7 +146,9 @@ public final class BombWorldHud {
         var mc=Minecraft.getInstance();if(mc.screen!=null||mc.options.hideGui||!HudVisibility.enabled())return;
         String text;int color;
         var check=plantCheck();
-        if(defensePack()){
+        if(defenseSafe()){text="와정규의 금고 · "+KEY.getTranslatedKeyMessage().getString()+" 키패드 열기";color=0xFFFFCC66;}
+        else if(defenseCargo()){text="수하물 · "+KEY.getTranslatedKeyMessage().getString()+" 들기/내려놓기 · 운반 중 무기 불가";color=0xFFFFCC66;}
+        else if(defensePack()){
             var block=(net.minecraft.world.phys.BlockHitResult)mc.player.pick(4.5,1,false);
             var station=(StationBlock)mc.level.getBlockState(block.getBlockPos()).getBlock();
             text="생명력 팩 · "+KEY.getTranslatedKeyMessage().getString()+" 수리/확인 · $"+(station.kind==StationBlock.Kind.SMALL?350:500);color=0xFFFFCC66;

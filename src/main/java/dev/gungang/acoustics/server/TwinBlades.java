@@ -74,6 +74,7 @@ public final class TwinBlades {
         if(last!=null&&last.tick()==now)return;
         int motion=last==null||now-last.tick()>COMBO_RESET_TICKS?1:last.motion()%6+1;
         LAST.put(owner.getUUID(),new Swing(motion,now));
+        BaseDefenseDurability.attack(owner,owner.getMainHandItem());
         strike(owner,motion);
     }
     private static void strike(LivingEntity owner,int motion){
@@ -127,6 +128,7 @@ public final class TwinBlades {
             if(Math.toDegrees(Math.acos(Math.max(-1,Math.min(1,cos))))>config.guardAngle()/2)return;
         }
         event.setAmount((float)(event.getAmount()*(1-config.guardReductionPercent()/100)));
+        BaseDefenseDurability.attack(victim,victim.getMainHandItem());
         victim.level().playSound(null,victim.blockPosition(),net.minecraft.sounds.SoundEvents.SHIELD_BLOCK,net.minecraft.sounds.SoundSource.PLAYERS,.8f,1.3f);
     }
     static boolean unblockable(DamageSource source){

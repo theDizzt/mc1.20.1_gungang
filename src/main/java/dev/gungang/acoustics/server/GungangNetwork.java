@@ -50,6 +50,7 @@ public final class GungangNetwork {
     public record TeamPointView(String json) { }
     public record NozzleBurst(net.minecraft.core.BlockPos pos,boolean acid,double height,int count) { }
     public record ThermalBurst(net.minecraft.world.phys.Vec3 start,net.minecraft.world.phys.Vec3 end,boolean scald) { }
+    public record DefenseSafe(net.minecraft.core.BlockPos pos,java.util.UUID session) { }
     public record ConveyorView(net.minecraft.core.BlockPos pos,int speed) { }
     public record ConveyorSet(net.minecraft.core.BlockPos pos,int speed,boolean reverse) { }
     public record SecretBlockSync(boolean full,long[] positions,byte[] modes) { }
@@ -96,6 +97,9 @@ public final class GungangNetwork {
     public record DefenseShopView(String json){}
     public record DefenseShopAction(java.util.UUID session,int sequence,String action,String kind,String id){}
     public static void register() {
+        CHANNEL.registerMessage(59,DefenseSafe.class,(p,b)->{b.writeBlockPos(p.pos);b.writeUUID(p.session);},b->new DefenseSafe(b.readBlockPos(),b.readUUID()),(p,context)->{
+            var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.DefenseSafeScreen.open(p)));ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(57,DefenseShopView.class,(p,b)->b.writeUtf(p.json,524288),b->new DefenseShopView(b.readUtf(524288)),(p,context)->{
             var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.BaseDefenseShopScreen.receive(p.json)));ctx.setPacketHandled(true);
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));

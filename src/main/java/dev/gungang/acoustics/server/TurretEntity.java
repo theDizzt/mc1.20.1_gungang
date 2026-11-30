@@ -50,8 +50,16 @@ public final class TurretEntity extends LivingEntity {
     public UUID owner(){return entityData.get(OWNER).orElse(null);}
     public int ammo(){return entityData.get(AMMO);}
     public int capacity(){return entityData.get(CAPACITY);}
-    /** AS 서비스 센터 on a standing turret: a larger magazine, filled by the extra rounds. */
+    /** 오버클록 on a standing turret: a larger magazine, filled by the extra rounds. */
     void addCapacity(int extra){if(extra<=0)return;entityData.set(CAPACITY,capacity()+extra);entityData.set(AMMO,Math.min(capacity(),ammo()+extra));}
+    private int suspendedModuleRounds;
+    void shiftModuleCapacity(int delta){
+        if(delta==0)return;
+        int next=Math.max(1,capacity()+delta),rounds=ammo();
+        if(delta<0){suspendedModuleRounds+=Math.max(0,rounds-next);rounds=Math.min(rounds,next);}
+        else{rounds=Math.min(next,rounds+suspendedModuleRounds);suspendedModuleRounds=0;}
+        entityData.set(CAPACITY,next);entityData.set(AMMO,rounds);
+    }
     public float reloadRange(){return entityData.get(RELOAD_RANGE);}
     public float aimYaw(){return entityData.get(AIM);}
     public void setup(LivingEntity owner){
@@ -61,7 +69,7 @@ public final class TurretEntity extends LivingEntity {
                 owner.getTeam()!=null&&owner.getTeam().getColor().getColor()!=null?owner.getTeam().getColor().getColor():0xFFFFFF);
         entityData.set(CAPACITY,Turrets.config.capacity());entityData.set(AMMO,capacity());entityData.set(RELOAD_RANGE,(float)Turrets.config.reloadRange());
         getAttribute(Attributes.MAX_HEALTH).setBaseValue(Turrets.config.health());setHealth(getMaxHealth());entityData.set(AIM,getYRot());
-        // 기지방어 AS 서비스 센터: more health and ammo capacity for turrets set up after the upgrade.
+        // 기지방어 오버클록: more health and ammo capacity for turrets set up after the upgrade.
         if(defense()){
             double bonus=BaseDefenseMatch.turretHealthBonus();if(bonus>0){getAttribute(Attributes.MAX_HEALTH).setBaseValue(Turrets.config.health()+bonus);setHealth(getMaxHealth());}
             int extra=BaseDefenseMatch.turretCapacityBonus();if(extra>0){entityData.set(CAPACITY,capacity()+extra);entityData.set(AMMO,capacity());}
@@ -73,6 +81,19 @@ public final class TurretEntity extends LivingEntity {
     void keepRepairing(){keepRepairing(null);}
     void keepRepairing(ServerPlayer p){servicing=p==null?owner():p.getUUID();if(!repairing){reloadFraction=0;}repairing=true;reloadUntil=level().getGameTime()+15;}
     void stopReload(){reloadUntil=0;reloadFraction=0;repairing=false;}
+    /** A defending AI bot repairs or reloads this turret while it stays in reach; it never costs team money. */
+    void botService(BotEntity bot,boolean repair){
+        if(!servicedBy(bot,repair))return;
+        if(!bot.getUUID().equals(servicing)||repairing!=repair)reloadFraction=0;
+        servicing=bot.getUUID();repairing=repair;reloadUntil=level().getGameTime()+15;
+    }
+    private boolean servicedBy(BotEntity bot,boolean repair){
+        if(!bot.isAlive()||bot.level()!=level()||!isAlive()||(repair?getHealth()>=getMaxHealth():ammo()>=capacity()))return false;
+        if(!bot.getUUID().equals(owner())&&!(defense()&&BaseDefenseSupplies.active(bot.getUUID())))return false;
+        var box=getBoundingBox();var point=bot.position();
+        double x=Math.max(box.minX,Math.min(box.maxX,point.x)),y=Math.max(box.minY,Math.min(box.maxY,point.y)),z=Math.max(box.minZ,Math.min(box.maxZ,point.z));
+        return point.distanceToSqr(x,y,z)<=reloadRange()*reloadRange()&&bot.hasLineOfSight(this);
+    }
     private LivingEntity ownerEntity(){return owner()!=null&&((ServerLevel)level()).getEntity(owner()) instanceof LivingEntity e?e:null;}
     @Override public void tick(){
         super.tick();setDeltaMovement(Vec3.ZERO);
@@ -108,6 +129,14 @@ public final class TurretEntity extends LivingEntity {
                 }else entityData.set(AMMO,ammo()+rounds);
                 reloadFraction-=rounds;
             }
+            return;
+        }
+        // A bot's service is free: repair at the players' pace, rounds without paying.
+        if(reloadUntil>level().getGameTime()&&service instanceof BotEntity bot&&servicedBy(bot,repairing)){
+            if(repairing){heal(defense()?BaseDefenseMatch.turretRepair():1);return;}
+            reloadFraction+=Turrets.config.reloadPerSecond()/20;
+            int rounds=Math.min((int)reloadFraction,capacity()-ammo());
+            if(rounds>0){entityData.set(AMMO,ammo()+rounds);reloadFraction-=rounds;}
             return;
         }
         stopReload();
