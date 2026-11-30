@@ -26,9 +26,10 @@ public final class BaseDefenseSoldier extends PathfinderMob {
     public boolean golden(){return entityData.get(GOLDEN);}
     public void setupGolden(double roundFactor,int players){
         setup(Kind.SLIME,2,roundFactor,players,1);entityData.set(GOLDEN,true);
-        double base=Math.ceil(333*(25L+75L*Math.max(1,players))/100.0);
+        var t=BaseDefenseMatch.tuning();
+        double base=Math.ceil(t.missions.goldenHealth*(t.scaling.goldenPlayerBase+(long)t.scaling.goldenPlayerPer*Math.max(1,players))/100.0);
         entityData.set(MAX_HP,(float)Math.ceil(base*roundFactor));damage=0;
-        getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(.23*2.4);
+        getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(Kind.SLIME.speed*t.missions.goldenSpeedMultiplier);
         setHealth(getMaxHealth());setGlowingTag(true);
     }
     public Kind kind(){return Kind.values()[entityData.get(KIND)];}
@@ -38,14 +39,17 @@ public final class BaseDefenseSoldier extends PathfinderMob {
     public int stage(){return entityData.get(STAGE);}
     public double damage(){return damage;}
     public double statScale(){return scale;}
-    public int reward(){return golden()?0:kind()==Kind.SLIME?(stage()==2?4:0):kind().reward;}
+    /** Kill money; a slime pays only as one of the smallest pieces (the large and medium ones split instead). */
+    public int reward(){return golden()?0:kind()==Kind.SLIME?(stage()==2?kind().reward:0):kind().reward;}
     /**
      * Boss (mega, magma mega) health: ceil(ceil(base x head-count weight) x round weight), where the head-count weight
-     * is 25% + 75% x players (1 -> 1x, 2 -> 1.75x) and the round weight 45% + 55% x round (1 -> 1x, 2 -> 1.55x).
+     * is scaling.bossPlayerBase% + bossPlayerPer% x players (default 25 + 75: 1 -> 1x, 2 -> 1.75x) and the round weight
+     * bossRoundBase% + bossRoundPer% x round (default 45 + 55: 1 -> 1x, 2 -> 1.55x).
      */
     static double bossHealth(double base,int players,int wave){
-        double scaled=Math.ceil(base*(25L+75L*Math.max(1,players))/100.0);
-        return Math.ceil(scaled*(45L+55L*Math.max(1,wave))/100.0);
+        var s=BaseDefenseMatch.tuning().scaling;
+        double scaled=Math.ceil(base*(s.bossPlayerBase+(long)s.bossPlayerPer*Math.max(1,players))/100.0);
+        return Math.ceil(scaled*(s.bossRoundBase+(long)s.bossRoundPer*Math.max(1,wave))/100.0);
     }
     public void setup(Kind kind,int stage,double factor,int players,int wave){
         entityData.set(KIND,kind.ordinal());entityData.set(STAGE,stage);scale=factor;
@@ -53,7 +57,7 @@ public final class BaseDefenseSoldier extends PathfinderMob {
         entityData.set(MAX_HP,(float)(kind.boss()?bossHealth(kind.health,players,wave):kind.health/divisor*factor));
         damage=kind.damage/divisor*factor;
         getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(kind.speed*SPEED_BUFF);
-        getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(kind.boss()?.75:0);
+        getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(kind.boss()?BaseDefenseMatch.tuning().combat.bossKnockbackResistance:0);
         setHealth(getMaxHealth());setInvisible(kind==Kind.INVISIBLE);
         if(kind==Kind.INVISIBLE)addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.INVISIBILITY,Integer.MAX_VALUE,0,false,false));
         if(kind==Kind.PHANTOM){
@@ -105,7 +109,7 @@ public final class BaseDefenseSoldier extends PathfinderMob {
         if(golden()&&tickCount%10==0)((net.minecraft.server.level.ServerLevel)level()).sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,getX(),getY()+.4,getZ(),3,.3,.3,.3,.01);
         if(fuse>0&&--fuse==0){var match=MatchManager.baseDefense();if(match!=null)match.explode(this);discard();}
     }
-    void ignite(){if(fuse<0){fuse=30;level().playSound(null,blockPosition(),net.minecraft.sounds.SoundEvents.CREEPER_PRIMED,net.minecraft.sounds.SoundSource.HOSTILE,1,1);}}
+    void ignite(){if(fuse<0){fuse=BaseDefenseMatch.tuning().combat.creeperFuseTicks;level().playSound(null,blockPosition(),net.minecraft.sounds.SoundEvents.CREEPER_PRIMED,net.minecraft.sounds.SoundSource.HOSTILE,1,1);}}
     void fight(LivingEntity target){
         if(golden())return;
         if(target==null||!target.isAlive()||!hasLineOfSight(target))return;
@@ -125,7 +129,7 @@ public final class BaseDefenseSoldier extends PathfinderMob {
         nextAttack=level().getGameTime()+MELEE_COOLDOWN;
         getLookControl().setLookAt(target,30,30);swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         if(target.hurt(damageSources().mobAttack(this),(float)damage)&&kind()==Kind.MAGMA){
-            var match=MatchManager.baseDefense();if(match!=null)match.burn(target,this,7*scale);
+            var match=MatchManager.baseDefense();if(match!=null)match.burn(target,this,match.config.combat.magmaBurnDamage*scale,match.config.combat.magmaBurnSeconds);
         }
     }
     @Override protected net.minecraft.sounds.SoundEvent getAmbientSound(){return switch(kind()){case SKELETON,PLAIN_SKELETON->net.minecraft.sounds.SoundEvents.SKELETON_AMBIENT;case PHANTOM->net.minecraft.sounds.SoundEvents.PHANTOM_AMBIENT;case SLIME,CREEPER,PLAIN_CREEPER->null;default->net.minecraft.sounds.SoundEvents.ZOMBIE_AMBIENT;};}

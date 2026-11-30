@@ -15,6 +15,8 @@ public final class BaseDefenseMatch {
     public static int MAX_SPAWN_GAP=6*20;
     /** The settings of the match being set up or played (static helpers read rewards from it). */
     private static BaseDefenseConfig active=new BaseDefenseConfig();
+    /** The settings in effect (the running or last set-up match; defaults before any). */
+    static BaseDefenseConfig tuning(){return active;}
     /** Wave clear bonus: rewards.waveClearBase + rewards.waveClearPerRound x round (default $75 + $25, $100 for round 1). */
     public static int waveReward(int wave){return active.rewards.waveClearBase+active.rewards.waveClearPerRound*wave;}
     /** Shared mission list for the shop and command. */
@@ -75,7 +77,8 @@ public final class BaseDefenseMatch {
     public BaseDefenseMissions missions(){return missions;}
     public int missionReward(int base){
         int players=missionPlayers();
-        return (int)(((long)base*(15L+85L*players)+99)/100);
+        var s=config.scaling;
+        return (int)(((long)base*(s.missionPlayerBase+(long)s.missionPlayerPer*players)+99)/100);
     }
     int missionPlayers(){return started?rosterPlayers:Math.max(1,members.size());}
     void payMission(int amount){rewardAll(amount);}
@@ -83,7 +86,8 @@ public final class BaseDefenseMatch {
         var present=new ArrayList<net.minecraft.world.entity.LivingEntity>(living().stream().filter(p->!dead.contains(p.getUUID())).toList());
         present.addAll(livingBots());
         if(present.size()!=members.size()||present.size()!=missionPlayers())return false;
-        return objectives.sites().stream().anyMatch(s->s.health>0&&present.stream().allMatch(p->p.distanceToSqr(s.position)<=144));
+        double r=config.missions.telepathyRadius;
+        return objectives.sites().stream().anyMatch(s->s.health>0&&present.stream().allMatch(p->p.distanceToSqr(s.position)<=r*r));
     }
     public void announceMission(String message){announce(message);}
     public void repaired(ServerPlayer p,double amount){count(p.getUUID(),"repairMilliHealth",Math.round(amount*1000));}
@@ -171,7 +175,7 @@ public final class BaseDefenseMatch {
     private String effect(BaseDefenseConfig.Module m,int index){
         var l=m.levels.get(index);
         return switch(m.id){
-            case "fortify"->{double total=0;for(int i=0;i<=index;i++)total+=m.levels.get(i).value;yield "송신탑 체력 총합 +"+number(l.value)+" ("+number(BaseDefenseObjectives.BASE_TOTAL+total)+")";}
+            case "fortify"->{double total=0;for(int i=0;i<=index;i++)total+=m.levels.get(i).value;yield "송신탑 체력 총합 +"+number(l.value)+" ("+number(BaseDefenseObjectives.baseTotal()+total)+")";}
             case "regen"->"모든 송신탑 초당 체력 +"+number(l.value);
             case "supply"->"웨이브 중 "+number(l.interval)+"초마다 사용 중인 무기 탄창 1개 지급";
             case "medic"->"송신탑 "+number(l.radius)+"블록 안 플레이어 초당 체력 +"+number(l.value);
@@ -475,7 +479,7 @@ public final class BaseDefenseMatch {
         for(var entry:counts.entrySet()){
             var kind=entry.getKey();int count=entry.getValue();
             boolean slime=kind==BaseDefenseRoster.Kind.SLIME;
-            int units=slime?count*7:count;long reward=slime?count*4L*bounty(4):(long)count*bounty(kind.reward); // slime: only the 4 smallest pay 4 each
+            int units=slime?count*7:count;long reward=slime?count*4L*bounty(kind.reward):(long)count*bounty(kind.reward); // slime: only the 4 smallest pay
             roster.add(new RosterLine(kind.label,count,units,reward));total+=units;killReward+=reward;
         }
         if(missions.hasGolden(wave)){roster.add(new RosterLine("미니 황금 슬라임",1,1,0));total++;}
@@ -495,7 +499,7 @@ public final class BaseDefenseMatch {
     }
     private int spawnClock,blockedSince=-1;
     private boolean spawnWarning;
-    private boolean started,resting,medical,closed;
+    private boolean started,resting,closed;
     private boolean spawnStopped;
     private int rosterPlayers,totalScheduled,spawnedScheduled;
     private final ArrayDeque<BaseDefenseRoster.Kind> pending=new ArrayDeque<>();
@@ -505,7 +509,8 @@ public final class BaseDefenseMatch {
         var list=BaseDefenseRoster.round(wave,rosterPlayers);Collections.shuffle(list,new Random(level.random.nextLong()));
         pending.clear();pending.addAll(list);totalScheduled=list.size();spawnedScheduled=0;spawnClock=0;
     }
-    public void burn(net.minecraft.world.entity.LivingEntity target,BaseDefenseSoldier owner,double damage){burns.put(target.getUUID(),new Burn(target,owner,damage,level.getGameTime()+20,5));}
+    /** Burns {@code target} for {@code damage} once a second, {@code seconds} times. */
+    public void burn(net.minecraft.world.entity.LivingEntity target,BaseDefenseSoldier owner,double damage,int seconds){if(seconds>0&&damage>0)burns.put(target.getUUID(),new Burn(target,owner,damage,level.getGameTime()+20,seconds));}
     private void tickBurns(){
         long now=level.getGameTime();
         for(var burn:List.copyOf(burns.values())){
@@ -522,9 +527,10 @@ public final class BaseDefenseMatch {
     }
     public void explode(BaseDefenseSoldier enemy){
         if(closed||resting||!deployments.containsKey(enemy))return;
-        for(var target:level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,enemy.getBoundingBox().inflate(12),e->!(e instanceof BaseDefenseSoldier)&&!e.isSpectator()&&e.isAlive()))
-            if(enemy.distanceToSqr(target)<=144&&enemy.hasLineOfSight(target))target.hurt(level.damageSources().explosion(enemy,enemy),(float)enemy.damage());
-        for(var site:objectives.sites())if(site.health>0&&enemy.distanceToSqr(site.position)<=144)damageBase(site,(int)Math.ceil(enemy.damage()));
+        double blast=config.combat.creeperBlastRadius;
+        for(var target:level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,enemy.getBoundingBox().inflate(blast),e->!(e instanceof BaseDefenseSoldier)&&!e.isSpectator()&&e.isAlive()))
+            if(enemy.distanceToSqr(target)<=blast*blast&&enemy.hasLineOfSight(target))target.hurt(level.damageSources().explosion(enemy,enemy),(float)enemy.damage());
+        for(var site:objectives.sites())if(site.health>0&&enemy.distanceToSqr(site.position)<=blast*blast)damageBase(site,(int)Math.ceil(enemy.damage()));
         level.sendParticles(ParticleTypes.EXPLOSION_EMITTER,enemy.getX(),enemy.getY(),enemy.getZ(),1,0,0,0,0);
         level.playSound(null,enemy.blockPosition(),net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE,net.minecraft.sounds.SoundSource.HOSTILE,2,1);
     }
@@ -577,28 +583,46 @@ public final class BaseDefenseMatch {
     }
     /** Live soldiers, for the defending bots' perception. */
     List<BaseDefenseSoldier> soldiers(){return enemies.stream().filter(e->e.isAlive()&&!e.isRemoved()).toList();}
-    /** Bots defend within this many blocks of a tower. */
-    private static final double GUARD_RADIUS=32;
-    /** 텔레파시: bots gather this close to the meeting tower (the mission counts 12 blocks). */
-    private static final double GATHER_RADIUS=8;
+    /** Bots defend within bots.guardRadius of a tower and gather within bots.gatherRadius for 텔레파시. */
     /**
      * The defending bots' mission. While 텔레파시 runs, everyone meets at one tower: the one the living players are
      * already closest to (all together), so the bots join them. Otherwise the bots spread over the standing towers by
-     * slot and guard each within {@link #GUARD_RADIUS}, contested while a soldier is inside.
+     * slot and guard each within bots.guardRadius, contested while a soldier is inside.
      */
     BotObjective botObjective(int slot){
         var live=objectives.sites().stream().filter(s->s.health>0).toList();
-        if(live.isEmpty())return BotObjective.guard(base(),GUARD_RADIUS,true);
+        double guardRadius=config.bots.guardRadius,gatherRadius=config.bots.gatherRadius;
+        if(live.isEmpty())return BotObjective.guard(base(),guardRadius,true);
         if(missions.gathering()){
             var humans=living().stream().filter(p->!dead.contains(p.getUUID())).toList();
             var meet=live.stream().min(Comparator.comparingDouble(s->humans.isEmpty()?s.position.distanceToSqr(base()):humans.stream().mapToDouble(p->p.distanceToSqr(s.position)).sum())).get();
-            return new BotObjective("텔레파시 집결",new net.minecraft.world.phys.AABB(meet.position,meet.position).inflate(GATHER_RADIUS),meet.position,GATHER_RADIUS,
+            return new BotObjective("텔레파시 집결",new net.minecraft.world.phys.AABB(meet.position,meet.position).inflate(gatherRadius),meet.position,gatherRadius,
                     BotObjective.Stance.CONTEST,true,"송신탑 "+meet.name()+" 집결",BotObjective.Act.NONE,null);
         }
         var site=live.get(Math.floorMod(slot,live.size()));
-        boolean attacked=enemies.stream().anyMatch(e->e.isAlive()&&e.distanceToSqr(site.position)<GUARD_RADIUS*GUARD_RADIUS);
-        return BotObjective.guard(site.position,GUARD_RADIUS,attacked);
+        return guardObjective(site);
     }
+    private BotObjective guardObjective(BaseDefenseObjectives.Site site){
+        double radius=config.bots.guardRadius;
+        boolean attacked=enemies.stream().anyMatch(e->e.isAlive()&&e.distanceToSqr(site.position)<radius*radius);
+        return BotObjective.guard(site.position,radius,attacked);
+    }
+    /** Enemies within bots.swarmRange count toward a swarm; a boss counts as bots.swarmBossWeight. */
+    private int swarm(Vec3 at){
+        int weight=0;double range=config.bots.swarmRange;
+        for(var e:enemies)if(e.isAlive()&&!e.isRemoved()&&e.distanceToSqr(at)<range*range)weight+=e.kind().boss()?config.bots.swarmBossWeight:1;
+        return weight;
+    }
+    /**
+     * 텔레파시 gathering is not worth dying for: a bot with a swarm around it, or headed for a meeting tower that is
+     * swarmed while it is still outside, drops the mission and fights for its life (cover, retreat, healing, plain
+     * engagement as scored without a mission) until the crowd thins.
+     */
+    boolean swarmed(BotObjective gathering,Vec3 bot){
+        if(swarm(bot)>=config.bots.swarmAroundBot)return true;
+        return !gathering.contains(bot)&&swarm(gathering.center())>=config.bots.swarmAtTower;
+    }
+    static boolean gatheringObjective(BotObjective mission){return mission!=null&&mission.label().equals("텔레파시 집결");}
     public void add(ServerPlayer p){
         record.add(p);
         if(members.add(p.getUUID())){earn(config.startingMoney);count(p.getUUID(),"startingContribution",config.startingMoney);}
@@ -833,8 +857,7 @@ public final class BaseDefenseMatch {
                 if(randomGround(enemy)){enemy.getNavigation().stop();deployment.stalled=0;deployment.last=enemy.position();enemy.fallDistance=0;count(null,"spawnCorrections",1);}
             }
         }
-        if(medical&&elapsed%40==0)for(var p:defenders)if(p.distanceToSqr(objectives.nearest(p.position()).position)<144)p.heal(5);
-        if(elapsed%20==0)level.sendParticles(medical?ParticleTypes.HEART:ParticleTypes.HAPPY_VILLAGER,base.x,base.y+1,base.z,3,1,.5,1,0);
+        if(elapsed%20==0)level.sendParticles(ParticleTypes.HAPPY_VILLAGER,base.x,base.y+1,base.z,3,1,.5,1,0);
         if(objectives.failed())LobbyManager.finish("BRAVO");
     }
     /** The full finite roster (including slime children) cleared, or night timed out: award once. */
@@ -1031,7 +1054,7 @@ public final class BaseDefenseMatch {
         int players=started?rosterPlayers:Math.max(1,members.size()),available=0;
         for(var kind:BaseDefenseRoster.round(wave,players))available+=kind==BaseDefenseRoster.Kind.SLIME?7:1;
         if(missions.hasGolden(wave))available++;
-        return (available*4+4)/5;
+        return Math.max(1,(int)(((long)available*config.missions.killQuotaPercent+99)/100));
     }
     /** Team income: paid once into the shared balance. */
     private void rewardAll(int amount){earn(amount);count(null,"teamIncome",amount);}
@@ -1041,14 +1064,16 @@ public final class BaseDefenseMatch {
     }
     private static boolean affordable(long balance,int price){return balance>=price;}
     private void requirePlayer(ServerPlayer p){if(closed||!participant(p))throw new IllegalArgumentException("기지방어 참가자만 사용할 수 있습니다.");}
-    private boolean nearShop(ServerPlayer p){return participant(p)&&p.isAlive()&&!p.isSpectator()&&p.serverLevel()==level&&p.distanceToSqr(base(p))<=144;}
+    private boolean nearShop(ServerPlayer p){return participant(p)&&p.isAlive()&&!p.isSpectator()&&p.serverLevel()==level&&p.distanceToSqr(base(p))<=shopReach();}
+    private double shopReach(){return config.base.shopRadius*config.base.shopRadius;}
+    private String shopRadiusText(){double r=config.base.shopRadius;return r==Math.rint(r)?Long.toString((long)r):Double.toString(r);}
     /** Supply station: one free ammo unit (magazine, or round) for the primary, and +25 health. */
     public void resupply(ServerPlayer p){resupply(p,null);}
     /** {@code station}: who set up the supply station; the health it gives a teammate counts as their healing. */
     public void resupply(ServerPlayer p,UUID station){
         requirePlayer(p);var primary=bought.get(p.getUUID())[0];if(primary==null)throw new IllegalArgumentException("먼저 주무기를 구매하세요.");
         addAmmo(p,0,unit(primary));
-        float before=p.getHealth();p.heal(25);healedBy(station,p,p.getHealth()-before);
+        float before=p.getHealth();p.heal(config.base.resupplyHeal);healedBy(station,p,p.getHealth()-before);
     }
     /** The team balance each player's shop view last showed (see tick). */
     private final Map<UUID,Long> shopMoney=new HashMap<>();
@@ -1083,7 +1108,7 @@ public final class BaseDefenseMatch {
         }
         botAmmoRows(rows,near,balance);
         moduleRows(rows,near,balance);
-        rows.add(new BaseDefenseShop.Row("upgrade","repair","송신탑 긴급 수리","가장 가까운 송신탑 내구도 +250",config.repairPrice,1,0,false,near&&objectives.nearest(p.position()).health<objectives.nearest(p.position()).maximum&&affordable(balance,config.repairPrice)));
+        rows.add(new BaseDefenseShop.Row("upgrade","repair","송신탑 긴급 수리","가장 가까운 송신탑 내구도 +"+config.base.repairAmount,config.repairPrice,1,0,false,near&&objectives.nearest(p.position()).health<objectives.nearest(p.position()).maximum&&affordable(balance,config.repairPrice)));
         GungangNetwork.send(p,new GungangNetwork.DefenseShopView(ServerFiles.GSON.toJson(new BaseDefenseShop.View(session,true,open,placed,balance,wave,seconds(),near,message,shopSequences.getOrDefault(p.getUUID(),0),rows,receiptView(),botViews()))));
     }
     public void shopRequest(ServerPlayer p,int sequence,String action,String kind,String id){
@@ -1118,7 +1143,7 @@ public final class BaseDefenseMatch {
     }
     public void buy(ServerPlayer p,String kind,String id){
         requirePlayer(p);
-        if(!p.isAlive()||p.isSpectator()||p.serverLevel()!=level||p.distanceToSqr(base(p))>144)throw new IllegalArgumentException("살아 있는 상태로 기지 반경 12블록 안에서 구매하세요.");
+        if(!p.isAlive()||p.isSpectator()||p.serverLevel()!=level||p.distanceToSqr(base(p))>shopReach())throw new IllegalArgumentException("살아 있는 상태로 기지 반경 "+shopRadiusText()+"블록 안에서 구매하세요.");
         if(kind.equals("supply")||kind.equals("secondary")&&BaseDefenseSupplies.product(id)!=null){syncAmmo(p);supplies.buy(p,id);return;}
         if(kind.equals("ammo")&&id.equals("jet_fuel")){supplies.refuel(p);return;}
         if(kind.startsWith("module:")){buyModule(p,kind.substring("module:".length()));return;}
@@ -1139,7 +1164,6 @@ public final class BaseDefenseMatch {
             case "facility"->{facility=BaseDefenseFacility.Kind.parse(id);if(facility!=BaseDefenseFacility.Kind.SUPPLY)throw new IllegalArgumentException("방벽과 터렛은 보조무기 탭에서 구매하세요.");if(wave<facilities.unlock(facility))throw new IllegalArgumentException(facilities.unlock(facility)+"웨이브부터 구매할 수 있습니다.");price=facilities.price(facility);}
             case "repair"->{if(objectives.nearest(p.position()).health>=objectives.nearest(p.position()).maximum)throw new IllegalArgumentException("기지 내구도가 가득 찼습니다.");price=config.repairPrice;}
             case "fortify"->throw new IllegalArgumentException("송신탑 최대 체력은 거점 수에 따라 고정됩니다.");
-            case "medical"->{if(medical)throw new IllegalArgumentException("의무시설이 이미 설치되어 있습니다.");price=config.medicalPrice;}
             default->throw new IllegalArgumentException("알 수 없는 상품입니다.");
         }
         if(!affordable(teamMoney,price))throw new IllegalArgumentException("팀 자금이 부족합니다. 필요 $"+price);
@@ -1151,8 +1175,8 @@ public final class BaseDefenseMatch {
             // Bought weapons go into the player's owned list; the shop's equip button puts one in hand.
             owned(p.getUUID(),primary).put(weapon.id(),new int[]{-1,0});
         }
-        else switch(kind){case "repair"->{int amount=objectives.repair(objectives.nearest(p.position()),250);health=objectives.health();repaired(p,amount);}case "medical"->medical=true;default->{}}
-        String item=weapon!=null?(kind.equals("ammo")?weapon.name()+" 탄약":weapon.name()):facility!=null?facility.label:kind.equals("repair")?"송신탑 긴급 수리":kind.equals("medical")?"기지 의무시설":kind;
+        else switch(kind){case "repair"->{int amount=objectives.repair(objectives.nearest(p.position()),config.base.repairAmount);health=objectives.health();repaired(p,amount);}default->{}}
+        String item=weapon!=null?(kind.equals("ammo")?weapon.name()+" 탄약":weapon.name()):facility!=null?facility.label:kind.equals("repair")?"송신탑 긴급 수리":kind;
         teamMoney-=price;count(p.getUUID(),"spent",price);count(p.getUUID(),"purchase:"+kind+":"+id,1);receipt(p,item,price);
     }
     // ---- defending bots: players buy (or hand over) their weapons and supplies in the shop; bots never buy ----
@@ -1266,7 +1290,7 @@ public final class BaseDefenseMatch {
      */
     private String assignBot(ServerPlayer p,String kind,String id){
         requirePlayer(p);
-        if(!p.isAlive()||p.isSpectator()||p.serverLevel()!=level||p.distanceToSqr(base(p))>144)throw new IllegalArgumentException("살아 있는 상태로 기지 반경 12블록 안에서 배정하세요.");
+        if(!p.isAlive()||p.isSpectator()||p.serverLevel()!=level||p.distanceToSqr(base(p))>shopReach())throw new IllegalArgumentException("살아 있는 상태로 기지 반경 "+shopRadiusText()+"블록 안에서 배정하세요.");
         int at=id.lastIndexOf('@');if(at<=0)throw new IllegalArgumentException("봇을 선택하세요.");
         String item=id.substring(0,at);int slot;
         try{slot=Integer.parseInt(id.substring(at+1));}catch(NumberFormatException e){throw new IllegalArgumentException("봇 번호가 올바르지 않습니다.");}

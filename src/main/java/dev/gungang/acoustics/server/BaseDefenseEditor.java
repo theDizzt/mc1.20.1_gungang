@@ -12,10 +12,28 @@ final class BaseDefenseEditor {
     private static Path path(){return ServerFiles.root().resolve("server/base-defense.json");}
     private static final Map<String,String> LABELS=Map.ofEntries(
         Map.entry("defaultAmmoPrice","기본 탄약 1구매 가격"),Map.entry("rechargeableWeapons","충전식 무기 ID 목록"),Map.entry("startingMoney","시작 자금 / 인"),Map.entry("primaryPrice","주무기 기본 가격"),Map.entry("secondaryPrice","일반 보조무기 기본 가격"),
-        Map.entry("missionReward","처치 임무 보상"),Map.entry("roundStatGrowth","라운드별 능력 증가율"),Map.entry("reconnectGraceSeconds","재접속 유예 (초)"),
+        Map.entry("roundStatGrowth","라운드별 몹 능력 증가율 (0.07 = 라운드당 +7%)"),Map.entry("reconnectGraceSeconds","재접속 유예 (초)"),
+        Map.entry("defaultSecondary","기본 주무기 ID (레이저 피스톨, 비우면 없음)"),Map.entry("shopPrimary","상점 주무기 ID 목록 (null = 전체)"),Map.entry("shopSecondary","상점 보조무기 ID 목록 (null = 전체)"),
+        Map.entry("ammoPerRound","탄약을 1발 단위로 파는 무기 ID 목록"),
+        Map.entry("supplyPrice","보급소 키트 가격"),Map.entry("supplyUnlock","보급소 해금 웨이브"),Map.entry("supplyHealth","보급소 내구도"),Map.entry("supplyCooldownSeconds","보급소 재사용 대기 (초/인)"),
+        Map.entry("maxFacilities","전체 시설 설치 한도"),Map.entry("facilitiesPerPlayer","개인 시설 한도"),Map.entry("buildRadius","시설 건설 반경 (블록)"),
+        Map.entry("facilityRepairPrice","시설·방벽 수리 1회 가격"),Map.entry("facilityRepairAmount","시설·방벽 수리 1회 회복량"),
+        Map.entry("bossPlayerBase","보스 체력 · 인원 가중치 기본 %"),Map.entry("bossPlayerPer","보스 체력 · 인원 1명당 %"),Map.entry("bossRoundBase","보스 체력 · 라운드 가중치 기본 %"),Map.entry("bossRoundPer","보스 체력 · 라운드당 %"),
+        Map.entry("missionPlayerBase","미션 보상 · 인원 가중치 기본 %"),Map.entry("missionPlayerPer","미션 보상 · 인원 1명당 %"),Map.entry("missionRoundBase","미션 보상 · 라운드 가중치 기본 %"),Map.entry("missionRoundPer","미션 보상 · 라운드당 %"),
+        Map.entry("goldenPlayerBase","황금 슬라임 체력 · 인원 가중치 기본 %"),Map.entry("goldenPlayerPer","황금 슬라임 체력 · 인원 1명당 %"),
+        Map.entry("killQuotaPercent","킬 미션 · 목표 비율 (전체 몹 %)"),Map.entry("killRewardPerTarget","킬 미션 · 목표 1마리당 기본 보상"),
+        Map.entry("telepathyReward","텔레파시 · 기본 보상"),Map.entry("telepathyHoldSeconds","텔레파시 · 집결 유지 시간 (초)"),Map.entry("telepathyLimitSeconds","텔레파시 · 제한 시간 (초)"),Map.entry("telepathyRadius","텔레파시 · 집결 반경 (블록)"),
+        Map.entry("blackoutReward","정전 · 기본 보상"),Map.entry("blackoutSeconds","정전 · 모듈 비활성 시간 (초)"),
+        Map.entry("goldenReward","황금 슬라임 · 기본 보상"),Map.entry("goldenSpawnSeconds","황금 슬라임 · 종료 몇 초 전 출현"),Map.entry("goldenHealth","황금 슬라임 · 기본 체력"),Map.entry("goldenSpeedMultiplier","황금 슬라임 · 속도 배수 (슬라임 기준)"),
+        Map.entry("magmaBurnDamage","마그마 메가 좀비 · 화상 초당 피해"),Map.entry("magmaBurnSeconds","마그마 메가 좀비 · 화상 시간 (초)"),
+        Map.entry("fireArrowBurnDamage","불화살 · 화상 초당 피해"),Map.entry("fireArrowBurnSeconds","불화살 · 화상 시간 (초)"),
+        Map.entry("creeperBlastRadius","크리퍼 · 폭발 반경 (블록)"),Map.entry("creeperFuseTicks","크리퍼 · 점화 후 폭발 (틱)"),
+        Map.entry("arrowHeadshotMultiplier","화살 헤드샷 배수"),Map.entry("bossKnockbackResistance","보스 넉백 저항 (0~1)"),
+        Map.entry("towerHealth","송신탑 시작 체력 총합 (탑 수로 나눔)"),Map.entry("repairAmount","긴급 수리 회복량"),Map.entry("resupplyHeal","보급소 체력 회복량"),Map.entry("shopRadius","상점 이용 반경 (블록)"),
+        Map.entry("guardRadius","봇 · 송신탑 방어 반경"),Map.entry("gatherRadius","봇 · 텔레파시 집결 반경"),Map.entry("swarmRange","봇 · 몰림 판정 거리"),
+        Map.entry("swarmAroundBot","봇 · 주변 몰림 기준 (마리)"),Map.entry("swarmAtTower","봇 · 집결 송신탑 몰림 기준 (마리)"),Map.entry("swarmBossWeight","봇 · 보스 1마리 환산 수"),
         Map.entry("waveSeconds","밤 방어 시간 (초)"),Map.entry("preparationSeconds","낮 준비 시간 (초)"),Map.entry("spawnStopSeconds","종료 전 스폰 중지 (초)"),Map.entry("maxSpawnGapSeconds","최대 스폰 간격 (초)"),
-        Map.entry("defaultDivisor","일반 탄약 가격 나눗수"),Map.entry("pistolShotgunDivisor","권총·산탄총 탄약 가격 나눗수"),Map.entry("pistolShotgunExcept","권총·산탄총 예외 이름 목록 (JSON)"),
-        Map.entry("waveClearBase","웨이브 기본 보상"),Map.entry("waveClearPerRound","라운드당 추가 보상"),Map.entry("sideMission","웨이브 부가 보상"),
+        Map.entry("waveClearBase","웨이브 클리어 기본 보상"),Map.entry("waveClearPerRound","웨이브 클리어 라운드당 추가 보상"),
         Map.entry("perWave","웨이브 경험치"),Map.entry("performanceMax","성과 경험치 상한"),Map.entry("allClearBonus","전체 클리어 경험치"),
         Map.entry("health","기본 체력"),Map.entry("damage","기본 피해"),Map.entry("speed","기본 이동 속도"),Map.entry("reward","처치 보상"),Map.entry("label","이름"),
         Map.entry("speedMultiplier","이동 속도 배수"),Map.entry("meleeCooldownTicks","근접 공격 간격 (틱)"),Map.entry("rangedCooldownTicks","원거리 공격 간격 (틱)"),
@@ -24,13 +42,22 @@ final class BaseDefenseEditor {
     private static LinkedHashMap<String,Page> pages(BaseDefenseConfig c,Loadouts loadouts){
         var pages=new LinkedHashMap<String,Page>();var full=ServerFiles.GSON.toJsonTree(c).getAsJsonObject();
         var common=new LinkedHashMap<String,Field>();
-        for(String key:List.of("startingMoney","primaryPrice","secondaryPrice","repairPrice","missionReward","roundStatGrowth","reconnectGraceSeconds","defaultSecondary","shopPrimary","shopSecondary","ammoPerRound","defaultAmmoPrice","rechargeableWeapons"))
+        for(String key:List.of("startingMoney","primaryPrice","secondaryPrice","repairPrice","defaultAmmoPrice","defaultSecondary","shopPrimary","shopSecondary","ammoPerRound","rechargeableWeapons","reconnectGraceSeconds"))
             common.put(key,new Field(LABELS.getOrDefault(key,key)+ (full.get(key)==null?" (JSON null/배열)":""),full.has(key)?full.get(key):JsonNull.INSTANCE,false));
         pages.put("general",new Page("기본 경제·상점",common));
-        for(String section:List.of("timing","rewards","experience")){
+        var growth=new LinkedHashMap<String,Field>();
+        growth.put("roundStatGrowth",new Field(LABELS.get("roundStatGrowth"),full.get("roundStatGrowth"),false));
+        flatten("scaling",full.get("scaling"),growth);
+        pages.put("scaling",new Page("라운드·인원 가중치",growth));
+        for(String section:List.of("timing","rewards","experience","missions","combat","base","bots")){
             var fields=new LinkedHashMap<String,Field>();flatten(section,full.get(section),fields);
-            pages.put(section,new Page(switch(section){case "timing"->"낮·밤 시간";case "rewards"->"웨이브 보상";case "experience"->"경험치";default->"탄창 가격 계산 규칙";},fields));
+            pages.put(section,new Page(switch(section){case "timing"->"낮·밤 시간";case "rewards"->"웨이브 보상";case "experience"->"경험치";case "missions"->"라운드 미션";
+                case "combat"->"몬스터 특수 공격";case "base"->"송신탑·상점";default->"봇 행동";},fields));
         }
+        var facilities=new LinkedHashMap<String,Field>();
+        for(String key:List.of("supplyPrice","supplyUnlock","supplyHealth","supplyCooldownSeconds","maxFacilities","facilitiesPerPlayer","buildRadius","facilityRepairPrice","facilityRepairAmount"))
+            facilities.put(key,new Field(LABELS.getOrDefault(key,key),full.get(key),false));
+        pages.put("facilities",new Page("보급소·시설",facilities));
         var behavior=new LinkedHashMap<String,Field>();
         for(var e:full.getAsJsonObject("enemies").entrySet())if(!e.getKey().equals("kinds"))flatten("enemies."+e.getKey(),e.getValue(),behavior);
         pages.put("enemies",new Page("몬스터 행동",behavior));
@@ -41,7 +68,7 @@ final class BaseDefenseEditor {
         }
         for(int i=0;i<c.rounds.size();i++){
             var fields=new LinkedHashMap<String,Field>();
-            for(var kind:BaseDefenseRoster.Kind.values())fields.put("rounds."+i+"."+kind.name(),new Field(kind.defaultLabel+(kind==BaseDefenseRoster.Kind.MEGA||kind==BaseDefenseRoster.Kind.MAGMA?" (팀 고정 수)":" (1인당 수)"),new JsonPrimitive(c.rounds.get(i).getOrDefault(kind.name(),0)),false));
+            for(var kind:BaseDefenseRoster.Kind.values())fields.put("rounds."+i+"."+kind.name(),new Field(kind.defaultLabel+(kind.boss()?" (팀 고정 수)":" (1인당 수)"),new JsonPrimitive(c.rounds.get(i).getOrDefault(kind.name(),0)),false));
             pages.put("round_"+(i+1),new Page("웨이브 "+(i+1),fields));
         }
         for(int i=0;i<c.modules.size();i++){
@@ -107,7 +134,7 @@ final class BaseDefenseEditor {
             JsonElement value;
             if(field.optional())value=ConfigModify.parse(text,Integer.class);
             else if(field.value().isJsonPrimitive()){
-                var primitive=field.value().getAsJsonPrimitive();Class<?> type=primitive.isBoolean()?Boolean.class:primitive.isString()?String.class:integer(key)?Integer.class:Double.class;
+                var primitive=field.value().getAsJsonPrimitive();Class<?> type=primitive.isBoolean()?Boolean.class:primitive.isString()?String.class:integer(primitive)?Integer.class:Double.class;
                 value=ConfigModify.parse(text,type);
             }else{
                 value=JsonParser.parseString(text);
@@ -124,12 +151,9 @@ final class BaseDefenseEditor {
         finally{Files.deleteIfExists(temp);}
         return "기지방어 "+changes.size()+"개 항목 저장 완료 · 다음 경기 준비부터 적용";
     }
-    private static boolean integer(String key){
-        if(key.startsWith("rounds."))return true;
-        if(key.startsWith("enemies.kinds."))return key.endsWith(".reward");
-        if(key.startsWith("modules."))return key.endsWith(".price")||key.endsWith(".targets");
-        String leaf=key.substring(key.lastIndexOf('.')+1);
-        return !Set.of("roundStatGrowth","speedMultiplier","playerSight","skeletonSight","facilitySight","chaseRange").contains(leaf);
+    /** Whole-number settings: the Java field is an int (the page tree is built from the config object, so types survive). */
+    private static boolean integer(JsonPrimitive value){
+        var n=value.getAsNumber();return n instanceof Integer||n instanceof Long||n instanceof Short||n instanceof Byte;
     }
     private BaseDefenseEditor(){}
 }

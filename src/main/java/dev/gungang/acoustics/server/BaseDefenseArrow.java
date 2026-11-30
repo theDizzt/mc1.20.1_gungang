@@ -15,8 +15,8 @@ public final class BaseDefenseArrow extends AbstractArrow {
     @Override protected void onHitEntity(EntityHitResult hit){
         if(!level().isClientSide){
             var target=hit.getEntity();boolean head=target instanceof LivingEntity&&hit.getLocation().y>=target.getBoundingBox().maxY-target.getBbHeight()*.25;
-            if(target.hurt(damageSources().arrow(this,getOwner()),(float)(damage*(head?1.5:1)))&&fire()&&target instanceof LivingEntity living&&getOwner() instanceof BaseDefenseSoldier owner){
-                var match=MatchManager.baseDefense();if(match!=null)match.burn(living,owner,3*owner.statScale());
+            if(target.hurt(damageSources().arrow(this,getOwner()),(float)(damage*(head?BaseDefenseMatch.tuning().combat.arrowHeadshotMultiplier:1)))&&fire()&&target instanceof LivingEntity living&&getOwner() instanceof BaseDefenseSoldier owner){
+                var match=MatchManager.baseDefense();if(match!=null)match.burn(living,owner,match.config.combat.fireArrowBurnDamage*owner.statScale(),match.config.combat.fireArrowBurnSeconds);
             }
             discard();
         }

@@ -405,6 +405,11 @@ final class BotAgent {
         // Finish the bounded hide/peek/return cycle unless an urgent close threat or low health interrupts it.
         // The mode's mission (capture point...): every bot pushes it, half the team guards it once it is ours.
         var mission=MatchManager.botObjective(team,slot);
+        // 텔레파시 gathering yields to survival while enemies swarm the bot or the meeting tower (held 3 s against flicker).
+        if(defenseMatch!=null&&BaseDefenseMatch.gatheringObjective(mission)){
+            if(defenseMatch.swarmed(mission,bot.position()))surviveUntil=now+60;
+            if(now<surviveUntil)mission=null;
+        }
         float missionScore=mission==null?0:BotTactics.objective(situation,mission.stance(),mission.contains(bot.getBoundingBox()),mission.guardAll()||slot%2==0);
         action=tactics.choose(situation,now,
                 actions.holdingCover()&&!melee&&bot.getHealth()>bot.getMaxHealth()*.2f&&(!seen||bot.distanceToSqr(target)>16),
@@ -468,6 +473,8 @@ final class BotAgent {
     /** Where the bot spawned: it mills around here while the preparation keeps its gate shut. */
     private Vec3 anchor;
     private int nextIdle,nextGlance;
+    /** Until this tick the bot ignores 텔레파시 gathering to survive a swarm. */
+    private int surviveUntil;
     /**
      * Preparation behind a closed gate: instead of standing frozen the bot moves about its spawn as players do, a few
      * steps at a time, and looks around. 기지방어 has no gate: the bot goes to the towers and builds or services

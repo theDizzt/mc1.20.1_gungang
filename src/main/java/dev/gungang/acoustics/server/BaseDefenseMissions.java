@@ -12,8 +12,8 @@ public final class BaseDefenseMissions {
         /** " 완료", " 실패" or "". */
         public String outcome(){return done?" 완료":failed?" 실패":"";}
         public String progressText(){
-            return id.equals("telepathy")?String.format(Locale.ROOT,"%.1f/42.0초",progress/10.0)
-                    :id.equals("blackout")?progress+"/60초":progress+"/"+target;
+            return id.equals("telepathy")?String.format(Locale.ROOT,"%.1f/%.1f초",progress/10.0,target/10.0)
+                    :id.equals("blackout")?progress+"/"+target+"초":progress+"/"+target;
         }
     }
     private static final List<String> SIDE=List.of("telepathy","blackout","golden");
@@ -28,6 +28,7 @@ public final class BaseDefenseMissions {
     private int wave,ticks,togetherTicks;
     private boolean active;
     private BaseDefenseSoldier golden;
+    private BaseDefenseConfig.Missions settings(){return match.config.missions;}
     BaseDefenseMissions(BaseDefenseMatch match,ServerLevel level,BaseDefensePlan plan){this.match=match;this.level=level;}
     // Old facility ownership hooks remain inert for legacy map files.
     public boolean owns(BaseDefenseFacility cargo){return false;}
@@ -50,20 +51,23 @@ public final class BaseDefenseMissions {
         case "round_kills"->"[01] 킬 미션";case "telepathy"->"[02] 텔레파시";
         case "blackout"->"[03] 정전";default->"[04] 쌀슝좍 샤낭꾼";
     };}
-    private int target(String id,int wave){return switch(id){case "round_kills"->match.missionQuota(wave);case "telepathy"->420;case "blackout"->60;default->1;};}
+    private int target(String id,int wave){return switch(id){case "round_kills"->match.missionQuota(wave);case "telepathy"->settings().telepathyHoldSeconds*10;case "blackout"->settings().blackoutSeconds;default->1;};}
     private int reward(String id,int wave){
-        if(id.equals("round_kills"))return match.missionReward(match.missionQuota(wave)*8);
-        int base=switch(id){case "telepathy"->84;case "blackout"->75;default->200;};
+        if(id.equals("round_kills"))return match.missionReward(match.missionQuota(wave)*settings().killRewardPerTarget);
+        int base=switch(id){case "telepathy"->settings().telepathyReward;case "blackout"->settings().blackoutReward;default->settings().goldenReward;};
         // Round scaling and then roster scaling both round upward, with exact integer arithmetic.
-        int roundBase=(int)(((long)base*(45L+55L*wave)+99)/100);
+        var s=match.config.scaling;
+        int roundBase=(int)(((long)base*(s.missionRoundBase+(long)s.missionRoundPer*wave)+99)/100);
         return match.missionReward(roundBase);
     }
     private String description(String id){
+        var m=settings();int limit=m.telepathyLimitSeconds;
+        String radius=m.telepathyRadius==Math.rint(m.telepathyRadius)?Long.toString((long)m.telepathyRadius):Double.toString(m.telepathyRadius);
         return switch(id){
-            case "round_kills"->"전체 몹의 80% 처치 (올림 · 슬라임 분열 및 황금 슬라임 포함)";
-            case "telepathy"->active&&ticks>240*20&&state("telepathy")!=null&&!state("telepathy").paid?"시간 초과 · 240초 내 집결 유지 실패":"같은 송신탑 12블록 안에 전원 집결 · 42초 연속 유지 · 240초 제한";
-            case "blackout"->"라운드 시작부터 60초간 모든 송신탑 모듈 비활성화";
-            default->golden!=null&&golden.isAlive()?"황금 슬라임 출현 · 라운드 시간 종료 전까지 처치 (못 잡으면 실패)":"종료 120초 전 황금 슬라임 출현 · 찾아서 처치";
+            case "round_kills"->"전체 몹의 "+m.killQuotaPercent+"% 처치 (올림 · 슬라임 분열 및 황금 슬라임 포함)";
+            case "telepathy"->active&&ticks>limit*20&&state("telepathy")!=null&&!state("telepathy").paid?"시간 초과 · "+limit+"초 내 집결 유지 실패":"같은 송신탑 "+radius+"블록 안에 전원 집결 · "+m.telepathyHoldSeconds+"초 연속 유지 · "+limit+"초 제한";
+            case "blackout"->"라운드 시작부터 "+m.blackoutSeconds+"초간 모든 송신탑 모듈 비활성화";
+            default->golden!=null&&golden.isAlive()?"황금 슬라임 출현 · 라운드 시간 종료 전까지 처치 (못 잡으면 실패)":"종료 "+m.goldenSpawnSeconds+"초 전 황금 슬라임 출현 · 찾아서 처치";
         };
     }
     public List<View> view(int wave){
@@ -75,7 +79,7 @@ public final class BaseDefenseMissions {
     public int sideReward(int wave){return selection(wave).stream().filter(id->!id.equals("round_kills")).mapToInt(id->reward(id,wave)).sum();}
     public int killReward(int wave){return reward("round_kills",wave);}
     /** 텔레파시 is running and not yet done: everyone should gather at one tower. */
-    public boolean gathering(){State s=state("telepathy");return active&&s!=null&&!s.paid&&ticks<=240*20;}
+    public boolean gathering(){State s=state("telepathy");return active&&s!=null&&!s.paid&&!s.failed&&ticks<=settings().telepathyLimitSeconds*20;}
     public boolean killDone(){State s=state("round_kills");return s!=null&&s.paid;}
     public boolean blocksClear(){State s=state("golden");return active&&s!=null&&!s.paid&&!s.failed;}
     /** The round's time ran out: every side mission not yet done fails (the golden slime leaves with it). */
@@ -93,18 +97,18 @@ public final class BaseDefenseMissions {
         if(!active)return;
         ticks++;
         State telepathy=state("telepathy");
-        if(telepathy!=null&&!telepathy.paid&&!telepathy.failed&&ticks<=240*20){
+        if(telepathy!=null&&!telepathy.paid&&!telepathy.failed&&ticks<=settings().telepathyLimitSeconds*20){
             if(match.allGathered())togetherTicks++;else togetherTicks=0;
-            telepathy.progress=Math.min(420,togetherTicks/2);
-            if(togetherTicks>=42*20)complete(telepathy);
+            telepathy.progress=Math.min(settings().telepathyHoldSeconds*10,togetherTicks/2);
+            if(togetherTicks>=settings().telepathyHoldSeconds*20)complete(telepathy);
         }
         State blackout=state("blackout");
         if(blackout!=null&&!blackout.paid&&!blackout.failed){
-            blackout.progress=Math.min(60,ticks/20);
-            if(ticks>=60*20){match.setModulesDisabled(false);complete(blackout);}
+            blackout.progress=Math.min(settings().blackoutSeconds,ticks/20);
+            if(ticks>=settings().blackoutSeconds*20){match.setModulesDisabled(false);complete(blackout);}
         }
         State hunt=state("golden");
-        if(hunt!=null&&!hunt.paid&&!hunt.failed&&ticks>=Math.max(0,BaseDefenseMatch.WAVE_TICKS-120*20)){
+        if(hunt!=null&&!hunt.paid&&!hunt.failed&&ticks>=Math.max(0,BaseDefenseMatch.WAVE_TICKS-settings().goldenSpawnSeconds*20)){
             if(golden!=null&&golden.isDeadOrDying()){match.killed(golden,null);if(hunt.paid)return;}
             // Retry cancelled spawns/removals; only a credited death completes the mission.
             if(golden==null||golden.isRemoved()){

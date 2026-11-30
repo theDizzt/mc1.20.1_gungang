@@ -37,7 +37,7 @@ public final class BaseDefenseEvents {
             try{if(match==null)throw new IllegalArgumentException("기지방어 경기가 없습니다.");match.facilities().place(p,BaseDefenseFacility.Kind.parse(StringArgumentType.getString(c,"kind")));return 1;}
             catch(IllegalArgumentException e){c.getSource().sendFailure(net.minecraft.network.chat.Component.literal(e.getMessage()));return 0;}
         })));
-        for(String kind:java.util.List.of("repair","fortify","medical"))buy.then(Commands.literal(kind).executes(c->run(c,true,kind,"")));
+        for(String kind:java.util.List.of("repair"))buy.then(Commands.literal(kind).executes(c->run(c,true,kind,"")));
         event.getDispatcher().register(Commands.literal("gungang").then(root.then(buy)));
     }
     private static int run(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> c,boolean buy,String kind,String id)throws com.mojang.brigadier.exceptions.CommandSyntaxException{
