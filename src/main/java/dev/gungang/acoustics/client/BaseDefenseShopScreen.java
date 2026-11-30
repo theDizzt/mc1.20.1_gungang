@@ -212,7 +212,7 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
         return y+16;
     }
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
-        shell(g,"팀 자금 $"+view.money()+" · 웨이브 "+view.wave()+"/16 · "+(view.near()?"구매 가능":"구매: 기지 반경 12블록으로 이동"));
+        shell(g,"팀 자금 $"+view.money()+" · 웨이브 "+view.wave()+"/"+BaseDefenseMatch.WAVES+" · "+(view.near()?"구매 가능":"구매: 기지 반경 12블록으로 이동"));
         int l=areaLeft(),w=areaWidth();
         if(receipt()){renderReceipt(g,l,w);super.render(g,mx,my,partial);return;}
         if(botFor!=null&&!bots().isEmpty()){

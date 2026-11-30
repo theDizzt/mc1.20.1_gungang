@@ -25,7 +25,7 @@ public final class BaseDefenseSoldier extends PathfinderMob {
     @Override protected void defineSynchedData(){super.defineSynchedData();entityData.define(KIND,0);entityData.define(STAGE,0);entityData.define(MAX_HP,70f);entityData.define(GOLDEN,false);}
     public boolean golden(){return entityData.get(GOLDEN);}
     public void setupGolden(double roundFactor,int players){
-        setup(Kind.SLIME,2,roundFactor,players);entityData.set(GOLDEN,true);
+        setup(Kind.SLIME,2,roundFactor,players,1);entityData.set(GOLDEN,true);
         double base=Math.ceil(333*(25L+75L*Math.max(1,players))/100.0);
         entityData.set(MAX_HP,(float)Math.ceil(base*roundFactor));damage=0;
         getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(.23*2.4);
@@ -39,10 +39,18 @@ public final class BaseDefenseSoldier extends PathfinderMob {
     public double damage(){return damage;}
     public double statScale(){return scale;}
     public int reward(){return golden()?0:kind()==Kind.SLIME?(stage()==2?4:0):kind().reward;}
-    public void setup(Kind kind,int stage,double factor,int players){
+    /**
+     * Boss (mega, magma mega) health: ceil(ceil(base x head-count weight) x round weight), where the head-count weight
+     * is 25% + 75% x players (1 -> 1x, 2 -> 1.75x) and the round weight 45% + 55% x round (1 -> 1x, 2 -> 1.55x).
+     */
+    static double bossHealth(double base,int players,int wave){
+        double scaled=Math.ceil(base*(25L+75L*Math.max(1,players))/100.0);
+        return Math.ceil(scaled*(45L+55L*Math.max(1,wave))/100.0);
+    }
+    public void setup(Kind kind,int stage,double factor,int players,int wave){
         entityData.set(KIND,kind.ordinal());entityData.set(STAGE,stage);scale=factor;
         double divisor=kind==Kind.SLIME?1<<stage:1;
-        entityData.set(MAX_HP,(float)(kind.health/divisor*factor*(kind.boss()?players:1)));
+        entityData.set(MAX_HP,(float)(kind.boss()?bossHealth(kind.health,players,wave):kind.health/divisor*factor));
         damage=kind.damage/divisor*factor;
         getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(kind.speed*SPEED_BUFF);
         getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(kind.boss()?.75:0);
@@ -63,8 +71,8 @@ public final class BaseDefenseSoldier extends PathfinderMob {
             case SLIME->{float size=2.04f/(1<<stage());yield EntityDimensions.scalable(size,size);}
             case PHANTOM->EntityDimensions.scalable(.9f,.5f);
             case RIDER->EntityDimensions.scalable(.98f,2.5f);
-            case SKELETON->EntityDimensions.scalable(.6f,1.99f);
-            case CREEPER->EntityDimensions.scalable(.6f,1.7f);
+            case SKELETON,PLAIN_SKELETON->EntityDimensions.scalable(.6f,1.99f);
+            case CREEPER,PLAIN_CREEPER->EntityDimensions.scalable(.6f,1.7f);
             default->EntityDimensions.scalable(.6f,1.95f);
         };
     }
@@ -76,8 +84,8 @@ public final class BaseDefenseSoldier extends PathfinderMob {
         SPEED_BUFF=e.speedMultiplier;MELEE_COOLDOWN=e.meleeCooldownTicks;RANGED_COOLDOWN=e.rangedCooldownTicks;
         PLAYER_SIGHT=e.playerSight;SKELETON_SIGHT=e.skeletonSight;FACILITY_SIGHT=e.facilitySight;CHASE_RANGE=e.chaseRange;
     }
-    double detectionRange(){return kind()==Kind.SKELETON?SKELETON_SIGHT:PLAYER_SIGHT;}
-    @Override public MobType getMobType(){return kind()==Kind.SLIME||kind()==Kind.CREEPER?MobType.UNDEFINED:MobType.UNDEAD;}
+    double detectionRange(){return kind().archer()?SKELETON_SIGHT:PLAYER_SIGHT;}
+    @Override public MobType getMobType(){return kind()==Kind.SLIME||kind().creeper()?MobType.UNDEFINED:MobType.UNDEAD;}
     boolean inMeleeRange(LivingEntity target){double reach=(getBbWidth()+target.getBbWidth())*.5+1.1;return distanceToSqr(target)<=reach*reach;}
     public static void register(net.minecraftforge.eventbus.api.IEventBus bus){
         TYPES.register(bus);
@@ -101,14 +109,14 @@ public final class BaseDefenseSoldier extends PathfinderMob {
     void fight(LivingEntity target){
         if(golden())return;
         if(target==null||!target.isAlive()||!hasLineOfSight(target))return;
-        if(kind()==Kind.CREEPER){if(distanceToSqr(target)<=9)ignite();return;}
+        if(kind().creeper()){if(distanceToSqr(target)<=9)ignite();return;}
         if(level().getGameTime()<nextAttack)return;
-        if(kind()==Kind.SKELETON){
+        if(kind().archer()){
             if(distanceToSqr(target)>32*32)return;
             nextAttack=level().getGameTime()+RANGED_COOLDOWN;
             var arrow=ARROW.get().create(level());if(arrow==null)return;
             Vec3 from=getEyePosition(),to=target.getEyePosition().add(0,-.15,0);
-            arrow.launch(this,from,to.subtract(from),damage);
+            arrow.launch(this,from,to.subtract(from),damage,kind()==Kind.SKELETON);
             level().addFreshEntity(arrow);
             level().playSound(null,blockPosition(),net.minecraft.sounds.SoundEvents.SKELETON_SHOOT,net.minecraft.sounds.SoundSource.HOSTILE,1,1);
             return;
@@ -120,7 +128,7 @@ public final class BaseDefenseSoldier extends PathfinderMob {
             var match=MatchManager.baseDefense();if(match!=null)match.burn(target,this,7*scale);
         }
     }
-    @Override protected net.minecraft.sounds.SoundEvent getAmbientSound(){return switch(kind()){case SKELETON->net.minecraft.sounds.SoundEvents.SKELETON_AMBIENT;case PHANTOM->net.minecraft.sounds.SoundEvents.PHANTOM_AMBIENT;case SLIME,CREEPER->null;default->net.minecraft.sounds.SoundEvents.ZOMBIE_AMBIENT;};}
-    @Override protected net.minecraft.sounds.SoundEvent getHurtSound(net.minecraft.world.damagesource.DamageSource source){return switch(kind()){case SKELETON->net.minecraft.sounds.SoundEvents.SKELETON_HURT;case SLIME->net.minecraft.sounds.SoundEvents.SLIME_HURT;case CREEPER->net.minecraft.sounds.SoundEvents.CREEPER_HURT;case PHANTOM->net.minecraft.sounds.SoundEvents.PHANTOM_HURT;default->net.minecraft.sounds.SoundEvents.ZOMBIE_HURT;};}
-    @Override protected net.minecraft.sounds.SoundEvent getDeathSound(){return switch(kind()){case SKELETON->net.minecraft.sounds.SoundEvents.SKELETON_DEATH;case SLIME->net.minecraft.sounds.SoundEvents.SLIME_DEATH;case CREEPER->net.minecraft.sounds.SoundEvents.CREEPER_DEATH;case PHANTOM->net.minecraft.sounds.SoundEvents.PHANTOM_DEATH;default->net.minecraft.sounds.SoundEvents.ZOMBIE_DEATH;};}
+    @Override protected net.minecraft.sounds.SoundEvent getAmbientSound(){return switch(kind()){case SKELETON,PLAIN_SKELETON->net.minecraft.sounds.SoundEvents.SKELETON_AMBIENT;case PHANTOM->net.minecraft.sounds.SoundEvents.PHANTOM_AMBIENT;case SLIME,CREEPER,PLAIN_CREEPER->null;default->net.minecraft.sounds.SoundEvents.ZOMBIE_AMBIENT;};}
+    @Override protected net.minecraft.sounds.SoundEvent getHurtSound(net.minecraft.world.damagesource.DamageSource source){return switch(kind()){case SKELETON,PLAIN_SKELETON->net.minecraft.sounds.SoundEvents.SKELETON_HURT;case SLIME->net.minecraft.sounds.SoundEvents.SLIME_HURT;case CREEPER,PLAIN_CREEPER->net.minecraft.sounds.SoundEvents.CREEPER_HURT;case PHANTOM->net.minecraft.sounds.SoundEvents.PHANTOM_HURT;default->net.minecraft.sounds.SoundEvents.ZOMBIE_HURT;};}
+    @Override protected net.minecraft.sounds.SoundEvent getDeathSound(){return switch(kind()){case SKELETON,PLAIN_SKELETON->net.minecraft.sounds.SoundEvents.SKELETON_DEATH;case SLIME->net.minecraft.sounds.SoundEvents.SLIME_DEATH;case CREEPER,PLAIN_CREEPER->net.minecraft.sounds.SoundEvents.CREEPER_DEATH;case PHANTOM->net.minecraft.sounds.SoundEvents.PHANTOM_DEATH;default->net.minecraft.sounds.SoundEvents.ZOMBIE_DEATH;};}
 }

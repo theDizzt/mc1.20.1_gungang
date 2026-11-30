@@ -45,7 +45,7 @@ public final class BaseDefenseConfig {
     public int turretDamage=7,turretIntervalTicks=8,turretRange=24,supplyCooldownSeconds=30;
     public int facilityRepairPrice=50,facilityRepairAmount=50;
     public int reconnectGraceSeconds=120;
-    public double roundStatGrowth=.10;
+    public double roundStatGrowth=.07;
     // ---- sections editable in base-defense.json (added to an older file with their defaults on load) ----
     /** Night length, day (preparation) length, spawn deadline before the night ends, and the longest gap between spawn groups, in seconds. */
     /** One level of a tower module: its price and what it does (fields a module does not use stay 0). */
@@ -90,7 +90,7 @@ public final class BaseDefenseConfig {
     /** Tower modules in shop order ([01], [02], ...). */
     public List<Module> modules=defaultModules();
     public Module module(String id){return modules.stream().filter(m->m.id.equals(id)).findFirst().orElse(null);}
-    public static final class Timing{public int waveSeconds=240,preparationSeconds=60,spawnStopSeconds=30,maxSpawnGapSeconds=8;}
+    public static final class Timing{public int waveSeconds=210,preparationSeconds=60,spawnStopSeconds=30,maxSpawnGapSeconds=6;}
     /** Wave clear bonus = waveClearBase + waveClearPerRound x round; sideMission/missionReward are legacy fields (missions now have fixed formulas). */
     public static final class Rewards{public int waveClearBase=75,waveClearPerRound=25,sideMission=200;}
     /** Per cleared wave: perWave + performance (0..performanceMax); clearing all 16 adds allClearBonus. */
@@ -118,7 +118,7 @@ public final class BaseDefenseConfig {
     public Experience experience=new Experience();
     public AmmoRules ammoRules=new AmmoRules();
     public Enemies enemies=new Enemies();
-    /** Rounds 1-16: enemy kind -> count per starting player (MEGA and MAGMA: per match, their health scales with players instead). */
+    /** Rounds 1-32: enemy kind -> count per starting player (MEGA and MAGMA: per match, their health scales with players instead). */
     public List<Map<String,Integer>> rounds=BaseDefenseRoster.defaultRounds();
     private static final List<String> SECTIONS=List.of("timing","rewards","experience","ammoRules","enemies","rounds","modules","supplies","defaultAmmoPrice","ammoUnits","weaponDurability","weaponRepairPrices","rechargeableWeapons");
     public static BaseDefenseConfig load(){
@@ -152,8 +152,8 @@ public final class BaseDefenseConfig {
             for(var n:c.ammoPrices.values())if(n==null||n<0||n>1000000)throw new IllegalArgumentException("잘못된 탄약 가격");
             for(var prices:List.of(c.primaryPrices,c.secondaryPrices))for(var n:prices.values())if(n==null||n<0||n>1000000)throw new IllegalArgumentException("잘못된 무기 가격");
             if(c.primaryUnlocks==null||c.secondaryUnlocks==null)throw new IllegalArgumentException("해금 설정은 null일 수 없습니다.");
-            for(var unlocks:List.of(c.primaryUnlocks,c.secondaryUnlocks))for(var n:unlocks.values())if(n==null||n<1||n>16)throw new IllegalArgumentException("무기 해금 웨이브는 1~16");
-            for(int n:new int[]{c.wallUnlock,c.turretUnlock,c.supplyUnlock})if(n<1||n>16)throw new IllegalArgumentException("시설 해금 웨이브는 1~16");
+            for(var unlocks:List.of(c.primaryUnlocks,c.secondaryUnlocks))for(var n:unlocks.values())if(n==null||n<1||n>BaseDefenseMatch.WAVES)throw new IllegalArgumentException("무기 해금 웨이브는 1~"+BaseDefenseMatch.WAVES);
+            for(int n:new int[]{c.wallUnlock,c.turretUnlock,c.supplyUnlock})if(n<1||n>BaseDefenseMatch.WAVES)throw new IllegalArgumentException("시설 해금 웨이브는 1~"+BaseDefenseMatch.WAVES);
             for(int n:new int[]{c.wallHealth,c.turretHealth,c.supplyHealth})if(n<1||n>1024)throw new IllegalArgumentException("시설 체력은 1~1024");
             if(c.facilityRepairPrice<0||c.facilityRepairPrice>1000000||c.facilityRepairAmount<1||c.facilityRepairAmount>1024)throw new IllegalArgumentException("시설 수리 가격 0~1000000, 수리량 1~1024");
             if(c.maxFacilities<1||c.maxFacilities>32||c.facilitiesPerPlayer<1||c.facilitiesPerPlayer>12||c.buildRadius<12||c.buildRadius>128
@@ -203,8 +203,10 @@ public final class BaseDefenseConfig {
                 if(!(l.value>=0&&l.value<=100000))throw new IllegalArgumentException("modules."+m.id+": value 0~100000");
             }
         }
-        if(c.rounds.size()!=16)throw new IllegalArgumentException("rounds는 1~16라운드, 정확히 16개입니다.");
-        for(int i=0;i<16;i++){
+        // The 16-round table of older files is replaced by the 32-round default (addMissingSections writes it back).
+        if(c.rounds.size()==16)c.rounds=BaseDefenseRoster.defaultRounds();
+        if(c.rounds.size()!=BaseDefenseMatch.WAVES)throw new IllegalArgumentException("rounds는 1~"+BaseDefenseMatch.WAVES+"라운드, 정확히 "+BaseDefenseMatch.WAVES+"개입니다.");
+        for(int i=0;i<BaseDefenseMatch.WAVES;i++){
             var round=c.rounds.get(i);if(round==null)throw new IllegalArgumentException("rounds "+(i+1)+"라운드가 비어 있습니다.");
             for(var entry:round.entrySet()){
                 try{BaseDefenseRoster.Kind.valueOf(entry.getKey());}catch(IllegalArgumentException bad){throw new IllegalArgumentException("rounds "+(i+1)+"라운드: 없는 몹 종류 "+entry.getKey()+" (사용 가능: "+Arrays.toString(BaseDefenseRoster.Kind.values())+")");}
@@ -219,6 +221,7 @@ public final class BaseDefenseConfig {
         if(!tree.isJsonObject())return;var object=tree.getAsJsonObject();
         var full=ServerFiles.GSON.toJsonTree(c).getAsJsonObject();boolean changed=false;
         for(String key:SECTIONS)if(!object.has(key)){object.add(key,full.get(key));changed=true;}
+        if(object.get("rounds") instanceof com.google.gson.JsonArray rounds&&rounds.size()!=c.rounds.size()){object.add("rounds",full.get("rounds"));changed=true;}
         // Kinds missing from enemies.kinds (an older or trimmed file) are written out too.
         if(object.get("enemies") instanceof com.google.gson.JsonObject enemies){
             for(var key:full.getAsJsonObject("enemies").keySet())if(!enemies.has(key)){enemies.add(key,full.getAsJsonObject("enemies").get(key));changed=true;}

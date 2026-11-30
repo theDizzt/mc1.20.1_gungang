@@ -1,4 +1,5 @@
 {
+  "timing": {"waveSeconds": 210,"preparationSeconds":60,"spawnStopSeconds":30,"maxSpawnGapSeconds": 6},
   "ammoPerRound": [],
   "shopPrimary": ["08","01","02","09","15","17","07","13","04","06","25","26","18","24","34","19","21","30","88","16","29","31","27","32"],
   "defaultAmmoPrice": 20,
@@ -44,7 +45,7 @@
   "facilityRepairPrice": 50,
   "facilityRepairAmount": 50,
   "reconnectGraceSeconds": 120,
-  "roundStatGrowth": 0.1,
+  "roundStatGrowth": 0.07,
   "supplies": {
     "60": {
       "price": 420,

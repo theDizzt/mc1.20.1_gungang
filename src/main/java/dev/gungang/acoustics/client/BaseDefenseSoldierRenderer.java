@@ -35,11 +35,18 @@ public final class BaseDefenseSoldierRenderer extends EntityRenderer<BaseDefense
     }
     private LivingEntity model(BaseDefenseSoldier entity){
         EntityType<? extends LivingEntity> type=switch(entity.kind()){
-            case SKELETON->EntityType.SKELETON;case SLIME->EntityType.SLIME;case CREEPER->EntityType.CREEPER;
+            case SKELETON,PLAIN_SKELETON->EntityType.SKELETON;case SLIME->EntityType.SLIME;case CREEPER,PLAIN_CREEPER->EntityType.CREEPER;
             case PHANTOM->EntityType.PHANTOM;case MAGMA->EntityType.HUSK;default->EntityType.ZOMBIE;
         };
         var body=models.get(entity);
-        if(body==null||body.getType()!=type){body=type.create(entity.level());models.put(entity,body);}
+        if(body==null||body.getType()!=type){
+            body=type.create(entity.level());
+            // Only the lightning creeper wears the charged aura.
+            if(body instanceof net.minecraft.world.entity.monster.Creeper creeper&&entity.kind()==BaseDefenseRoster.Kind.CREEPER){
+                var tag=new net.minecraft.nbt.CompoundTag();tag.putBoolean("powered",true);creeper.readAdditionalSaveData(tag);
+            }
+            models.put(entity,body);
+        }
         return body;
     }
     @SuppressWarnings({"rawtypes","unchecked"})
