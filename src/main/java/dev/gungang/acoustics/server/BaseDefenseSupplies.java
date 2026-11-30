@@ -31,7 +31,7 @@ public final class BaseDefenseSupplies {
     private final Map<String,Loadouts.Weapon> weapons=new HashMap<>();
     private final Set<BaseDefenseFacility> blocks=new HashSet<>();
     public boolean owns(BaseDefenseFacility block){return blocks.contains(block);}
-    /** Body armor and construction block durability, after 신소재 개발. */
+    /** Body armor and construction block durability, after AS 서비스 센터. */
     float armorMax(){return (float)(50*match.material());}
     private float blockMax(){return (float)Math.round(100*match.material());}
     void rescaleArmor(double ratio){for(var s:stocks.values())s.armor=(float)(s.armor*ratio);}

@@ -124,11 +124,11 @@ public final class BaseDefenseMatch {
     }
     /** Kill money after 와정규의 인터폴 수배. */
     private int bounty(int reward){double bonus=moduleValue("bounty");return bonus<=0?reward:(int)Math.round(reward*(1+bonus/100));}
-    /** 신소재 개발: barrier / construction block / body armor durability multiplier (1 without the module). */
+    /** AS 서비스 센터: barrier / construction block / body armor durability multiplier (1 without the module). */
     double material(){double v=moduleValue("material");return v<=0?1:v/100;}
     /** The running match's 신소재 multiplier, for entities set up outside the match. */
     static double materialFactor(){var m=MatchManager.baseDefense();return m==null?1:m.material();}
-    /** AS 서비스 센터, by its levels: 1 turret health bonus, 2 ammo capacity bonus, 3 repair speed multiplier. */
+    /** 오버클록, by its levels: 1 turret health bonus, 2 ammo capacity bonus, 3 repair speed multiplier. */
     private double turretService(int level){var m=config.module("turret_service");return modulesDisabled||m==null||moduleLevel("turret_service")<level||m.levels.size()<level?0:m.levels.get(level-1).value;}
     static double turretHealthBonus(){var m=MatchManager.baseDefense();return m==null?0:m.turretService(1);}
     static int turretCapacityBonus(){var m=MatchManager.baseDefense();return m==null?0:(int)Math.round(m.turretService(2));}

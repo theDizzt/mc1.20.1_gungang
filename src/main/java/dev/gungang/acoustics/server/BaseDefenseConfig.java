@@ -81,9 +81,9 @@ public final class BaseDefenseConfig {
         var fee=new Module("broadcast_fee","TV가 없어도 납부하는 수신료의 가치",ModuleLevel.of(1000,12),ModuleLevel.of(1800,17),ModuleLevel.of(2700,24),ModuleLevel.of(3900,24),ModuleLevel.of(5500,24));
         for(int i=0;i<5;i++){var l=fee.levels.get(i);l.radius=i<3?24:32;l.targets=i<3?3:4;l.interval=i<4?2:1;}L.add(fee);
         // value: durability of barriers, construction blocks and body armor in % of the normal one (cumulative).
-        L.add(new Module("material","신소재 개발",ModuleLevel.of(1000,125),ModuleLevel.of(1500,160),ModuleLevel.of(2250,210),ModuleLevel.of(3000,275)));
+        L.add(new Module("material","AS 서비스 센터",ModuleLevel.of(1000,125),ModuleLevel.of(1500,160),ModuleLevel.of(2250,210),ModuleLevel.of(3000,275)));
         // Level 1: turret health +value, level 2: turret ammo capacity +value, level 3: turret repair speed x value.
-        L.add(new Module("turret_service","AS 서비스 센터",ModuleLevel.of(1500,100),ModuleLevel.of(2200,60),ModuleLevel.of(3000,2)));
+        L.add(new Module("turret_service","오버클록",ModuleLevel.of(1500,100),ModuleLevel.of(2200,60),ModuleLevel.of(3000,2)));
         return L;
     }
     /** Tower modules in shop order ([01], [02], ...). */

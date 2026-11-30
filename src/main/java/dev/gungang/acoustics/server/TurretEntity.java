@@ -50,7 +50,7 @@ public final class TurretEntity extends LivingEntity {
     public UUID owner(){return entityData.get(OWNER).orElse(null);}
     public int ammo(){return entityData.get(AMMO);}
     public int capacity(){return entityData.get(CAPACITY);}
-    /** AS 서비스 센터 on a standing turret: a larger magazine, filled by the extra rounds. */
+    /** 오버클록 on a standing turret: a larger magazine, filled by the extra rounds. */
     void addCapacity(int extra){if(extra<=0)return;entityData.set(CAPACITY,capacity()+extra);entityData.set(AMMO,Math.min(capacity(),ammo()+extra));}
     private int suspendedModuleRounds;
     void shiftModuleCapacity(int delta){
@@ -69,7 +69,7 @@ public final class TurretEntity extends LivingEntity {
                 owner.getTeam()!=null&&owner.getTeam().getColor().getColor()!=null?owner.getTeam().getColor().getColor():0xFFFFFF);
         entityData.set(CAPACITY,Turrets.config.capacity());entityData.set(AMMO,capacity());entityData.set(RELOAD_RANGE,(float)Turrets.config.reloadRange());
         getAttribute(Attributes.MAX_HEALTH).setBaseValue(Turrets.config.health());setHealth(getMaxHealth());entityData.set(AIM,getYRot());
-        // 기지방어 AS 서비스 센터: more health and ammo capacity for turrets set up after the upgrade.
+        // 기지방어 오버클록: more health and ammo capacity for turrets set up after the upgrade.
         if(defense()){
             double bonus=BaseDefenseMatch.turretHealthBonus();if(bonus>0){getAttribute(Attributes.MAX_HEALTH).setBaseValue(Turrets.config.health()+bonus);setHealth(getMaxHealth());}
             int extra=BaseDefenseMatch.turretCapacityBonus();if(extra>0){entityData.set(CAPACITY,capacity()+extra);entityData.set(AMMO,capacity());}
