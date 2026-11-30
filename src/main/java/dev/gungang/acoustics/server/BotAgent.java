@@ -602,7 +602,7 @@ final class BotAgent {
             return;
         }
         if(BotManager.melee(bot.getMainHandItem())){
-            if(bot.distanceToSqr(enemy)<=7.84){bot.doHurtTarget(enemy);bot.swing(net.minecraft.world.InteractionHand.MAIN_HAND);nextShot=server.getTickCount()+12;}
+            if(bot.distanceToSqr(enemy)<=7.84){BaseDefenseDurability.attack(bot,bot.getMainHandItem());bot.doHurtTarget(enemy);bot.swing(net.minecraft.world.InteractionHand.MAIN_HAND);nextShot=server.getTickCount()+12;}
             return;
         }
         if(BotRanged.supports(bot.getMainHandItem()))nextShot=server.getTickCount()+BotRanged.fire(bot,yaw,pitch);

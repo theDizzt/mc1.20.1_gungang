@@ -11,7 +11,7 @@ final class BaseDefenseEditor {
     private record Field(String label,JsonElement value,boolean optional){}
     private static Path path(){return ServerFiles.root().resolve("server/base-defense.json");}
     private static final Map<String,String> LABELS=Map.ofEntries(
-        Map.entry("startingMoney","시작 자금 / 인"),Map.entry("primaryPrice","주무기 기본 가격"),Map.entry("secondaryPrice","일반 보조무기 기본 가격"),
+        Map.entry("defaultAmmoPrice","기본 탄약 1구매 가격"),Map.entry("rechargeableWeapons","충전식 무기 ID 목록"),Map.entry("startingMoney","시작 자금 / 인"),Map.entry("primaryPrice","주무기 기본 가격"),Map.entry("secondaryPrice","일반 보조무기 기본 가격"),
         Map.entry("missionReward","처치 임무 보상"),Map.entry("roundStatGrowth","라운드별 능력 증가율"),Map.entry("reconnectGraceSeconds","재접속 유예 (초)"),
         Map.entry("waveSeconds","밤 방어 시간 (초)"),Map.entry("preparationSeconds","낮 준비 시간 (초)"),Map.entry("spawnStopSeconds","종료 전 스폰 중지 (초)"),Map.entry("maxSpawnGapSeconds","최대 스폰 간격 (초)"),
         Map.entry("defaultDivisor","일반 탄약 가격 나눗수"),Map.entry("pistolShotgunDivisor","권총·산탄총 탄약 가격 나눗수"),Map.entry("pistolShotgunExcept","권총·산탄총 예외 이름 목록 (JSON)"),
@@ -24,10 +24,10 @@ final class BaseDefenseEditor {
     private static LinkedHashMap<String,Page> pages(BaseDefenseConfig c,Loadouts loadouts){
         var pages=new LinkedHashMap<String,Page>();var full=ServerFiles.GSON.toJsonTree(c).getAsJsonObject();
         var common=new LinkedHashMap<String,Field>();
-        for(String key:List.of("startingMoney","primaryPrice","secondaryPrice","repairPrice","missionReward","roundStatGrowth","reconnectGraceSeconds","defaultSecondary","shopPrimary","shopSecondary","ammoPerRound"))
+        for(String key:List.of("startingMoney","primaryPrice","secondaryPrice","repairPrice","missionReward","roundStatGrowth","reconnectGraceSeconds","defaultSecondary","shopPrimary","shopSecondary","ammoPerRound","defaultAmmoPrice","rechargeableWeapons"))
             common.put(key,new Field(LABELS.getOrDefault(key,key)+ (full.get(key)==null?" (JSON null/배열)":""),full.has(key)?full.get(key):JsonNull.INSTANCE,false));
         pages.put("general",new Page("기본 경제·상점",common));
-        for(String section:List.of("timing","rewards","experience","ammoRules")){
+        for(String section:List.of("timing","rewards","experience")){
             var fields=new LinkedHashMap<String,Field>();flatten(section,full.get(section),fields);
             pages.put(section,new Page(switch(section){case "timing"->"낮·밤 시간";case "rewards"->"웨이브 보상";case "experience"->"경험치";default->"탄창 가격 계산 규칙";},fields));
         }
@@ -57,14 +57,16 @@ final class BaseDefenseEditor {
             flatten("supplies."+product.id(),ServerFiles.GSON.toJsonTree(setting),fields);
             pages.put("supply_"+product.id(),new Page("보급품 "+product.id()+" · "+product.name(),fields));
         }
-        for(boolean primary:new boolean[]{true,false})for(var w:primary?loadouts.primary():loadouts.secondary()){
+        var primaries=new ArrayList<>(loadouts.primary());
+        if(primaries.stream().noneMatch(w->w.id().equals("88")))loadouts.secondary().stream().filter(w->w.id().equals("88")).findFirst().ifPresent(primaries::add);
+        for(boolean primary:new boolean[]{true,false})for(var w:primary?primaries:loadouts.secondary()){
             // Supply prices currently belong to BaseDefenseSupplies, not the generic weapon-price maps.
             if(!primary&&BaseDefenseSupplies.product(w.id())!=null)continue;
             var fields=new LinkedHashMap<String,Field>();
             String price=(primary?"primaryPrices.":"secondaryPrices.")+w.id(),unlock=(primary?"primaryUnlocks.":"secondaryUnlocks.")+w.id();
-            for(String key:List.of(price,"ammoPrices."+w.id(),unlock)){
+            for(String key:List.of(price,"ammoPrices."+w.id(),"ammoUnits."+w.id(),"weaponDurability."+w.id(),"weaponRepairPrices."+w.id(),unlock)){
                 JsonElement value=ConfigModify.value(full,key);
-                fields.put(key,new Field(key.startsWith("ammo")?"탄약 1구매 가격 (할인 전)":key.contains("Unlocks")?"해금 웨이브":"무기 구매 가격 (할인 전)",value,true));
+                fields.put(key,new Field(key.startsWith("ammoUnits")?"탄약 1구매 발수 (비우면 1탄창)":key.startsWith("weaponDurability")?"최대 내구도 (비우면 내구도 없음)":key.startsWith("weaponRepairPrices")?"내구도 100% 수리 가격":key.startsWith("ammo")?"탄약 1구매 가격 (할인 전)":key.contains("Unlocks")?"해금 웨이브":"무기 구매 가격 (할인 전)",value,true));
             }
             pages.put((primary?"weapon_":"secondary_")+w.id(),new Page((primary?"주무기 ":"보조 ")+w.id()+" · "+w.name(),fields));
         }
@@ -85,7 +87,7 @@ final class BaseDefenseEditor {
             var f=e.getValue();var v=f.value();boolean numeric=f.optional()||v.isJsonPrimitive()&&v.getAsJsonPrimitive().isNumber();
             String value=f.optional()&&v.isJsonNull()?"":v.isJsonPrimitive()?v.getAsString():v.toString();
             rows.add(new WeaponPatch.Row("defense:"+e.getKey(),f.label(),"기지방어 · 다음 경기부터 적용",numeric,value,
-                "server/base-defense.json · "+e.getKey()+(f.optional()?" · 비우면 개별 설정 삭제 후 기본 계산 사용. 탄약 가격은 권총·산탄총에도 우선 적용됩니다.":" · 목록은 JSON 배열로 입력하세요.")));
+                "server/base-defense.json · "+e.getKey()+(f.optional()?" · 비우면 개별 설정 삭제 후 기본 설정 사용. 탄약 가격은 무기 가격과 독립적입니다.":" · 목록은 JSON 배열로 입력하세요.")));
         }
         return new WeaponPatch.View(entries,id,page.name(),"","server/base-defense.json",rows,message,error,LobbyManager.phase(),1,WeaponPatch.DEFENSE);
     }

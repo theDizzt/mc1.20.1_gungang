@@ -111,7 +111,7 @@ public final class BaseDefenseMatch {
     /** Weapon purchase prices; only primaries scale with player count, including 방산비리. */
     private int weaponPrice(boolean primary,int price){
         if(!primary)return discounted(price);
-        return price<=0?price:Math.max(1,(int)Math.round(price*playerPriceMultiplier()*(1-Math.max(0,moduleValue("discount"))/100)));
+        return price<=0?price:Math.max(1,(int)Math.round(price*playerPriceMultiplier()*(1-Math.max(0,Math.min(100,moduleValue("discount")))/100)));
     }
     /** A module level's price after 용팔이의 비탄의 협곡. */
     private int modulePrice(BaseDefenseConfig.ModuleLevel l){
@@ -236,7 +236,7 @@ public final class BaseDefenseMatch {
         var weapons=bought.get(p.getUUID());if(weapons==null)return;
         boolean bonusSecondary=weapons[1]!=null&&!supplies.selected(p.getUUID());
         int index=bonusSecondary&&p.getMainHandItem()==LobbyManager.issuedStack(p,40)?1:weapons[0]!=null?0:bonusSecondary?1:-1;
-        if(index<0)return;
+        if(index<0||index==0&&durable(weapons[index]))return;
         addAmmo(p,index,unit(weapons[index]));count(p.getUUID(),"moduleMagazines",1);
         p.displayClientMessage(Component.literal("보급 전문가 · "+weapons[index].name()+" 탄창 +1"),true);
     }
@@ -246,6 +246,7 @@ public final class BaseDefenseMatch {
         int index=k.primary!=null?0:k.secondary!=null&&BaseDefenseSupplies.product(k.secondary.id())==null?1:-1;if(index<0)return;
         BotManager.defenseSync(id);
         var w=index==0?k.primary:k.secondary;
+        if(index==0&&durable(w))return;
         k.ammo[index*2+1]=(int)Math.min(Integer.MAX_VALUE,(long)k.ammo[index*2+1]+unit(w));count(id,"moduleMagazines",1);
         BotManager.defenseAmmo(id);
     }
@@ -341,17 +342,20 @@ public final class BaseDefenseMatch {
     static void healCredit(UUID healer,net.minecraft.world.entity.LivingEntity target,float amount){
         var m=MatchManager.baseDefense();if(m!=null)m.healedBy(healer,target,amount);
     }
-    /**
-     * One ammunition unit's price. Explicit ammoPrices entries take priority. Otherwise pistols (except configured exceptions) and shotguns use the configured divisor;
-     * everything else uses the default share of the weapon price.
-     */
-    int ammoPrice(boolean primary,Loadouts.Weapon w){
-        if(config.ammoPrices.containsKey(w.id()))return config.ammoPrices.get(w.id());
-        String category=w.category()==null?"":w.category(),name=w.name()==null?"":w.name();
-        boolean except=config.ammoRules.pistolShotgunExcept.stream().anyMatch(word->!word.isEmpty()&&name.toLowerCase(Locale.ROOT).contains(word.toLowerCase(Locale.ROOT)));
-        if(((category.equals("권총")&&!except)||category.equals("산탄총")&&!except))return Math.max(1,config.price(primary,w.id())/config.ammoRules.pistolShotgunDivisor);
-        return config.ammoPrice(primary,w.id());
+    /** Ammunition pricing is independent of the weapon purchase price. */
+    int ammoPrice(boolean primary,Loadouts.Weapon w){return config.ammoPrice(primary,w.id());}
+    private List<Loadouts.Weapon> primaryCatalog(){
+        var result=new ArrayList<>(catalog.primary());
+        if(result.stream().noneMatch(w->w.id().equals("88")))catalog.secondary().stream().filter(w->w.id().equals("88")).findFirst().ifPresent(result::add);
+        return result;
     }
+    private boolean durable(Loadouts.Weapon w){return w!=null&&config.weaponDurability.getOrDefault(w.id(),0)>0;}
+    private int durabilityLeft(Loadouts.Weapon w,int stored){int max=config.weaponDurability.get(w.id());return stored<0?max:Math.max(0,Math.min(max,stored));}
+    private int weaponRepairPrice(Loadouts.Weapon w,int stored){
+        int max=config.weaponDurability.get(w.id()),missing=max-durabilityLeft(w,stored);
+        return (int)Math.ceil(config.weaponRepairPrices.getOrDefault(w.id(),0)*(double)missing/max*(1-Math.max(0,Math.min(100,moduleValue("discount")))/100));
+    }
+    private String ammoUnitLabel(Loadouts.Weapon w){int n=unit(w);return config.ammoUnits.containsKey(w.id())||config.perRound(w.id())?n+"발":"1탄창 ("+n+"발)";}
     // ---- team receipt ----
     private static final int RECEIPT_ROWS=60;
     private final int createdTick;
@@ -422,7 +426,7 @@ public final class BaseDefenseMatch {
         var mine=owned(p.getUUID(),primary);if(!mine.containsKey(id))throw new IllegalArgumentException("먼저 이 "+slotName+"를 구매하세요.");
         var weapons=bought.get(p.getUUID());var current=weapons[index];
         if(current!=null&&current.id().equals(id)&&(primary||!supplies.selected(p.getUUID())))throw new IllegalArgumentException("이미 장착 중인 "+slotName+"입니다.");
-        var weapon=(primary?catalog.primary():catalog.secondary()).stream().filter(w->w.id().equals(id)).findFirst().orElseThrow(()->new IllegalArgumentException("구매 가능한 무기 ID가 아닙니다."));
+        var weapon=(primary?primaryCatalog():catalog.secondary()).stream().filter(w->w.id().equals(id)).findFirst().orElseThrow(()->new IllegalArgumentException("구매 가능한 무기 ID가 아닙니다."));
         syncAmmo(p);var state=ammo.get(p.getUUID());
         if(current!=null&&!current.id().equals(id))mine.put(current.id(),new int[]{state[index*2],state[index*2+1]});
         if(current==null||!current.id().equals(id)){int[] stored=mine.get(id);state[index*2]=stored[0];state[index*2+1]=stored[1];}
@@ -621,6 +625,7 @@ public final class BaseDefenseMatch {
     private static int slotOf(int index){return index==0?0:40;}
     /** Rounds one ammo purchase adds: a full magazine (the weapon's issued load), or one round for per-round weapons. */
     private int unit(Loadouts.Weapon w){
+        if(config.ammoUnits.containsKey(w.id()))return config.ammoUnits.get(w.id());
         if(config.perRound(w.id()))return 1;
         var tag=w.stack().getTag();int loaded=tag==null?0:tag.getInt(LOADED);
         return Math.max(1,loaded);
@@ -628,11 +633,17 @@ public final class BaseDefenseMatch {
     /** Writes the stored ammunition onto the issued stack (TaCZ dummy reserve, or the bow's arrow count). */
     private void applyAmmo(ServerPlayer p,int index){
         var stack=LobbyManager.issuedStack(p,slotOf(index));if(stack.isEmpty())return;
+        var weapon=bought.get(p.getUUID())[index];
+        if(index==0&&durable(weapon))BaseDefenseDurability.initialize(stack,weapon.id(),config);
         if(writeAmmo(stack,ammo.get(p.getUUID()),index))p.inventoryMenu.broadcastChanges();
     }
     /** Writes {loaded, reserve} of weapon {@code index} onto a stack; false when the item has nothing to ration. */
     private static boolean writeAmmo(ItemStack stack,int[] state,int index){
         var tag=stack.getOrCreateTag();
+        if(BaseDefenseDurability.managed(stack)){
+            int left=state[index*2]<0?BaseDefenseDurability.maximum(stack):Math.max(0,Math.min(BaseDefenseDurability.maximum(stack),state[index*2]));
+            tag.putInt(BaseDefenseDurability.LEFT,left);state[index*2]=left;state[index*2+1]=0;return true;
+        }
         if(CompoundBow.isBow(stack))tag.putInt(CompoundBow.LIMIT,state[index*2+1]);
         else if(tag.contains(LOADED)){ // TaCZ gun: the loaded magazine and the dummy reserve it reloads from
             if(state[index*2]>=0)tag.putInt(LOADED,state[index*2]);
@@ -644,6 +655,7 @@ public final class BaseDefenseMatch {
     private static void readAmmo(ItemStack stack,int[] state,int index){
         if(stack.isEmpty()||!stack.hasTag()||stack.getTag().getBoolean("GunGangDefenseSupply"))return;
         var tag=stack.getTag();
+        if(BaseDefenseDurability.managed(stack)){state[index*2]=BaseDefenseDurability.remaining(stack);return;}
         if(CompoundBow.isBow(stack)){if(tag.contains(CompoundBow.LIMIT))state[index*2+1]=tag.getInt(CompoundBow.LIMIT);return;}
         if(tag.contains(LOADED))state[index*2]=tag.getInt(LOADED);
         if(tag.contains(DUMMY))state[index*2+1]=tag.getInt(DUMMY);
@@ -686,6 +698,7 @@ public final class BaseDefenseMatch {
     /** No round left anywhere: magazine and chamber empty and no reserve (a bow: no bought arrows). */
     private static boolean empty(ItemStack stack){
         if(stack.isEmpty()||!stack.hasTag())return false;
+        if(BaseDefenseDurability.managed(stack))return BaseDefenseDurability.blocked(stack);
         var tag=stack.getTag();
         if(CompoundBow.isBow(stack))return tag.contains(CompoundBow.LIMIT)&&tag.getInt(CompoundBow.LIMIT)<=0;
         if(!tag.contains(LOADED)||!tag.contains(DUMMY))return false;
@@ -714,13 +727,14 @@ public final class BaseDefenseMatch {
         var held=p.getInventory().getItem(p.getInventory().selected);
         if(held==primary&&empty(primary)){
             select(p,laserSlot);switched.add(p.getUUID());
-            p.displayClientMessage(Component.literal("탄약 소진 · "+laser.getHoverName().getString()+"(으)로 전환 · 상점에서 탄약을 구매하세요"),true);
+            p.displayClientMessage(Component.literal((BaseDefenseDurability.rechargeable(primary)?"충전 소진 · ":"탄약 소진 · ")+laser.getHoverName().getString()+"(으)로 전환 · "+(BaseDefenseDurability.rechargeable(primary)?"상점에서 충전하세요":"상점에서 탄약을 구매하세요")),true);
         }else if(switched.contains(p.getUUID())&&held==laser&&!empty(primary)){
             select(p,primarySlot);switched.remove(p.getUUID());
-            p.displayClientMessage(Component.literal("탄약 보충 · "+primary.getHoverName().getString()+"(으)로 복귀"),true);
+            p.displayClientMessage(Component.literal((BaseDefenseDurability.rechargeable(primary)?"충전 완료 · ":"탄약 보충 · ")+primary.getHoverName().getString()+"(으)로 복귀"),true);
         }else if(switched.contains(p.getUUID())&&held!=laser)switched.remove(p.getUUID()); // the player switched by hand
     }
     private void addAmmo(ServerPlayer p,int index,int rounds){
+        if(index==0&&durable(bought.get(p.getUUID())[index]))return;
         syncAmmo(p);var state=ammo.get(p.getUUID());
         state[index*2+1]=(int)Math.min(Integer.MAX_VALUE,(long)state[index*2+1]+rounds);
         applyAmmo(p,index);
@@ -1048,7 +1062,7 @@ public final class BaseDefenseMatch {
             boolean inHand=bought.get(p.getUUID())[0]==null;
             rows.add(new BaseDefenseShop.Row("primary","default","기본 "+defaultPrimary.name(),"모두가 기본으로 가진 무제한 주무기 · 구매한 주무기의 탄약이 떨어지면 자동 전환",0,1,0,true,false,"",inHand));
         }
-        for(boolean primary:new boolean[]{true,false})for(var w:primary?catalog.primary():catalog.secondary())if(!w.commandOnly()&&config.sells(primary,w.id())&&(primary||BaseDefenseSupplies.product(w.id())==null)&&(defaultPrimary==null||!defaultPrimary.id().equals(w.id()))){
+        for(boolean primary:new boolean[]{true,false})for(var w:primary?primaryCatalog():catalog.secondary())if(!w.commandOnly()&&config.sells(primary,w.id())&&(primary||BaseDefenseSupplies.product(w.id())==null)&&(defaultPrimary==null||!defaultPrimary.id().equals(w.id()))){
             int price=weaponPrice(primary,config.price(primary,w.id())),unlock=config.unlock(primary,w.id());var inHand=bought.get(p.getUUID())[primary?0:1];
             String description=w.description()==null?"":w.description();if(description.length()>180)description=description.substring(0,180);
             String taken=holder(p,primary,w.id());
@@ -1058,8 +1072,13 @@ public final class BaseDefenseMatch {
         syncAmmo(p);var state=ammo.get(p.getUUID());
         for(int i=0;i<2;i++){
             var w=bought.get(p.getUUID())[i];if(w==null)continue;
-            boolean primary=i==0;int price=discounted(ammoPrice(primary,w)),unit=unit(w);
-            String what=config.perRound(w.id())?"1발":"1탄창 ("+unit+"발)";
+            if(i==0&&durable(w)){
+                int left=durabilityLeft(w,state[0]),max=config.weaponDurability.get(w.id()),price=weaponRepairPrice(w,left);
+                rows.add(new BaseDefenseShop.Row("ammo","primary",w.name()+(config.rechargeableWeapons.contains(w.id())?" 충전":" 수리"),"내구도 "+left+"/"+max+" · 완전 복구",price,1,0,false,near&&left<max&&affordable(balance,price)));
+                continue;
+            }
+            boolean primary=i==0;int price=discounted(ammoPrice(primary,w));
+            String what=ammoUnitLabel(w);
             rows.add(new BaseDefenseShop.Row("ammo",primary?"primary":"secondary",w.name()+" 탄약",what+" · 예비 "+state[i*2+1]+"발",price,1,0,false,near&&affordable(balance,price)));
         }
         botAmmoRows(rows,near,balance);
@@ -1103,9 +1122,15 @@ public final class BaseDefenseMatch {
         if(kind.equals("supply")||kind.equals("secondary")&&BaseDefenseSupplies.product(id)!=null){syncAmmo(p);supplies.buy(p,id);return;}
         if(kind.equals("ammo")&&id.equals("jet_fuel")){supplies.refuel(p);return;}
         if(kind.startsWith("module:")){buyModule(p,kind.substring("module:".length()));return;}
+        if(kind.equals("ammo")&&id.equals("primary")&&durable(bought.get(p.getUUID())[0])){
+            syncAmmo(p);var w=bought.get(p.getUUID())[0];var state=ammo.get(p.getUUID());
+            int max=config.weaponDurability.get(w.id()),left=durabilityLeft(w,state[0]);
+            if(left>=max)throw new IllegalArgumentException("내구도가 이미 가득 찼습니다.");
+            spend(p,weaponRepairPrice(w,left),w.name()+" 수리·충전");state[0]=max;applyAmmo(p,0);return;
+        }
         int price;Loadouts.Weapon weapon=null;boolean primary=kind.equals("primary");BaseDefenseFacility.Kind facility=null;
         switch(kind){
-            case "primary","secondary"->{var inHand=bought.get(p.getUUID())[primary?0:1];if(owned(p.getUUID(),primary).containsKey(id)||inHand!=null&&inHand.id().equals(id))throw new IllegalArgumentException("이미 보유한 무기입니다. 장착 버튼으로 착용하세요.");String taken=holder(p,primary,id);if(!taken.isEmpty())throw new IllegalArgumentException(taken+" 님이 이미 보유한 무기입니다. 팀원끼리 같은 무기는 구매할 수 없습니다.");if(wave<config.unlock(primary,id))throw new IllegalArgumentException(config.unlock(primary,id)+"웨이브부터 구매할 수 있습니다.");weapon=(primary?catalog.primary():catalog.secondary()).stream().filter(w->w.id().equals(id)&&!w.commandOnly()).findFirst().orElseThrow(()->new IllegalArgumentException("구매 가능한 무기 ID가 아닙니다."));weapon.stack();price=weaponPrice(primary,config.price(primary,id));}
+            case "primary","secondary"->{var inHand=bought.get(p.getUUID())[primary?0:1];if(owned(p.getUUID(),primary).containsKey(id)||inHand!=null&&inHand.id().equals(id))throw new IllegalArgumentException("이미 보유한 무기입니다. 장착 버튼으로 착용하세요.");String taken=holder(p,primary,id);if(!taken.isEmpty())throw new IllegalArgumentException(taken+" 님이 이미 보유한 무기입니다. 팀원끼리 같은 무기는 구매할 수 없습니다.");if(wave<config.unlock(primary,id))throw new IllegalArgumentException(config.unlock(primary,id)+"웨이브부터 구매할 수 있습니다.");weapon=(primary?primaryCatalog():catalog.secondary()).stream().filter(w->w.id().equals(id)&&!w.commandOnly()).findFirst().orElseThrow(()->new IllegalArgumentException("구매 가능한 무기 ID가 아닙니다."));weapon.stack();price=weaponPrice(primary,config.price(primary,id));}
             case "ammo"->{
                 int index=id.equals("secondary")?1:0;weapon=bought.get(p.getUUID())[index];
                 if(weapon==null)throw new IllegalArgumentException("먼저 "+(index==0?"주무기":"보조무기")+"를 구매하세요.");
@@ -1143,7 +1168,7 @@ public final class BaseDefenseMatch {
     /** A defending AI bot of this match. */
     boolean botMember(UUID id){return id!=null&&BotManager.roster().stream().anyMatch(a->a.id.equals(id)&&a.team.equals("ALPHA"));}
     /** A participating player or defending bot: bots are members like players (head count, money, stats, XP). */
-    private boolean member(net.minecraft.world.entity.LivingEntity e){return e instanceof ServerPlayer p?participant(p):e instanceof BotEntity&&members.contains(e.getUUID());}
+    boolean member(net.minecraft.world.entity.LivingEntity e){return e instanceof ServerPlayer p?participant(p):e instanceof BotEntity&&members.contains(e.getUUID());}
     /** Joins a defending bot as a player joins: starting money, stats, experience. */
     public void addBot(UUID id,String name){
         record.add(id,name);
@@ -1161,7 +1186,7 @@ public final class BaseDefenseMatch {
     /** The primary a bot carries: its bought gun while it has rounds left, otherwise the laser pistol. */
     Loadouts.Weapon botPrimary(UUID id){
         var k=botKits.get(id);
-        if(k!=null&&k.primary!=null&&hasRounds(k.ammo,0))return k.primary;
+        if(k!=null&&k.primary!=null&&(hasRounds(k.ammo,0)||durable(k.primary)&&!config.rechargeableWeapons.contains(k.primary.id())))return k.primary;
         return defaultPrimary!=null?defaultPrimary:k!=null?k.primary:null;
     }
     /** The secondary players gave the bot, or null. */
@@ -1170,6 +1195,7 @@ public final class BaseDefenseMatch {
     void botLoad(UUID id,int index,Loadouts.Weapon weapon,ItemStack stack){
         var k=botKits.get(id);if(k==null||weapon==null||stack.isEmpty())return;
         var mine=index==0?k.primary:k.secondary;if(mine==null||!mine.id().equals(weapon.id())||BaseDefenseSupplies.product(weapon.id())!=null)return;
+        if(index==0&&durable(weapon))BaseDefenseDurability.initialize(stack,weapon.id(),config);
         writeAmmo(stack,k.ammo,index);
     }
     /** Reads what a bot has left on its bought weapon's stack back into its kit. */
@@ -1179,7 +1205,7 @@ public final class BaseDefenseMatch {
         readAmmo(stack,k.ammo,index);
     }
     /** Whether the bot's bought weapon {@code index} still has a round anywhere. */
-    boolean botHasRounds(UUID id,int index){var k=botKits.get(id);return k!=null&&hasRounds(k.ammo,index);}
+    boolean botHasRounds(UUID id,int index){var k=botKits.get(id);return k!=null&&(hasRounds(k.ammo,index)||index==0&&durable(k.primary)&&!config.rechargeableWeapons.contains(k.primary.id()));}
     /** Units left of the bot's supply secondary {@code item} (0 when it holds something else). */
     int botStock(UUID id,String item){var k=botKits.get(id);return k==null||k.secondary==null||!k.secondary.id().equals(item)?0:k.stock;}
     /** A non-supply secondary is always usable; a supply only while the bot has stock of it. */
@@ -1209,8 +1235,13 @@ public final class BaseDefenseMatch {
             BotManager.defenseSync(a.id);
             for(int i=0;i<2;i++){
                 var w=i==0?k.primary:k.secondary;if(w==null||BaseDefenseSupplies.product(w.id())!=null)continue;
-                int price=discounted(ammoPrice(i==0,w)),unit=unit(w);
-                String what=config.perRound(w.id())?"1발":"1탄창 ("+unit+"발)";
+                if(i==0&&durable(w)){
+                    int left=durabilityLeft(w,k.ammo[0]),max=config.weaponDurability.get(w.id()),price=weaponRepairPrice(w,left);
+                    rows.add(new BaseDefenseShop.Row("ammo","primary@"+a.slot,"[봇 "+a.name()+"] "+w.name()+" 수리·충전","내구도 "+left+"/"+max,price,1,0,false,near&&left<max&&affordable(balance,price)));
+                    continue;
+                }
+                int price=discounted(ammoPrice(i==0,w));
+                String what=ammoUnitLabel(w);
                 rows.add(new BaseDefenseShop.Row("ammo",(i==0?"primary":"secondary")+"@"+a.slot,"[봇 "+a.name()+"] "+w.name()+" 탄약",what+" · 예비 "+k.ammo[i*2+1]+"발",price,1,0,false,near&&affordable(balance,price)));
             }
         }
@@ -1248,7 +1279,7 @@ public final class BaseDefenseMatch {
             case "primary","secondary"->{
                 boolean primary=kind.equals("primary");int index=primary?0:1;
                 if(item.equals("default"))throw new IllegalArgumentException("기본 레이저 피스톨은 모든 봇이 이미 가지고 있습니다.");
-                var weapon=(primary?catalog.primary():catalog.secondary()).stream().filter(w->w.id().equals(item)&&!w.commandOnly()).findFirst()
+                var weapon=(primary?primaryCatalog():catalog.secondary()).stream().filter(w->w.id().equals(item)&&!w.commandOnly()).findFirst()
                         .orElseThrow(()->new IllegalArgumentException("배정할 수 있는 무기 ID가 아닙니다."));
                 if(primary?!BotManager.supportedPrimary(weapon):!BotManager.supportedSecondary(weapon))throw new IllegalArgumentException("봇이 사용할 수 없는 무기입니다.");
                 var current=primary?k.primary:k.secondary;
@@ -1276,6 +1307,12 @@ public final class BaseDefenseMatch {
             case "ammo"->{
                 int index=item.equals("secondary")?1:0;var weapon=index==0?k.primary:k.secondary;
                 if(weapon==null||BaseDefenseSupplies.product(weapon.id())!=null)throw new IllegalArgumentException("먼저 봇에게 "+(index==0?"주무기":"보조무기")+"를 배정하세요.");
+                if(index==0&&durable(weapon)){
+                    int max=config.weaponDurability.get(weapon.id()),left=durabilityLeft(weapon,k.ammo[0]);
+                    if(left>=max)throw new IllegalArgumentException("내구도가 이미 가득 찼습니다.");
+                    spend(p,weaponRepairPrice(weapon,left),weapon.name()+" 수리·충전 → "+botName);k.ammo[0]=max;
+                    BotManager.defenseLoadout(botId);return botName+" 봇 무기 수리·충전 완료";
+                }
                 int price=discounted(ammoPrice(index==0,weapon));
                 spend(p,price,weapon.name()+" 탄약 → "+botName);count(p.getUUID(),"purchase:bot:ammo:"+item,1);
                 k.ammo[index*2+1]=(int)Math.min(Integer.MAX_VALUE,(long)k.ammo[index*2+1]+unit(weapon));

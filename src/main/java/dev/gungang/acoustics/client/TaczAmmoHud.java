@@ -48,10 +48,26 @@ public final class TaczAmmoHud {
         var mc=Minecraft.getInstance();if(mc.player==null||mc.options.hideGui)return;
         if(PropAbilityHud.ammo(g,partial))return;
         if(mc.player.isSpectator())return;
+        if(dev.gungang.acoustics.server.BaseDefenseDurability.managed(mc.player.getMainHandItem())){drawDurability(g,mc.player.getMainHandItem());return;}
         var stack=mc.player.getMainHandItem();if(!(stack.getItem() instanceof dev.gungang.acoustics.server.RapierItem))return;
         drawRapier(g,dev.gungang.acoustics.server.RapierItem.gauge(stack),dev.gungang.acoustics.server.RapierItem.cost(stack));
     }
     static void drawRapier(GuiGraphics g,int amount){drawRapier(g,amount,dev.gungang.acoustics.server.RapierEnergy.DEFAULT_COST);}
+    private static void drawDurability(GuiGraphics g,ItemStack stack){
+        var mc=Minecraft.getInstance();int left=dev.gungang.acoustics.server.BaseDefenseDurability.remaining(stack),max=dev.gungang.acoustics.server.BaseDefenseDurability.maximum(stack);
+        boolean rechargeable=dev.gungang.acoustics.server.BaseDefenseDurability.rechargeable(stack);
+        int shown=rechargeable?(int)((long)left*100/max):left;
+        String count=String.format(java.util.Locale.ROOT,"%03d",shown);var l=layout(count.length());
+        int color=left==0?0xFFFF5555:rechargeable?0xFF86D9FF:0xFFFFFFFF;
+        float scale=(float)(2.0/mc.getWindow().getGuiScale());g.pose().pushPose();g.pose().scale(scale,scale,1);
+        bar(g,l,left/(float)max,color);
+        g.pose().pushPose();g.pose().translate(l.right()-l.countW(),l.countTop(),0);g.pose().scale(AMMO_SCALE,AMMO_SCALE,1);
+        digits(g,mc.font,count,0,color);g.pose().popPose();
+        g.pose().pushPose();g.pose().translate(l.iconX(),l.iconY(),0);g.pose().scale(2,2,1);g.renderItem(stack,0,0);g.pose().popPose();
+        String label=(rechargeable?"충전 ":"내구도 ")+left+"/"+max+(left==0?(rechargeable?" · 사용 불가":" · 공격력 -60%"):rechargeable?" · %":"");
+        textMarquee(g,mc.font,label,Math.max(MARGIN,l.right()-240),l.rowTop()-13,240,color);
+        g.pose().popPose();
+    }
     /** {@code cost}: energy one dash spends; the bar is ticked every {@code cost} points. */
     static void drawRapier(GuiGraphics g,int amount,int cost){
         var mc=Minecraft.getInstance();amount=Math.max(0,Math.min(100,amount));
@@ -338,6 +354,8 @@ public final class TaczAmmoHud {
     }
     @SubscribeEvent public static void overlay(RenderGuiOverlayEvent.Pre event) {
         if(!event.getOverlay().id().equals(OVERLAY))return;
+        var player=Minecraft.getInstance().player;
+        if(player!=null&&dev.gungang.acoustics.server.BaseDefenseDurability.managed(player.getMainHandItem())){event.setCanceled(true);return;}
         if(PropHuntClient.hider()){event.setCanceled(true);return;}
         var api=api();if(api==null)return;
         try {

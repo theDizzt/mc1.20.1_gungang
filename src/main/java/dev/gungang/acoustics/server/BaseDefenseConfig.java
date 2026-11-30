@@ -15,10 +15,28 @@ public final class BaseDefenseConfig {
     public String defaultSecondary="82";
     /** Weapons the shop sells; null (omitted) sells the whole catalog, [] sells none. */
     public List<String> shopPrimary=null,shopSecondary=null;
-    /** Price of one ammo purchase per weapon ID (default: weapon price / 6); IDs in ammoPerRound sell one round, others one magazine. */
-    public Map<String,Integer> ammoPrices=new LinkedHashMap<>();
+    /** Price of one ammo purchase per weapon ID, independent of weapon price; ammoUnits overrides magazine size. */
+    public int defaultAmmoPrice=20;
+    public Map<String,Integer> ammoPrices=defaultAmmoPrices();
+    /** Explicit rounds per purchase; absent IDs buy one issued magazine. */
+    public Map<String,Integer> ammoUnits=new LinkedHashMap<>(Map.of("26",8,"19",3,"21",3,"30",3));
+    public Map<String,Integer> weaponDurability=new LinkedHashMap<>(Map.of("88",255,"16",255,"29",384,"31",512,"27",512,"32",384));
+    public Map<String,Integer> weaponRepairPrices=new LinkedHashMap<>(Map.of("88",60,"16",90,"29",110,"31",130,"27",100,"32",110));
+    public List<String> rechargeableWeapons=new ArrayList<>(List.of("27","32"));
     public List<String> ammoPerRound=new ArrayList<>();
-    public Map<String,Integer> primaryPrices=new LinkedHashMap<>(),secondaryPrices=new LinkedHashMap<>();
+    public Map<String,Integer> primaryPrices=defaultPrimaryPrices(),secondaryPrices=new LinkedHashMap<>();
+    public static Map<String,Integer> defaultPrimaryPrices(){
+        var m=new LinkedHashMap<String,Integer>();
+        String[] ids={"08","01","02","09","15","17","07","13","04","06","25","26","18","24","34","19","21","30","88","16","29","31","27","32"};
+        int[] prices={180,240,240,240,270,270,300,300,390,390,390,450,600,600,600,720,720,720,360,450,660,780,600,660};
+        for(int i=0;i<ids.length;i++)m.put(ids[i],prices[i]);return m;
+    }
+    public static Map<String,Integer> defaultAmmoPrices(){
+        var m=new LinkedHashMap<String,Integer>();
+        String[] ids={"08","01","02","09","15","17","07","13","04","06","25","26","18","24","34","19","21","30"};
+        int[] prices={10,15,15,15,16,16,18,18,24,24,24,14,36,36,36,45,45,45};
+        for(int i=0;i<ids.length;i++)m.put(ids[i],prices[i]);return m;
+    }
     public Map<String,Integer> primaryUnlocks=new LinkedHashMap<>(),secondaryUnlocks=new LinkedHashMap<>();
     public int wallPrice=350,turretPrice=1200,supplyPrice=800;
     public int wallUnlock=1,turretUnlock=3,supplyUnlock=2;
@@ -77,7 +95,7 @@ public final class BaseDefenseConfig {
     public static final class Rewards{public int waveClearBase=75,waveClearPerRound=25,sideMission=200;}
     /** Per cleared wave: perWave + performance (0..performanceMax); clearing all 16 adds allClearBonus. */
     public static final class Experience{public int perWave=16,performanceMax=8,allClearBonus=80;}
-    /** Ammunition without an ammoPrices entry costs weapon price / defaultDivisor; pistols and shotguns without an explicit price cost price / pistolShotgunDivisor, except weapons whose name contains one of pistolShotgunExcept. */
+    /** Legacy price divisors, retained for reading old files; ammoPrices/defaultAmmoPrice now determine ammo cost. */
     public static final class AmmoRules{public int defaultDivisor=12,pistolShotgunDivisor=15;public List<String> pistolShotgunExcept=new ArrayList<>(List.of("글록","Glock"));}
     /** One enemy kind: name shown, base health / damage / movement speed, and kill reward. */
     public static final class KindStats{
@@ -102,7 +120,7 @@ public final class BaseDefenseConfig {
     public Enemies enemies=new Enemies();
     /** Rounds 1-16: enemy kind -> count per starting player (MEGA and MAGMA: per match, their health scales with players instead). */
     public List<Map<String,Integer>> rounds=BaseDefenseRoster.defaultRounds();
-    private static final List<String> SECTIONS=List.of("timing","rewards","experience","ammoRules","enemies","rounds","modules","supplies");
+    private static final List<String> SECTIONS=List.of("timing","rewards","experience","ammoRules","enemies","rounds","modules","supplies","defaultAmmoPrice","ammoUnits","weaponDurability","weaponRepairPrices","rechargeableWeapons");
     public static BaseDefenseConfig load(){
         Path path=ServerFiles.root().resolve("server/base-defense.json");
         try{
@@ -117,6 +135,11 @@ public final class BaseDefenseConfig {
     public static void validate(BaseDefenseConfig c){
             if(c!=null&&(c.reconnectGraceSeconds<0||c.reconnectGraceSeconds>600))throw new IllegalArgumentException("재접속 유예는 0~600초입니다.");
             if(c==null)throw new IllegalArgumentException("빈 설정");
+            if(c.defaultAmmoPrice<0||c.defaultAmmoPrice>1000000||c.ammoUnits==null||c.weaponDurability==null||c.weaponRepairPrices==null||c.rechargeableWeapons==null)throw new IllegalArgumentException("탄약·내구도 설정을 확인하세요.");
+            for(var map:List.of(c.ammoUnits,c.weaponDurability))for(var value:map.values())if(value==null||value<1||value>1000000)throw new IllegalArgumentException("구매 발수와 내구도는 1~1000000입니다.");
+            for(var value:c.weaponRepairPrices.values())if(value==null||value<0||value>1000000)throw new IllegalArgumentException("수리 가격은 0~1000000입니다.");
+            for(String id:c.weaponDurability.keySet())if(!c.weaponRepairPrices.containsKey(id))throw new IllegalArgumentException("내구도 무기의 수리 가격이 없습니다: "+id);
+            for(String id:c.rechargeableWeapons)if(!c.weaponDurability.containsKey(id))throw new IllegalArgumentException("충전 무기의 내구도가 없습니다: "+id);
             validateSections(c);
             if(!Double.isFinite(c.roundStatGrowth)||c.roundStatGrowth<0||c.roundStatGrowth>1)throw new IllegalArgumentException("roundStatGrowth는 0~1입니다.");
             // Legacy files may still specify 30 seconds; the defense cycle now always uses a 60-second day.
@@ -206,7 +229,7 @@ public final class BaseDefenseConfig {
     }
     public int price(boolean primary,String id){return (primary?primaryPrices:secondaryPrices).getOrDefault(id,primary?primaryPrice:secondaryPrice);}
     public boolean sells(boolean primary,String id){var list=primary?shopPrimary:shopSecondary;return list==null||list.contains(id);}
-    public int ammoPrice(boolean primary,String id){Integer n=ammoPrices.get(id);return n!=null?n:Math.max(1,price(primary,id)/ammoRules.defaultDivisor);}
+    public int ammoPrice(boolean primary,String id){return ammoPrices.getOrDefault(id,defaultAmmoPrice);}
     public boolean perRound(String id){return ammoPerRound.contains(id);}
     public int unlock(boolean primary,String id){return (primary?primaryUnlocks:secondaryUnlocks).getOrDefault(id,1);}
 }

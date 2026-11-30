@@ -36,6 +36,7 @@ public final class GungangAcoustics {
         dev.gungang.acoustics.server.SecondaryRuntime.registerTacz();
         dev.gungang.acoustics.server.M95.registerTacz();
         dev.gungang.acoustics.server.BotManager.registerTacz();
+        dev.gungang.acoustics.server.BaseDefenseDurability.registerTacz();
         dev.gungang.acoustics.server.SafeZones.registerTacz();
         dev.gungang.acoustics.server.SpawnGateProtection.registerTacz();
     }
