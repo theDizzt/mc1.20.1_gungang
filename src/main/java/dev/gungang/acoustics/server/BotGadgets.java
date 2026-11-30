@@ -95,6 +95,8 @@ final class BotGadgets {
         return String.format(java.util.Locale.ROOT,"보조=%s 점수 %.2f(기준 %.2f) 쿨타임 %.1f초%s",id,lastScore,BotGadgetScore.THRESHOLD,left/20.0,disabled?" · 사용 불가로 중지":"");
     }
 
+    /** The equipped gadget's kind ("turret", "defense_block", "mercy" ...), or "" for a held weapon. */
+    String gadgetKind() {return kind;}
     boolean jetting() {return jetDirection!=null;}
     boolean dashing() {return dashSteps>0;}
     /** The dash this bot can make now: "hermes" (secondary boots), "rapier" (held rapier), or "". */
@@ -164,12 +166,11 @@ final class BotGadgets {
         if(kind.equals("turret")&&!seen){var turret=Turrets.owned(bot.getUUID());if(turret!=null&&bot.distanceToSqr(turret)<=Turrets.config.reloadRange()*Turrets.config.reloadRange())turret.keepReloading();}
         if(!think||kind.isEmpty()||!ready(now)||!bot.isAlive()||jetting())return;
         if(SafeZones.contains(bot)&&!Set.of("recovery_potion","shield","life_support").contains(kind))return;
+        // 기지방어 supplies are bought for the bot by players: none left, nothing to use.
+        if(!BaseDefenseMatch.botSupplyReady(bot.getUUID(),id))return;
         if(kind.equals("mercy")){
-            var ally=level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,bot.getBoundingBox().inflate(Defibrillator.RANGE),
-                    e->e!=bot&&e.isAlive()&&BotEntity.participant(e)&&bot.getTeam()!=null&&bot.isAlliedTo(e)
-                            &&e.getAbsorptionAmount()<Defibrillator.BONUS&&bot.distanceTo(e)<=Defibrillator.RANGE&&bot.hasLineOfSight(e)).stream()
-                    .min(Comparator.comparingDouble(e->e.getHealth()/e.getMaxHealth())).orElse(null);
-            if(ally!=null){Defibrillator.grant(bot,ally);bot.swing(InteractionHand.OFF_HAND);commit(now);}
+            var ally=mercyTarget(bot,level);
+            if(ally!=null){Defibrillator.grant(bot,ally);bot.swing(InteractionHand.OFF_HAND);commit(now);BaseDefenseMatch.botSupplyUsed(bot.getUUID(),id);}
             return;
         }
         double distance=target==null?Double.MAX_VALUE:bot.distanceTo(target);
@@ -214,13 +215,26 @@ final class BotGadgets {
                 case "use"->use(bot,level,team,target);
                 default->false;
             };
-            if(used){commit(now);BotLearning.event(bot,"secondary:"+kind);}
+            if(used){commit(now);BaseDefenseMatch.botSupplyUsed(bot.getUUID(),id);BotLearning.event(bot,"secondary:"+kind);}
         }catch(RuntimeException failure) {
             // An item the bot cannot drive must not stop the bot; drop it for this life and log once.
             disabled=true;com.mojang.logging.LogUtils.getLogger().warn("[GunGang] Bot cannot use secondary {}",id,failure);
         }
     }
 
+    /**
+     * Who the defibrillator goes to: a hurt player near the bot first, then a hurt bot, the lowest health share first
+     * within each. Outside 기지방어 an unhurt ally may still take the bonus; in 기지방어 (bought, limited stock) only the hurt.
+     */
+    static net.minecraft.world.entity.LivingEntity mercyTarget(BotEntity bot,ServerLevel level) {
+        boolean defense=MatchManager.baseDefense()!=null;
+        return level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,bot.getBoundingBox().inflate(Defibrillator.RANGE),
+                e->e!=bot&&e.isAlive()&&BotEntity.participant(e)&&bot.getTeam()!=null&&bot.isAlliedTo(e)
+                        &&e.getAbsorptionAmount()<Defibrillator.BONUS&&bot.distanceTo(e)<=Defibrillator.RANGE&&bot.hasLineOfSight(e)
+                        &&(!defense||e.getHealth()<e.getMaxHealth())).stream()
+                .min(Comparator.comparingInt((net.minecraft.world.entity.LivingEntity e)->e.getHealth()<e.getMaxHealth()?(e instanceof net.minecraft.world.entity.player.Player?0:1):2)
+                        .thenComparingDouble(e->e.getHealth()/e.getMaxHealth())).orElse(null);
+    }
     private void effects(BotEntity bot,ServerLevel level,long now) {
         dashStep(bot);
         if(kind.equals("hermes_boots")&&hermesCharges<ExtraGadgetConfig.hermes.maxCharges()&&now>=hermesRecharge){
@@ -254,7 +268,8 @@ final class BotGadgets {
     /** Lethal damage: the life support catches it if it is ready. Returns true to cancel the death. */
     boolean lifeSupport(BotEntity bot,DamageSource source) {
         long now=bot.level().getGameTime();
-        if(!kind.equals("life_support")||lifeActive||!ready(now)||source.is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL))return false;
+        if(!kind.equals("life_support")||lifeActive||!ready(now)||source.is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL)||!BaseDefenseMatch.botSupplyReady(bot.getUUID(),id))return false;
+        BaseDefenseMatch.botSupplyUsed(bot.getUUID(),id);
         bot.setHealth(SurvivalRules.LIFE_HEALTH);bot.setAbsorptionAmount((float)ExtraGadgetConfig.life.absorption());StatusCure.cure(bot);
         lifeActive=true;lifeSource=source;lifeEnd=now+ExtraGadgetConfig.ticks(ExtraGadgetConfig.life.durationSeconds());
         lifeDrain=now+ExtraGadgetConfig.ticks(ExtraGadgetConfig.life.drainIntervalSeconds());commit(now);
@@ -425,11 +440,30 @@ final class BotGadgets {
         fake.moveTo(bot.getX(),bot.getY(),bot.getZ(),yaw,pitch);fake.setYHeadRot(yaw);
         var item=stack.copy();fake.setItemInHand(InteractionHand.MAIN_HAND,item);
         try {
+            if(throwTactical(level,fake,item)){bot.swing(InteractionHand.OFF_HAND);return true;}
             var result=item.use(level,fake,InteractionHand.MAIN_HAND);
             // Charged throwables release on letting go of the button; simulate a one-second charge.
             if(fake.isUsingItem()) {var using=fake.getUseItem();using.releaseUsing(level,fake,Math.max(0,using.getUseDuration()-20));fake.stopUsingItem();}
             if(!result.getResult().consumesAction()&&!result.getResult().shouldSwing())return false;
         } finally {fake.setItemInHand(InteractionHand.MAIN_HAND,ItemStack.EMPTY);}
         bot.swing(InteractionHand.OFF_HAND);return true;
+    }
+    /**
+     * lrtactical throwables (grenades, smoke) only leave the hand when the use button is released after the item's
+     * prepare time, a hold the fake player never makes, so its release threw nothing. The item's own throw is called
+     * directly instead, along the fake player's aim. False for any other item (or without lrtactical).
+     */
+    private static boolean throwTactical(ServerLevel level,net.minecraft.world.entity.player.Player fake,ItemStack item) {
+        var type=item.getItem().getClass();
+        java.lang.reflect.Method index,toss=null;
+        try{index=type.getMethod("getThrowableIndex",ItemStack.class);}catch(NoSuchMethodException other){return false;}
+        for(var method:type.getMethods())if(method.getName().equals("onThrow")&&method.getParameterCount()==4){toss=method;break;}
+        if(toss==null)return false;
+        try{
+            if(!(index.invoke(item.getItem(),item) instanceof Optional<?> found)||found.isEmpty())return false;
+            toss.invoke(item.getItem(),level,fake,item,found.get());
+        }catch(ReflectiveOperationException failure){throw new IllegalStateException("lrtactical throw failed",failure);}
+        level.playSound(null,fake.blockPosition(),SoundEvents.SNOWBALL_THROW,SoundSource.PLAYERS,.7f,.8f);
+        return true;
     }
 }

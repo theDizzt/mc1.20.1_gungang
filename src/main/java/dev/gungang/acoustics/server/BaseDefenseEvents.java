@@ -61,6 +61,7 @@ public final class BaseDefenseEvents {
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void damage(net.minecraftforge.event.entity.living.LivingDamageEvent event){
         var match=MatchManager.baseDefense();if(match==null||event.isCanceled()||!(event.getEntity() instanceof BaseDefenseSoldier soldier))return;
+        match.struck(soldier,event.getSource());
         if(DamageCredit.attacker(soldier,event.getSource()) instanceof net.minecraft.server.level.ServerPlayer player)match.damaged(player,soldier,event.getAmount());
     }
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)

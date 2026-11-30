@@ -34,6 +34,8 @@ final class BotAgent {
     final BotAim aim=new BotAim();
     /** 숨바꼭질 mind: hiding as a block, or seeking without ever being told which blocks are players. */
     final BotPropHunt propHunt=new BotPropHunt();
+    /** 기지방어 chores with the secondary players gave it: turret service, building. */
+    final BotDefense defenseWork=new BotDefense();
     private List<Loadouts.Weapon> primaryChoices=List.of(),secondaryChoices=List.of();
     private BotLoadoutChoice.Outcome lastLife;
     private final Map<String,List<BotLoadoutChoice.Outcome>> primaryHistory=new HashMap<>(),secondaryHistory=new HashMap<>();
@@ -79,7 +81,13 @@ final class BotAgent {
         var hunt=MatchManager.realPropHunt();if(hunt!=null){spawnPropHunt(hunt);return;}
         var server=BotManager.server();var arena=BotManager.arena();var settings=BotManager.settings();
         var level=BotManager.level();if(level==null)throw new IllegalStateException("Bot dimension unavailable");
-        if(chooseOnSpawn){
+        var defense=MatchManager.baseDefense();
+        // 기지방어: never chooses or buys; it carries what players gave it in the shop (the laser pistol by default).
+        if(defense!=null){
+            var given=defense.botPrimary(id);if(given!=null)weapon=given;
+            secondary=defense.botSecondary(id);chooseOnSpawn=false;choiceReason="기지방어: 상점에서 배정된 장비";
+        }
+        else if(chooseOnSpawn){
             String oldPrimary=lastLife==null?null:weapon.id(),oldSecondary=lastLife==null||secondary==null?null:secondary.id();
             weapon=choose(primaryChoices,settings.weapon(),oldPrimary,false);
             secondary=choose(secondaryChoices,settings.secondary(),oldSecondary,true);
@@ -105,6 +113,7 @@ final class BotAgent {
         bot.getAttribute(Attributes.MAX_HEALTH).setBaseValue(LoadoutAttributes.maxHealth(weapon.maxHealth(),LobbyManager.healthScale(team)));
         usingSecondary=false;secondarySupplied=false;nextSwitch=switchedAt=0;health.reset();movement.reset();
         primaryStack=weapon.stack();secondaryStack=secondary==null?ItemStack.EMPTY:secondary.stack();
+        if(defense!=null){defense.botLoad(id,0,weapon,primaryStack);defense.botLoad(id,1,secondary,secondaryStack);secondarySupplied=true;defenseWork.reset();}
         updateSpeed();
         gadgets.equip(bot,secondary,secondaryStack,heldSecondary());
         perception.reset();tactics.reset(server.getTickCount());actions.reset();aim.reset(bot);
@@ -123,7 +132,8 @@ final class BotAgent {
         // 이동점령 attack spawns have no spawn room (the attackers' respawn protection is a short resistance instead).
         if(ffa==null&&!assault)movement.prepareSpawnExit();
         if(assault)bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE,60,5,false,false));
-        gun=BotGun.supports(bot.getMainHandItem())?new BotGun(bot):null;
+        // 기지방어 rations bought guns: only the laser pistol gets the endless supply.
+        gun=BotGun.supports(bot.getMainHandItem())?new BotGun(bot,defense==null||defense.defaultWeapon(weapon)):null;
         bornAt=server.getTickCount();lifeDamage=0;encounterDistance=0;
         // Each bot thinks and paths on its own offset, so several bots never pile their work onto the same tick.
         int now=server.getTickCount();target=null;nextShot=now;
@@ -253,7 +263,33 @@ final class BotAgent {
         if(useSecondary)secondarySupplied=true;
         updateSpeed();switchedAt=now;nextSwitch=now+60;nextShot=now+4;nextPath=0;
     }
+    /** 기지방어: copies the rounds left on the bought weapons back into the bot's kit. */
+    void defenseSync(){
+        var defense=MatchManager.baseDefense();if(defense==null||bot==null)return;
+        defense.botSync(id,0,weapon,primaryStack);defense.botSync(id,1,secondary,secondaryStack);
+    }
+    /**
+     * 기지방어: takes the kit players gave it in hand at once (as a respawn would, keeping health): the bought primary
+     * while it has rounds, else the laser pistol, and the given secondary.
+     */
+    void defenseLoadout(){
+        var defense=MatchManager.baseDefense();if(defense==null)return;
+        var given=defense.botPrimary(id);if(given!=null)weapon=given;
+        secondary=defense.botSecondary(id);
+        if(bot==null||bot.isRemoved())return;
+        try{if(gun!=null)gun.unequip();}catch(ReflectiveOperationException ignored){}
+        usingSecondary=false;secondarySupplied=true;nextSwitch=switchedAt=0;
+        primaryStack=weapon.stack();secondaryStack=secondary==null?ItemStack.EMPTY:secondary.stack();
+        defense.botLoad(id,0,weapon,primaryStack);defense.botLoad(id,1,secondary,secondaryStack);
+        bot.getAttribute(Attributes.MAX_HEALTH).setBaseValue(LoadoutAttributes.maxHealth(weapon.maxHealth(),LobbyManager.healthScale(team)));
+        if(bot.getHealth()>bot.getMaxHealth())bot.setHealth(bot.getMaxHealth());
+        gadgets.equip(bot,secondary,secondaryStack,heldSecondary());defenseWork.reset();
+        bot.setItemSlot(EquipmentSlot.MAINHAND,primaryStack);
+        try{gun=BotGun.supports(primaryStack)?new BotGun(bot,defense.defaultWeapon(weapon)):null;}catch(ReflectiveOperationException error){gun=null;}
+        updateSpeed();
+    }
     void died(UUID killer){
+        defenseSync();
         if(bot!=null)ToeWeapon.reset(bot);
         BotLearning.end(this,true);
         var server=BotManager.server();
@@ -329,6 +365,9 @@ final class BotAgent {
         if(thought&&!gadgets.jetting())dash(now,seen,arena,traveling);
         if(gadgets.jetting()){aim.idle(bot);return;} // The jetpack steers the body.
         if(gadgets.dashing()){aim.idle(bot);return;} // A dash steers the body for its few ticks.
+        // 기지방어: with no enemy in sight, service turrets or build with what players gave it.
+        var defenseMatch=MatchManager.baseDefense();
+        if(defenseMatch!=null&&!seen&&!perception.underFire(now)&&perception.danger(bot.position())==null&&defenseWork.tick(this,defenseMatch,now)){aim.idle(bot);return;}
         // A known spawn exit outranks wandering toward sounds or regrouping, but never an immediate threat.
         boolean bombObjective=bombMatch!=null&&bombMatch.objective(team,slot)!=null;
         if(bombObjective)movement.followObjectiveFromSpawn();
@@ -435,6 +474,7 @@ final class BotAgent {
     }
     private boolean visible(LivingEntity e){return eligible(e)&&bot.hasLineOfSight(e)&&!SpawnGateProtection.separates(bot,e)&&!SmokeScreen.blocks(bot,e);}
     private void think(int now)throws ReflectiveOperationException{
+        defenseSync();
         perception.update(bot,team,BotManager.settings(),now);
         movement.allies(perception.allies().stream().map(Entity::position).toList());
         LivingEntity previous=target;
@@ -495,6 +535,12 @@ final class BotAgent {
             String result=gun.fire(pitch,yaw);
             if(result.equals("SUCCESS"))aim.kick(bot,gun.recoil());
             BotManager.heard(bot);
+            // 기지방어: a bought primary with no round left anywhere goes back to the laser pistol until players buy it ammo.
+            var defense=MatchManager.baseDefense();
+            if(result.equals("NO_AMMO")&&!usingSecondary&&defense!=null&&!defense.defaultWeapon(weapon)){
+                defenseSync();
+                if(!defense.botHasRounds(id,0)){defenseLoadout();nextShot=server.getTickCount()+10;return;}
+            }
             if(result.equals("NO_AMMO")&&!usingSecondary&&heldSecondary()
                     &&(!BotManager.melee(secondaryStack)||bot.distanceToSqr(enemy)<9))equip(true,server.getTickCount());
             return;
@@ -550,6 +596,6 @@ final class BotAgent {
                 score(BotTactics.Action.ENGAGE),score(BotTactics.Action.COVER),score(BotTactics.Action.RETREAT),
                 score(BotTactics.Action.REGROUP),score(BotTactics.Action.SUPPORT),score(BotTactics.Action.INVESTIGATE),score(BotTactics.Action.OBJECTIVE),
                 mission==null?"없음":mission.label()+" "+mission.doing(),
-                perception.known(),perception.visible(),perception.hazardCount(),weapon==null?"대기":weapon.id(),secondary==null?"없음":secondary.id(),gadgets.describe(bot));
+                perception.known(),perception.visible(),perception.hazardCount(),weapon==null?"대기":weapon.id(),secondary==null?"없음":secondary.id(),gadgets.describe(bot)+(defenseWork.describe().isEmpty()?"":" · "+defenseWork.describe()));
     }
 }

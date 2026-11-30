@@ -99,6 +99,10 @@ public final class BotManager {
     static boolean avoid(BotEntity bot,int x,int y,int z){var a=agent(bot);return a!=null&&a.perception.avoid(x+.5,y,z+.5);}
     static float routeCost(BotEntity bot,int x,int y,int z){var a=agent(bot);return a==null?0:
             (float)a.movement.routeMemory.risk(x+.5,y,z+.5,bot.getServer().getTickCount())*4;}
+    /** 기지방어: the shop gave bot {@code id} something; it takes its kit in hand at once. */
+    static void defenseLoadout(UUID id){var a=agent(id);if(a!=null)a.defenseLoadout();}
+    /** 기지방어: copies the rounds bot {@code id} has left back into its kit. */
+    static void defenseSync(UUID id){var a=agent(id);if(a!=null)a.defenseSync();}
     static void damageDealt(Entity attacker,double amount){var a=agent(attacker);if(a!=null)a.damageDealt(amount);}
 
     // ---- lobby ----

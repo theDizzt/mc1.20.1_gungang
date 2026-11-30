@@ -11,9 +11,12 @@ public final class BaseDefenseShop {
         public Row(String kind,String id,String name,String description,int price,int unlock,int stock,boolean owned,boolean available,String takenBy){this(kind,id,name,description,price,unlock,stock,owned,available,takenBy,owned);}
         public Row(String kind,String id,String name,String description,int price,int unlock,int stock,boolean owned,boolean available){this(kind,id,name,description,price,unlock,stock,owned,available,"");}
     }
-    public record View(UUID session,boolean active,boolean open,boolean placed,long money,int wave,int seconds,boolean near,String message,int sequence,List<Row> rows,Receipt receipt){
+    public record View(UUID session,boolean active,boolean open,boolean placed,long money,int wave,int seconds,boolean near,String message,int sequence,List<Row> rows,Receipt receipt,List<BotView> bots){
+        public View(UUID session,boolean active,boolean open,boolean placed,long money,int wave,int seconds,boolean near,String message,int sequence,List<Row> rows,Receipt receipt){this(session,active,open,placed,money,wave,seconds,near,message,sequence,rows,receipt,List.of());}
         public View(UUID session,boolean active,boolean open,boolean placed,long money,int wave,int seconds,boolean near,String message,int sequence,List<Row> rows){this(session,active,open,placed,money,wave,seconds,near,message,sequence,rows,null);}
     }
+    /** A defending bot the shop's "봇" button can give things to: its slot, name, current weapons and supply stock. */
+    public record BotView(int slot,String name,String primary,String secondary,int stock,boolean alive){}
     /** Team receipt: every purchase (who, when, what), total income and spending, and the items spent on most. */
     public record Receipt(List<Entry> entries,long earned,long spent,List<Top> top){}
     /** {@code time} is mm:ss since the match began (preparation included); repeats of one purchase in a row are merged into {@code count}. */

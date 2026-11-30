@@ -19,6 +19,8 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
     private int page,waitTicks,refresh;
     private EditBox search;
     private boolean pending;
+    /** The row whose "봇" button was pressed: the bot picker is open for it. */
+    private BaseDefenseShop.Row botFor;
     /** Grid view is the default; the list view is one click away and kept for the rest of the session. */
     private static boolean grid=true;
     private static final int VIEW_BUTTON=22,TOP=107,GAP=4,TILE_MIN=78;
@@ -79,6 +81,25 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
         return "보유 한도 도달 또는 지금 살 수 없음";
     }
     private static boolean weaponRow(BaseDefenseShop.Row row){return row.kind().equals("primary")||row.kind().equals("secondary");}
+    private List<BaseDefenseShop.BotView> bots(){return view.bots()==null?List.of():view.bots();}
+    /** Weapons and supplies (not the default pistol or body armor) can go to a defending bot. */
+    private boolean botTarget(BaseDefenseShop.Row row){
+        return !bots().isEmpty()&&(weaponRow(row)||row.kind().equals("supply"))&&!row.id().equals("default")&&!row.id().equals("60");
+    }
+    private void botButton(BaseDefenseShop.Row row,int x,int y,int w,int h){
+        button("봇",x,y,w,h,!pending,TacticalStyle.GOLD,()->{botFor=row;rebuildWidgets();});
+    }
+    /** The bot picker: one button per defending bot with what it carries now; the choice buys (or hands over) the row's item. */
+    private void initBotPicker(int l,int w){
+        var list=bots();int width=Math.min(w,320),x=l+(w-width)/2,y=TOP+16;
+        for(var bot:list){
+            String carry=bot.primary()+(bot.secondary().isEmpty()?"":" / "+bot.secondary()+(bot.stock()>0?" x"+bot.stock():""));
+            var row=botFor;
+            button(bot.name()+(bot.alive()?"":" (사망)")+" · "+carry,x,y,width,18,!pending,READY,()->{BaseDefensePlacement.request("bot",row.kind(),row.id()+"@"+bot.slot());botFor=null;rebuildWidgets();});
+            y+=22;if(y>areaBottom()-22)break;
+        }
+        button("취소",x,y+4,width,18,true,MUTED,()->{botFor=null;rebuildWidgets();});
+    }
     private void place(BaseDefenseShop.Row row){BaseDefensePlacement.select(row.id());minecraft.setScreen(null);}
     @Override protected void init(){
         boolean focused=search!=null&&search.isFocused();int l=areaLeft(),w=areaWidth();
@@ -92,6 +113,8 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
         button(Component.empty(),toggleX,82,VIEW_BUTTON,18,true,grid?MUTED:ACCENT,()->{grid=false;scroll=0;rebuildWidgets();});
         button(Component.empty(),toggleX+VIEW_BUTTON+4,82,VIEW_BUTTON,18,true,grid?ACCENT:MUTED,()->{grid=true;scroll=0;rebuildWidgets();});
         closeButton(l+w-67,82,67,18);
+        if(botFor!=null&&!bots().isEmpty()){initBotPicker(l,w);return;}
+        botFor=null;
         var rows=rows();scroll=Math.min(scroll,maxScroll());
         int capacity=capacity(),first=scroll*perRow();
         for(int i=0;i<capacity&&first+i<rows.size();i++){
@@ -102,13 +125,16 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
                 var tile=new Tile(x,y,tileWidth(),facility||weapon?tileHeight()-18:tileHeight(),row);
                 tile.active=!pending&&row.available()&&!(weapon&&row.owned());addRenderableWidget(tile);
                 // Primaries: the price buys (into the owned list), the button under the tile puts an owned one in hand.
-                if(weapon)equipButton(row,x,y+tileHeight()-16,tileWidth(),16);
-                if(facility)button((row.kind().equals("supply")?"장착 (":"배치 (")+row.stock()+")",x,y+tileHeight()-16,tileWidth(),16,!pending&&row.stock()>0&&!row.id().equals("60"),READY,()->{if(row.kind().equals("supply"))BaseDefensePlacement.request("equip","supply",row.id());else place(row);});
+                int spare=botTarget(row)?24:0;
+                if(spare>0)botButton(row,x+tileWidth()-22,y+tileHeight()-16,22,16);
+                if(weapon)equipButton(row,x,y+tileHeight()-16,tileWidth()-spare,16);
+                if(facility)button((row.kind().equals("supply")?"장착 (":"배치 (")+row.stock()+")",x,y+tileHeight()-16,tileWidth()-spare,16,!pending&&row.stock()>0&&!row.id().equals("60"),READY,()->{if(row.kind().equals("supply"))BaseDefensePlacement.request("equip","supply",row.id());else place(row);});
             }else{
                 int y=TOP+i*42;
                 button(pending?"대기":row.owned()&&(row.kind().equals("primary")||row.kind().equals("secondary"))?"보유":"$"+row.price(),l+w-70,y+3,70,18,!pending&&row.available()&&!(weaponRow(row)&&row.owned()),ACCENT,()->buy(row));
                 if(row.kind().equals("primary")||row.kind().equals("secondary"))equipButton(row,l+w-70,y+23,70,16);
                 if(row.kind().equals("facility")||row.kind().equals("supply"))button((row.kind().equals("supply")?"장착 (":"배치 (")+row.stock()+")",l+w-70,y+23,70,16,!pending&&row.stock()>0&&!row.id().equals("60"),READY,()->{if(row.kind().equals("supply"))BaseDefensePlacement.request("equip","supply",row.id());else place(row);});
+                if(botTarget(row))botButton(row,l+w-98,y+23,26,16);
             }
         }
     }
@@ -189,6 +215,10 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
         shell(g,"팀 자금 $"+view.money()+" · 웨이브 "+view.wave()+"/16 · "+(view.near()?"구매 가능":"구매: 기지 반경 12블록으로 이동"));
         int l=areaLeft(),w=areaWidth();
         if(receipt()){renderReceipt(g,l,w);super.render(g,mx,my,partial);return;}
+        if(botFor!=null&&!bots().isEmpty()){
+            g.drawCenteredString(font,HudText.gungang("봇에게 배정 · "+botFor.name()+" · 보유한 무기는 무료 전달, 아니면 팀 자금으로 구매"),l+w/2,TOP+2,ACCENT);
+            super.render(g,mx,my,partial);return;
+        }
         // Out of range (or dead): every buy button is off, so say so above the list instead of leaving them grey.
         if(!view.near()){
             g.fill(l,areaBottom()+4,l+w,areaBottom()+15,0xC05A1414);
@@ -265,7 +295,8 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
         /** Weapons show their item (fetched as in the weapon selection); other kinds a large mark. */
         private void icon(GuiGraphics g,int x,int y,int w,int h){
             boolean weapon=row.kind().equals("primary")||row.kind().equals("secondary")||row.kind().equals("supply");
-            var stack=row.kind().equals("supply")&&row.id().equals("60")?new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_CHESTPLATE):row.kind().equals("supply")&&row.id().equals("61")?new net.minecraft.world.item.ItemStack(GadgetItems.DEFENSE_BLOCK.get()):weapon?PreviewCache.item(row.id().equals("default")?"82":row.id(),row.kind().equals("primary")):null;
+            // The default row (laser pistol, a sub-weapon entry) is previewed from the secondary catalog in either tab.
+            var stack=row.kind().equals("supply")&&row.id().equals("60")?new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_CHESTPLATE):row.kind().equals("supply")&&row.id().equals("61")?new net.minecraft.world.item.ItemStack(GadgetItems.DEFENSE_BLOCK.get()):weapon?PreviewCache.item(row.id().equals("default")?"82":row.id(),row.kind().equals("primary")&&!row.id().equals("default")):null;
             if(stack!=null&&!stack.isEmpty()){
                 float scale=Math.max(1,Math.min((w-8)/16f,(h-14)/16f));
                 g.pose().pushPose();g.pose().translate(x+w/2f-8*scale,y+6+(h-6)/2f-8*scale,0);g.pose().scale(scale,scale,1);

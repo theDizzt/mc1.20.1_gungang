@@ -46,14 +46,23 @@ public final class BaseDefenseSupplies {
             pos=block.blockPosition().relative(face);
         }else if(hit instanceof net.minecraft.world.phys.BlockHitResult b&&hit.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK)pos=b.getBlockPos().relative(b.getDirection());
         else throw new IllegalArgumentException("6블록 이내의 블록 표면을 바라보세요.");
-        var box=new net.minecraft.world.phys.AABB(pos);
         var level=p.serverLevel();
-        if(match.protectedPlacement(box.getCenter())||SafeZones.contains(level,pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)||!level.getWorldBorder().isWithinBounds(box)||pos.getY()<level.getMinBuildHeight()||pos.getY()>=level.getMaxBuildHeight()||!level.noCollision(box.deflate(.001))||!level.getEntities(p,box,e->!e.isSpectator()).isEmpty()||box.intersects(p.getBoundingBox())||level.containsAnyLiquid(box))throw new IllegalArgumentException("송신탑·스폰·안전지대와 다른 개체를 피해 설치하세요.");
-        var entity=BaseDefenseFacility.TYPE.get().create(level);if(entity==null)return;
-        entity.construction(true);entity.setup(BaseDefenseFacility.Kind.WALL,p.getUUID(),blockMax(),blockMax());
+        if(!placeable(level,pos,p))throw new IllegalArgumentException("송신탑·스폰·안전지대와 다른 개체를 피해 설치하세요.");
+        if(placeFor(level,p.getUUID(),pos))SecondaryRuntime.commit(p,stack);
+    }
+    /** A construction block may go in cell {@code pos}: away from towers, spawns and safe zones, empty and dry. */
+    boolean placeable(net.minecraft.server.level.ServerLevel level,net.minecraft.core.BlockPos pos,net.minecraft.world.entity.Entity placer){
+        var box=new net.minecraft.world.phys.AABB(pos);
+        return !(match.protectedPlacement(box.getCenter())||SafeZones.contains(level,pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)||!level.getWorldBorder().isWithinBounds(box)||pos.getY()<level.getMinBuildHeight()||pos.getY()>=level.getMaxBuildHeight()||!level.noCollision(box.deflate(.001))||!level.getEntities(placer,box,e->!e.isSpectator()).isEmpty()||box.intersects(placer.getBoundingBox())||level.containsAnyLiquid(box));
+    }
+    /** Sets a construction block owned by {@code owner} (a player or a defending bot) in cell {@code pos}. */
+    boolean placeFor(net.minecraft.server.level.ServerLevel level,UUID owner,net.minecraft.core.BlockPos pos){
+        var entity=BaseDefenseFacility.TYPE.get().create(level);if(entity==null)return false;
+        entity.construction(true);entity.setup(BaseDefenseFacility.Kind.WALL,owner,blockMax(),blockMax());
         entity.moveTo(pos.getX()+.5,pos.getY(),pos.getZ()+.5,0,0);
-        blocks.add(entity);if(!level.addFreshEntity(entity)){blocks.remove(entity);entity.discard();return;}
-        SecondaryRuntime.commit(p,stack);
+        blocks.add(entity);if(!level.addFreshEntity(entity)){blocks.remove(entity);entity.discard();return false;}
+        level.playSound(null,pos,net.minecraft.sounds.SoundEvents.STONE_PLACE,net.minecraft.sounds.SoundSource.BLOCKS,1,1);
+        return true;
     }
     public void repairBlock(ServerPlayer p,BaseDefenseFacility block){
         if(!match.participant(p)||!p.isAlive()||p.isSpectator()||!owns(block)||p.distanceToSqr(block)>36||!p.hasLineOfSight(block))return;
@@ -71,10 +80,12 @@ public final class BaseDefenseSupplies {
     public boolean selected(UUID id,String item){return stock(id).selected.equals(item);}
     public void deselect(ServerPlayer p){stock(p.getUUID()).selected="";}
     public static BaseDefenseSupplies of(Player p){var m=MatchManager.baseDefense();return m!=null&&m.participant(p.getUUID())?m.supplies():null;}
-    public static boolean active(UUID owner){var m=MatchManager.baseDefense();return m!=null&&m.participant(owner);}
+    /** A defender's own (a player's or a defending bot's) device or block. */
+    public static boolean active(UUID owner){var m=MatchManager.baseDefense();return m!=null&&(m.participant(owner)||m.botMember(owner));}
+    Loadouts.Weapon weapon(String id){return weapons.get(id);}
     public void rows(ServerPlayer p,List<BaseDefenseShop.Row> rows,boolean near,long money){
         var s=stock(p.getUUID());
-        rows.add(new BaseDefenseShop.Row("supply","default","기존 보조무기 장착","구매한 일반 보조무기 또는 기본 레이저 피스톨로 전환",0,1,1,s.selected.isEmpty(),false));
+        rows.add(new BaseDefenseShop.Row("supply","default","기존 보조무기 장착","보급품을 내려놓고 구매한 일반 보조무기로 전환",0,1,1,s.selected.isEmpty(),false));
         for(var base:PRODUCTS){var item=product(base.id());
             int n=count(p.getUUID(),item.id());
             String detail="보유 "+n+"/"+item.maximum()+" · 대기 "+item.seconds()+"초";
@@ -101,7 +112,7 @@ public final class BaseDefenseSupplies {
     public void refuel(ServerPlayer p){var s=stock(p.getUUID());if(count(p.getUUID(),"93")==0||s.fuel>=8)throw new IllegalArgumentException("제트팩을 보유하고 연료가 부족할 때 충전할 수 있습니다.");match.spend(p,match.discounted(40),"제트팩 연료");s.fuel++;update(p);}
     public void select(ServerPlayer p,String id){
         if(!p.isAlive()||p.isSpectator()||match.dead(p.getUUID())||SurvivalGadgets.jetting(p))throw new IllegalArgumentException("살아 있고 제트팩 비행 중이 아닐 때 장착할 수 있습니다.");
-        if(id.equals("default")){deselect(p);match.unequipSecondary(p);match.equip(p);return;}
+        if(id.equals("default")){deselect(p);match.equip(p);return;}
         if(id.equals("60"))throw new IllegalArgumentException("방탄복은 구매 즉시 자동 착용됩니다.");
         if(count(p.getUUID(),id)<=0||!weapons.containsKey(id))throw new IllegalArgumentException("보유한 보조무기가 없습니다.");
         stock(p.getUUID()).selected=id;equip(p);

@@ -1119,7 +1119,7 @@ public final class LobbyManager {
         return ItemStack.EMPTY;
     }
     static void grantDefenseWeapon(ServerPlayer p,Loadouts.Weapon weapon,int slot){
-        grant(p,weapon,slot,false);var e=PLAYERS.get(p.getUUID());if(e!=null){if(slot==0)e.primary=weapon.id();else e.secondary=weapon.id();}
+        grant(p,weapon,slot,false);var e=PLAYERS.get(p.getUUID());if(e!=null){if(slot==0)e.primary=weapon.id();else if(slot==40)e.secondary=weapon.id();}
     }
     /**
      * Individual mode has no teammates; opposing teams may use the same weapon. 근접전 always allows duplicates (only

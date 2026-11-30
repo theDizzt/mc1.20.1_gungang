@@ -81,6 +81,19 @@ public final class TurretEntity extends LivingEntity {
     void keepRepairing(){keepRepairing(null);}
     void keepRepairing(ServerPlayer p){servicing=p==null?owner():p.getUUID();if(!repairing){reloadFraction=0;}repairing=true;reloadUntil=level().getGameTime()+15;}
     void stopReload(){reloadUntil=0;reloadFraction=0;repairing=false;}
+    /** A defending AI bot repairs or reloads this turret while it stays in reach; it never costs team money. */
+    void botService(BotEntity bot,boolean repair){
+        if(!servicedBy(bot,repair))return;
+        if(!bot.getUUID().equals(servicing)||repairing!=repair)reloadFraction=0;
+        servicing=bot.getUUID();repairing=repair;reloadUntil=level().getGameTime()+15;
+    }
+    private boolean servicedBy(BotEntity bot,boolean repair){
+        if(!bot.isAlive()||bot.level()!=level()||!isAlive()||(repair?getHealth()>=getMaxHealth():ammo()>=capacity()))return false;
+        if(!bot.getUUID().equals(owner())&&!(defense()&&BaseDefenseSupplies.active(bot.getUUID())))return false;
+        var box=getBoundingBox();var point=bot.position();
+        double x=Math.max(box.minX,Math.min(box.maxX,point.x)),y=Math.max(box.minY,Math.min(box.maxY,point.y)),z=Math.max(box.minZ,Math.min(box.maxZ,point.z));
+        return point.distanceToSqr(x,y,z)<=reloadRange()*reloadRange()&&bot.hasLineOfSight(this);
+    }
     private LivingEntity ownerEntity(){return owner()!=null&&((ServerLevel)level()).getEntity(owner()) instanceof LivingEntity e?e:null;}
     @Override public void tick(){
         super.tick();setDeltaMovement(Vec3.ZERO);
@@ -116,6 +129,14 @@ public final class TurretEntity extends LivingEntity {
                 }else entityData.set(AMMO,ammo()+rounds);
                 reloadFraction-=rounds;
             }
+            return;
+        }
+        // A bot's service is free: repair at the players' pace, rounds without paying.
+        if(reloadUntil>level().getGameTime()&&service instanceof BotEntity bot&&servicedBy(bot,repairing)){
+            if(repairing){heal(defense()?BaseDefenseMatch.turretRepair():1);return;}
+            reloadFraction+=Turrets.config.reloadPerSecond()/20;
+            int rounds=Math.min((int)reloadFraction,capacity()-ammo());
+            if(rounds>0){entityData.set(AMMO,ammo()+rounds);reloadFraction-=rounds;}
             return;
         }
         stopReload();
