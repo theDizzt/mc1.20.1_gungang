@@ -47,7 +47,7 @@ public final class BaseDefenseMissionWorld {
             if(cargo!=null){cargo.setup(BaseDefenseFacility.Kind.SUPPLY,UUID.randomUUID(),1,1);cargo.cargo(true);cargo.setInvulnerable(true);cargo.setGlowingTag(true);cargo.setCustomName(Component.literal("수하물 · 폭탄 해체 키로 들기"));cargo.setCustomNameVisible(true);lastCargo=spawn(match.missionMap().alphaSpawn());cargo.setPos(lastCargo);if(!level.addFreshEntity(cargo)){cargo=null;missions.fail("delivery","수하물 생성 실패");}}
             else missions.fail("delivery","수하물 생성 실패");
         }
-        if(missions.pending("safe")){safe=installNearTower(Blocks.BARREL);if(safe==null)missions.fail("safe","송신탑 주변 금고 설치 공간 부족");else label(Vec3.atBottomCenterOf(safe).add(0,1.3,0),"와정규의 금고 · 우클릭",false);}
+        if(missions.pending("safe")){safe=installNearTower(Blocks.BARREL);if(safe==null)missions.fail("safe","송신탑 주변 금고 설치 공간 부족");else label(Vec3.atBottomCenterOf(safe).add(0,1.3,0),"와정규의 금고 · 폭탄 해체 키",false);}
         if(missions.pending("slots")){slots=installNearTower(PartyBlocks.SLOT_MACHINE.get());if(slots==null)missions.fail("slots","송신탑 주변 슬롯머신 설치 공간 부족");else label(Vec3.atBottomCenterOf(slots).add(0,2.2,0),"강원랜드 · 같은 그림 3개",false);}
     }
     private BlockPos installNearTower(Block block){
@@ -105,7 +105,7 @@ public final class BaseDefenseMissionWorld {
     }
     public String description(String id){int seconds=match.config.missions.sideLimitSeconds;return switch(id){
         case "delivery"->"알파 기지 수하물 → 브라보 기지 · 폭탄 해체 키로 들기/내려놓기 · 운반 중 무기 불가, 이동 -10% · "+seconds+"초 제한";
-        case "safe"->"시작 "+match.config.missions.safeRevealSeconds+"초 후 송신탑 반경 12블록 밖 바닥 암호 8개 (진짜 4/가짜 4) · 송신탑 금고 우클릭 · "+seconds+"초 제한";
+        case "safe"->"시작 "+match.config.missions.safeRevealSeconds+"초 후 송신탑 반경 12블록 밖 바닥 암호 8개 (진짜 4/가짜 4) · 송신탑 금고 조준 후 폭탄 해체 키 · 키패드 입력 · "+seconds+"초 제한";
         default->"송신탑 영역의 슬롯머신 우클릭 · 같은 그림 3개 (777 외에도 성공) · "+seconds+"초 제한";
     };}
     public void tick(int ticks){
@@ -124,7 +124,16 @@ public final class BaseDefenseMissionWorld {
         }
     }
     public boolean key(ServerPlayer player){
-        if(!eligible(player)||!missions.pending("delivery")||cargo==null)return false;
+        if(!eligible(player))return false;
+        var hit=player.pick(4.5,1,false);
+        if(safe!=null&&hit instanceof net.minecraft.world.phys.BlockHitResult block&&hit.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK&&safe.equals(block.getBlockPos())){
+            if(missions.pending("safe")){
+                if(!revealed||password==null)player.sendSystemMessage(Component.literal("아직 암호가 나타나지 않았습니다."));
+                else{UUID session=UUID.randomUUID();safeSessions.put(player.getUUID(),session);GungangNetwork.send(player,new GungangNetwork.DefenseSafe(safe,session));}
+            }
+            return true;
+        }
+        if(!missions.pending("delivery")||cargo==null)return false;
         if(carrier==player){lastCargo=player.position();drop();return true;}
         if(carrier!=null||player.distanceToSqr(cargo)>16||!player.hasLineOfSight(cargo))return false;
         carrier=player;cargo.cargoCarrier(player.getUUID());lastCargo=player.position();player.stopUsingItem();
@@ -137,13 +146,13 @@ public final class BaseDefenseMissionWorld {
     }
     public void leaving(ServerPlayer p){if(carrier==p){if(p.level()==level)lastCargo=p.position();drop();}}
     public boolean ownsBlock(BlockPos pos){return originals.containsKey(pos);}
+    public BaseDefensePlan.Point safeLocation(){return safe==null?null:new BaseDefensePlan.Point((double)safe.getX(),(double)safe.getY(),(double)safe.getZ());}
     /** Intercept only mission blocks. The ordinary slot machine remains unchanged. */
     public boolean interact(ServerPlayer p,BlockPos pos){
         if(!ownsBlock(pos))return false;
         if(!eligible(p)||p.distanceToSqr(Vec3.atCenterOf(pos))>36)return true;
         if(pos.equals(safe)&&missions.pending("safe")){
-            if(!revealed||password==null){p.sendSystemMessage(Component.literal("아직 암호가 나타나지 않았습니다."));return true;}
-            UUID session=UUID.randomUUID();safeSessions.put(p.getUUID(),session);GungangNetwork.send(p,new GungangNetwork.DefenseSafe(pos,session));
+            p.sendSystemMessage(Component.literal("금고를 조준하고 폭탄 해체 키를 눌러 키패드를 여세요."));
         }else if(pos.equals(slots)&&missions.pending("slots")&&level.getBlockEntity(pos) instanceof PartyBlocks.PartyEntity be){
             if(level.getGameTime()<be.spinAt+PartyBlocks.SPIN_TICKS)return true;
             if(be.spinAt>=0&&be.reels[0]==be.reels[1]&&be.reels[1]==be.reels[2]){missions.success("slots");return true;}

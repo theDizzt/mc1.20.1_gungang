@@ -6,7 +6,8 @@ import net.minecraft.server.level.ServerLevel;
 /** One permanent kill mission and two distinct random side missions per wave. */
 public final class BaseDefenseMissions {
     /** {@code failed}: a side mission still open when the round's time ran out. */
-    public record View(String id,String name,int progress,int target,int reward,boolean done,boolean carrying,String description,boolean failed){
+    public record View(String id,String name,int progress,int target,int reward,boolean done,boolean carrying,String description,boolean failed,BaseDefensePlan.Point location){
+        public View(String id,String name,int progress,int target,int reward,boolean done,boolean carrying,String description,boolean failed){this(id,name,progress,target,reward,done,carrying,description,failed,null);}
         public View(String id,String name,int progress,int target,int reward,boolean done,boolean carrying,String description){this(id,name,progress,target,reward,done,carrying,description,false);}
         public View(String id,String name,int progress,int target,int reward,boolean done,boolean carrying){this(id,name,progress,target,reward,done,carrying,"");}
         /** " 완료", " 실패" or "". */
@@ -79,7 +80,7 @@ public final class BaseDefenseMissions {
     public List<View> view(int wave){
         return selection(wave).stream().map(id->{
             State s=active&&this.wave==wave?state(id):null;
-            return new View(id,name(id),s==null?0:s.progress,target(id,wave),reward(id,wave),s!=null&&s.paid,id.equals("delivery")&&world.carrier()!=null,description(id),s!=null&&s.failed);
+            return new View(id,name(id),s==null?0:s.progress,target(id,wave),reward(id,wave),s!=null&&s.paid,id.equals("delivery")&&world.carrier()!=null,description(id),s!=null&&s.failed,id.equals("safe")&&s!=null?world.safeLocation():null);
         }).toList();
     }
     public int sideReward(int wave){return selection(wave).stream().filter(id->!id.equals("round_kills")).mapToInt(id->reward(id,wave)).sum();}
