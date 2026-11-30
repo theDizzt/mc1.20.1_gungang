@@ -47,9 +47,12 @@ public final class CommandFlags {
     }
     private static void heal(net.minecraft.world.entity.LivingEntity target){
         if(!target.isAlive()||target.getHealth()>=target.getMaxHealth())return;
-        float amount=0;
-        for(var flag:FLAGS)if(flag.affects(target))amount=Math.max(amount,flag.healing());
-        if(amount>0)target.heal(amount);
+        float amount=0;CommandFlagEntity from=null;
+        for(var flag:FLAGS)if(flag.affects(target)&&flag.healing()>amount){amount=flag.healing();from=flag;}
+        if(amount>0){
+            float before=target.getHealth();target.heal(amount);
+            if(from!=null&&from.owner()!=null)BaseDefenseMatch.healCredit(from.owner(),target,target.getHealth()-before);
+        }
     }
     @SubscribeEvent(priority=EventPriority.LOWEST) public static void damage(net.minecraftforge.event.entity.living.LivingHurtEvent event){
         var p=event.getEntity();

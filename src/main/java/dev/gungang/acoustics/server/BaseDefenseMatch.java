@@ -326,10 +326,20 @@ public final class BaseDefenseMatch {
         if(randomGround(enemy)){enemy.getNavigation().stop();enemy.setDeltaMovement(Vec3.ZERO);d.stalled=0;d.last=enemy.position();enemy.fallDistance=0;count(null,"spawnCorrections",1);}
         return true;
     }
-    /** Health a participant regained (capped by what was missing). */
-    public void healed(net.minecraft.world.entity.LivingEntity p,float amount){
-        if(!member(p)||!p.isAlive()||p.isSpectator())return;
-        float actual=Math.min(amount,p.getMaxHealth()-p.getHealth());if(actual>0)count(p.getUUID(),"healMilli",Math.round(actual*1000));
+    /**
+     * TAB 힐량: health (or defibrillator bonus health) a participant gave to another participant, as it actually landed.
+     * Healing oneself (potions, regeneration, a tower module) is not counted.
+     */
+    public void healedBy(UUID healer,net.minecraft.world.entity.LivingEntity target,float amount){
+        if(healer==null||amount<=0||healer.equals(target.getUUID())||!members.contains(healer)||!member(target))return;
+        count(healer,"healMilli",Math.round(amount*1000));
+    }
+    /** {@link #healedBy} for the running match, if any. */
+    static void healCredit(net.minecraft.world.entity.Entity healer,net.minecraft.world.entity.LivingEntity target,float amount){
+        var m=MatchManager.baseDefense();if(m!=null&&healer!=null)m.healedBy(healer.getUUID(),target,amount);
+    }
+    static void healCredit(UUID healer,net.minecraft.world.entity.LivingEntity target,float amount){
+        var m=MatchManager.baseDefense();if(m!=null)m.healedBy(healer,target,amount);
     }
     /**
      * One ammunition unit's price. Explicit ammoPrices entries take priority. Otherwise pistols (except configured exceptions) and shotguns use the configured divisor;
@@ -739,7 +749,8 @@ public final class BaseDefenseMatch {
         if(!resting)missions.tick();
         if(--remaining<=0){
             if(resting){resting=false;spawnStopped=false;MapEnvironment.override(18000L);remaining=WAVE_TICKS;kills=0;supplyClock=0;feeClock=0;spawnClock=0;prepareRoster();missions.start(wave);announce("웨이브 "+wave+"/16 시작 · 처치 임무 "+quota()+"명");}
-            else if(!missions.blocksClear()){waveCleared();return;}else remaining=0;
+            // Time is up: side missions still open fail (a golden slime no longer holds the round), and the round ends.
+            else{missions.timeUp();waveCleared();return;}
         }
         if(elapsed%20==0)modulesEverySecond();
         if(resting)return;
@@ -1018,9 +1029,12 @@ public final class BaseDefenseMatch {
     private void requirePlayer(ServerPlayer p){if(closed||!participant(p))throw new IllegalArgumentException("기지방어 참가자만 사용할 수 있습니다.");}
     private boolean nearShop(ServerPlayer p){return participant(p)&&p.isAlive()&&!p.isSpectator()&&p.serverLevel()==level&&p.distanceToSqr(base(p))<=144;}
     /** Supply station: one free ammo unit (magazine, or round) for the primary, and +25 health. */
-    public void resupply(ServerPlayer p){
+    public void resupply(ServerPlayer p){resupply(p,null);}
+    /** {@code station}: who set up the supply station; the health it gives a teammate counts as their healing. */
+    public void resupply(ServerPlayer p,UUID station){
         requirePlayer(p);var primary=bought.get(p.getUUID())[0];if(primary==null)throw new IllegalArgumentException("먼저 주무기를 구매하세요.");
-        addAmmo(p,0,unit(primary));p.heal(25);
+        addAmmo(p,0,unit(primary));
+        float before=p.getHealth();p.heal(25);healedBy(station,p,p.getHealth()-before);
     }
     /** The team balance each player's shop view last showed (see tick). */
     private final Map<UUID,Long> shopMoney=new HashMap<>();

@@ -75,7 +75,7 @@ public final class Defibrillator {
     static void grant(LivingEntity user,LivingEntity target){
         float before=target.getAbsorptionAmount();
         float bonus=Math.max(before,Math.min(BONUS,target.getMaxHealth()+BONUS-target.getHealth()));
-        if(bonus>before)target.setAbsorptionAmount(bonus);
+        if(bonus>before){target.setAbsorptionAmount(bonus);BaseDefenseMatch.healCredit(user,target,bonus-before);}
         SHIELDS.put(target.getUUID(),new Shield(target,target.level().getGameTime()+SHIELD_TICKS));
         var level=(net.minecraft.server.level.ServerLevel)user.level();
         level.sendParticles(net.minecraft.core.particles.ParticleTypes.HEART,target.getX(),target.getY()+target.getBbHeight()+.3,target.getZ(),5,.3,.2,.3,0);

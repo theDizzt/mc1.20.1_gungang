@@ -26,7 +26,7 @@ public final class BaseDefenseSoldier extends PathfinderMob {
     public boolean golden(){return entityData.get(GOLDEN);}
     public void setupGolden(double roundFactor,int players){
         setup(Kind.SLIME,2,roundFactor,players);entityData.set(GOLDEN,true);
-        double base=Math.ceil(777*(25L+75L*Math.max(1,players))/100.0);
+        double base=Math.ceil(333*(25L+75L*Math.max(1,players))/100.0);
         entityData.set(MAX_HP,(float)Math.ceil(base*roundFactor));damage=0;
         getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(.23*2.4);
         setHealth(getMaxHealth());setGlowingTag(true);

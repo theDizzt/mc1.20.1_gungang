@@ -156,7 +156,8 @@ public final class BotDatabase {
             boolean won=row.team().equals(match.winner());
             int xp=fixed!=null?fixed.getOrDefault(row.id(),0):reward?rules.reward(won,rules.contribution(row),totals.getOrDefault(row.team(),0d)):0;
             var profile=profiles[slot];
-            update(new Profile(profile.name(),profile.skin(),profile.statistics().match(row,xp,won)));
+            // 기지방어 (fixed experience) keeps its kills and deaths out of the career totals, as for players.
+            update(new Profile(profile.name(),profile.skin(),profile.statistics().match(fixed!=null?row.withoutKillsDeaths():row,xp,won)));
         }
     }
 }

@@ -5,8 +5,12 @@ import net.minecraft.server.level.ServerLevel;
 
 /** One permanent kill mission and two distinct random side missions per wave. */
 public final class BaseDefenseMissions {
-    public record View(String id,String name,int progress,int target,int reward,boolean done,boolean carrying,String description){
+    /** {@code failed}: a side mission still open when the round's time ran out. */
+    public record View(String id,String name,int progress,int target,int reward,boolean done,boolean carrying,String description,boolean failed){
+        public View(String id,String name,int progress,int target,int reward,boolean done,boolean carrying,String description){this(id,name,progress,target,reward,done,carrying,description,false);}
         public View(String id,String name,int progress,int target,int reward,boolean done,boolean carrying){this(id,name,progress,target,reward,done,carrying,"");}
+        /** " 완료", " 실패" or "". */
+        public String outcome(){return done?" 완료":failed?" 실패":"";}
         public String progressText(){
             return id.equals("telepathy")?String.format(Locale.ROOT,"%.1f/42.0초",progress/10.0)
                     :id.equals("blackout")?progress+"/60초":progress+"/"+target;
@@ -14,7 +18,7 @@ public final class BaseDefenseMissions {
     }
     private static final List<String> SIDE=List.of("telepathy","blackout","golden");
     private static final class State {
-        final String id;int progress;boolean paid;
+        final String id;int progress;boolean paid,failed;
         State(String id){this.id=id;}
     }
     private final BaseDefenseMatch match;
@@ -59,13 +63,13 @@ public final class BaseDefenseMissions {
             case "round_kills"->"전체 몹의 80% 처치 (올림 · 슬라임 분열 및 황금 슬라임 포함)";
             case "telepathy"->active&&ticks>240*20&&state("telepathy")!=null&&!state("telepathy").paid?"시간 초과 · 240초 내 집결 유지 실패":"같은 송신탑 12블록 안에 전원 집결 · 42초 연속 유지 · 240초 제한";
             case "blackout"->"라운드 시작부터 60초간 모든 송신탑 모듈 비활성화";
-            default->golden!=null&&golden.isAlive()?"황금 슬라임 출현 · 처치 전까지 라운드 종료 불가":"종료 120초 전 황금 슬라임 출현 · 찾아서 처치";
+            default->golden!=null&&golden.isAlive()?"황금 슬라임 출현 · 라운드 시간 종료 전까지 처치 (못 잡으면 실패)":"종료 120초 전 황금 슬라임 출현 · 찾아서 처치";
         };
     }
     public List<View> view(int wave){
         return selection(wave).stream().map(id->{
             State s=active&&this.wave==wave?state(id):null;
-            return new View(id,name(id),s==null?0:s.progress,target(id,wave),reward(id,wave),s!=null&&s.paid,false,description(id));
+            return new View(id,name(id),s==null?0:s.progress,target(id,wave),reward(id,wave),s!=null&&s.paid,false,description(id),s!=null&&s.failed);
         }).toList();
     }
     public int sideReward(int wave){return selection(wave).stream().filter(id->!id.equals("round_kills")).mapToInt(id->reward(id,wave)).sum();}
@@ -73,23 +77,34 @@ public final class BaseDefenseMissions {
     /** 텔레파시 is running and not yet done: everyone should gather at one tower. */
     public boolean gathering(){State s=state("telepathy");return active&&s!=null&&!s.paid&&ticks<=240*20;}
     public boolean killDone(){State s=state("round_kills");return s!=null&&s.paid;}
-    public boolean blocksClear(){State s=state("golden");return active&&s!=null&&!s.paid;}
+    public boolean blocksClear(){State s=state("golden");return active&&s!=null&&!s.paid&&!s.failed;}
+    /** The round's time ran out: every side mission not yet done fails (the golden slime leaves with it). */
+    public void timeUp(){
+        if(!active)return;
+        for(var s:states){
+            if(s.id.equals("round_kills")||s.paid||s.failed)continue;
+            s.failed=true;match.count(null,"missionFailed:"+s.id,1);
+            match.announceMission("미션 실패: "+name(s.id)+" · 라운드 시간 종료");
+        }
+        if(golden!=null&&!golden.isRemoved())golden.discard();
+        golden=null;
+    }
     public void tick(){
         if(!active)return;
         ticks++;
         State telepathy=state("telepathy");
-        if(telepathy!=null&&!telepathy.paid&&ticks<=240*20){
+        if(telepathy!=null&&!telepathy.paid&&!telepathy.failed&&ticks<=240*20){
             if(match.allGathered())togetherTicks++;else togetherTicks=0;
             telepathy.progress=Math.min(420,togetherTicks/2);
             if(togetherTicks>=42*20)complete(telepathy);
         }
         State blackout=state("blackout");
-        if(blackout!=null&&!blackout.paid){
+        if(blackout!=null&&!blackout.paid&&!blackout.failed){
             blackout.progress=Math.min(60,ticks/20);
             if(ticks>=60*20){match.setModulesDisabled(false);complete(blackout);}
         }
         State hunt=state("golden");
-        if(hunt!=null&&!hunt.paid&&ticks>=Math.max(0,BaseDefenseMatch.WAVE_TICKS-120*20)){
+        if(hunt!=null&&!hunt.paid&&!hunt.failed&&ticks>=Math.max(0,BaseDefenseMatch.WAVE_TICKS-120*20)){
             if(golden!=null&&golden.isDeadOrDying()){match.killed(golden,null);if(hunt.paid)return;}
             // Retry cancelled spawns/removals; only a credited death completes the mission.
             if(golden==null||golden.isRemoved()){
@@ -104,7 +119,7 @@ public final class BaseDefenseMissions {
         if(kill!=null&&!kill.paid){kill.progress=Math.min(target(kill.id,wave),kill.progress+1);if(kill.progress>=target(kill.id,wave))complete(kill);}
         if(enemy.golden()){
             State hunt=state("golden");
-            if(hunt!=null&&!hunt.paid){hunt.progress=1;complete(hunt);}
+            if(hunt!=null&&!hunt.paid&&!hunt.failed){hunt.progress=1;complete(hunt);}
         }
     }
     private void complete(State s){
@@ -116,7 +131,7 @@ public final class BaseDefenseMissions {
         match.announceMission("미션 완료: "+name(s.id)+" · 팀 자금 +$"+money);
     }
     public String summary(){
-        return String.join(" / ",view(match.wave()).stream().map(s->s.name()+" "+s.progressText()+" · +$"+s.reward()+(s.done()?" 완료":"")).toList());
+        return String.join(" / ",view(match.wave()).stream().map(s->s.name()+" "+s.progressText()+" · +$"+s.reward()+s.outcome()).toList());
     }
     public String details(){
         return summary()+" · "+String.join(" / ",view(match.wave()).stream().map(s->s.name()+": "+s.description()).toList());

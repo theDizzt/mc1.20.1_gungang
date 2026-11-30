@@ -97,7 +97,8 @@ public final class PlayerDatabase implements AutoCloseable {
         boolean reward=Set.of("ALPHA","BRAVO","DRAW").contains(winner)||eligible.stream().anyMatch(r->r.id().equals(winner));
         for(var r:eligible) {
             int xp=fixed!=null?fixed.getOrDefault(r.id(),0):reward?rules.reward(winner.equals(r.team()),rules.contribution(r),totals.getOrDefault(r.team(),0d)):0;
-            next.put(r.id(),get(r.id(),r.name()).match(r,xp,winner.equals(r.team())));rewards.put(r.id(),xp);
+            // A mode with fixed experience (기지방어) keeps its kills and deaths out of the career totals.
+            next.put(r.id(),get(r.id(),r.name()).match(fixed!=null?r.withoutKillsDeaths():r,xp,winner.equals(r.team())));rewards.put(r.id(),xp);
         }
         commit(next);return rewards;
     }

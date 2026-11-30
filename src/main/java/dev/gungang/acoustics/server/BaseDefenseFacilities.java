@@ -66,21 +66,21 @@ public final class BaseDefenseFacilities {
     public void interact(ServerPlayer p,BaseDefenseFacility facility){
         require(p);
         if(!owns(facility)||!facility.isAlive()||facility.isRemoved()||p.distanceToSqr(facility)>25||!p.hasLineOfSight(facility))throw new IllegalArgumentException("시설 가까이에서 사용하세요.");
-        if(facility.module()){supply(p);return;}
+        if(facility.module()){supply(p,facility.owner());return;}
         if(p.isShiftKeyDown()){
             if(!p.getUUID().equals(facility.owner()))throw new IllegalArgumentException("설치자만 시설을 회수할 수 있습니다.");
             kits.computeIfAbsent(p.getUUID(),id->new ArrayList<>()).add(new Kit(facility.kind(),facility.getHealth()));placed.remove(facility);facility.discard();match.count(p.getUUID(),"recoveries",1);
             syncKits(p);p.displayClientMessage(Component.literal(facility.kind().label+" 회수 완료 · 키트를 들고 바닥을 우클릭하면 다시 설치"),true);return;
         }
         if(facility.kind()!=Kind.SUPPLY){p.displayClientMessage(Component.literal(facility.kind().label+" · 내구도 "+(int)facility.getHealth()+"/"+(int)facility.getMaxHealth()+" · 설치자: 웅크리고 우클릭하여 회수"),true);return;}
-        supply(p);
+        supply(p,facility.owner());
     }
     /** One resupply (bought primary ammunition and +25 health), once per player per supplyCooldownSeconds. */
-    public void supply(ServerPlayer p){
+    public void supply(ServerPlayer p,java.util.UUID station){
         require(p);
         long now=level.getGameTime(),ready=supplied.getOrDefault(p.getUUID(),0L);
         if(now<ready)throw new IllegalArgumentException("보급 대기 "+((ready-now+19)/20)+"초");
-        match.resupply(p);match.count(p.getUUID(),"resupplies",1);supplied.put(p.getUUID(),now+config.supplyCooldownSeconds*20L);
+        match.resupply(p,station);match.count(p.getUUID(),"resupplies",1);supplied.put(p.getUUID(),now+config.supplyCooldownSeconds*20L);
         p.displayClientMessage(Component.literal("보급 완료 · 구매한 주무기 탄약 보충 및 체력 +25"),true);
     }
     public List<BaseDefenseFacility> entities(){return placed.stream().filter(e->e.isAlive()&&!e.isRemoved()).toList();}

@@ -5,7 +5,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraft.commands.Commands;
 import com.mojang.brigadier.arguments.StringArgumentType;
 
-@Mod.EventBusSubscriber(modid="gungang")
+@Mod.EventBusSubscriber(modid=dev.gungang.acoustics.GungangAcoustics.ID)
 public final class BaseDefenseEvents {
     @SubscribeEvent public static void commands(net.minecraftforge.event.RegisterCommandsEvent event){
         var root=Commands.literal("defense").then(Commands.literal("shop").executes(c->run(c,false,"","")));
@@ -64,11 +64,6 @@ public final class BaseDefenseEvents {
         match.struck(soldier,event.getSource());
         var attacker=DamageCredit.attacker(soldier,event.getSource());
         if(attacker instanceof net.minecraft.server.level.ServerPlayer||attacker instanceof BotEntity)match.damaged((net.minecraft.world.entity.LivingEntity)attacker,soldier,event.getAmount());
-    }
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
-    public static void heal(net.minecraftforge.event.entity.living.LivingHealEvent event){
-        var match=MatchManager.baseDefense();if(match==null||event.isCanceled())return;
-        if(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer||event.getEntity() instanceof BotEntity)match.healed(event.getEntity(),event.getAmount());
     }
     private BaseDefenseEvents(){}
 }

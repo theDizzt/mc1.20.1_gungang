@@ -37,7 +37,7 @@ final class MissionHud {
         var missions = v.missions() == null ? java.util.List.<dev.gungang.acoustics.server.BaseDefenseMissions.View>of() : v.missions();
         String main = Lang.tr("송신탑을 끝까지 사수하라");
         String mode = LobbyScreen.modeName("BASE_DEFENSE");
-        var lines = missions.stream().map(m -> HudText.gungang(m.name()+" "+m.progressText()+" · +$"+m.reward()+(m.done()?" 완료":""))).toList();
+        var lines = missions.stream().map(m -> HudText.gungang(m.name()+" "+m.progressText()+" · +$"+m.reward()+m.outcome())).toList();
         int textWidth = Math.max(font.width(main), font.width("MISSION") + 6 + font.width(mode));
         for(var line:lines)textWidth=Math.max(textWidth,font.width(line));
         textWidth=Math.min(textWidth,Math.max(60,width/2-2*PAD));
@@ -47,7 +47,7 @@ final class MissionHud {
         g.drawString(font,mode,x+PAD+font.width("MISSION")+6,TOP+3,0xFFB8BCC4,false);
         g.drawString(font,main,x+PAD,TOP+13,0xFFF2F2EA,false);
         for(int i=0;i<missions.size();i++){
-            var mission=missions.get(i);int y=TOP+24+i*25,color=mission.done()?0xFF7BE08A:0xFFE9E5D8;
+            var mission=missions.get(i);int y=TOP+24+i*25,color=mission.done()?0xFF7BE08A:mission.failed()?0xFFFF6A6A:0xFFE9E5D8;
             g.pose().pushPose();g.pose().translate(x+PAD,y,0);
             Marquee.draw(g,font,lines.get(i),0,0,textWidth,color,false);g.pose().popPose();
             float share=mission.target()<=0?0:Math.min(1,mission.progress()/(float)mission.target());
