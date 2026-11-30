@@ -4,6 +4,14 @@ import java.util.Locale;
 
 /** Use Minecraft health points, not heart units; support modified maximum health. */
 public final class HudHealth {
+    /** Server-synchronized defense armor belongs to the viewed player, including spectator targets. */
+    public static float armor(java.util.UUID id){
+        var state=MatchHud.state();
+        if(state==null||!state.active()||state.result()||state.defense()==null||state.defense().stats()==null)return 0;
+        for(var stat:state.defense().stats())if(stat.id().equals(id.toString()))return stat.dead()?0:Math.max(0,stat.armor());
+        return 0;
+    }
+    public static float armor(net.minecraft.world.entity.LivingEntity entity){return entity.isAlive()?armor(entity.getUUID()):0;}
     public static float fraction(float health, float maximum) {
         if (!Float.isFinite(health) || !Float.isFinite(maximum) || maximum <= 0) return 0;
         return Math.max(0, Math.min(1, health / maximum));

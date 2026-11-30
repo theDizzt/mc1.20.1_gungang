@@ -10,6 +10,7 @@ final class HudHealthBars {
     private static final Map<LivingEntity, HealthBarAnimation> ANIMATIONS = new WeakHashMap<>();
 
     private static final Map<LivingEntity, HealthBarAnimation> ABSORPTION = new WeakHashMap<>();
+    private static final Map<LivingEntity, HealthBarAnimation> ARMOR = new WeakHashMap<>();
     private static final Map<LivingEntity, Edges> EDGES = new WeakHashMap<>();
 
     /**
@@ -50,7 +51,10 @@ final class HudHealthBars {
      * {@code healEnd}: where health will be once running heals finish (green from {@code health}); absorption follows it.
      */
     record Layers(float health, float healthTrail, float absorptionEnd, float absorptionTrailEnd, float statusStart, float healEnd,
-                  int effects, boolean styled, boolean inverted) {
+                  int effects, boolean styled, boolean inverted, float armorStart,boolean armored) {
+        Layers(float health,float healthTrail,float absorptionEnd,float absorptionTrailEnd,float statusStart,float healEnd,int effects,boolean styled,boolean inverted){
+            this(health,healthTrail,absorptionEnd,absorptionTrailEnd,statusStart,healEnd,effects,styled,inverted,Float.POSITIVE_INFINITY,false);
+        }
         Layers(float health,float healthTrail,float absorptionEnd,float absorptionTrailEnd,float statusStart,float healEnd){
             this(health,healthTrail,absorptionEnd,absorptionTrailEnd,statusStart,healEnd,0,false,false);
         }
@@ -73,17 +77,17 @@ final class HudHealthBars {
             if (point < statusStart) return healthColor;
             if (point < health) return styled?healthColor:STATUS;
             if (point < healEnd) return HEAL;
-            if (point < absorptionEnd) return 0xFFFFD36B;
-            if (point < absorptionTrailEnd) return 0xFFB9903F;
+            if (point < absorptionEnd) return armored&&point>=armorStart?0xFF86D9FF:0xFFFFD36B;
+            if (point < absorptionTrailEnd) return armored&&point>=armorStart?0xFF407F9E:0xFFB9903F;
             if (point < healthTrail) return 0xFF45494F;
             return 0x8029353E;
         }
         float[] boundaries() {
             int count=styled?Integer.bitCount(effects&15):0;
-            float[] edges = new float[8+Math.max(0,count-1)];
-            float[] base={0, statusStart, health, healEnd, healthTrail, absorptionEnd, absorptionTrailEnd, 1};
-            System.arraycopy(base,0,edges,0,8);
-            for(int i=1;i<count;i++)edges[7+i]=effectStart()+(health-effectStart())*i/count;
+            float[] edges = new float[9+Math.max(0,count-1)];
+            float[] base={0, statusStart, health, healEnd, healthTrail, absorptionEnd, absorptionTrailEnd, 1,armored?armorStart:1};
+            System.arraycopy(base,0,edges,0,9);
+            for(int i=1;i<count;i++)edges[8+i]=effectStart()+(health-effectStart())*i/count;
             java.util.Arrays.sort(edges);
             return edges;
         }
@@ -116,8 +120,28 @@ final class HudHealthBars {
         int effects=styled?StatusDamageClient.effects(entity):0;
         double gameSeconds=(entity.level().getGameTime()+partialTick)/20.0;
         boolean inverted=styled&&(effects&dev.gungang.acoustics.server.StatusBarEffects.SHOCK)!=0&&((long)Math.floor(gameSeconds*6)&1)==0;
-        return new Layers(composed.health(),composed.healthTrail(),composed.absorptionEnd(),composed.absorptionTrailEnd(),
+        var result=new Layers(composed.health(),composed.healthTrail(),composed.absorptionEnd(),composed.absorptionTrailEnd(),
                 composed.statusStart(),composed.healEnd(),effects,styled,inverted);
+        float armor=HudHealth.armor(entity);
+        var armorAnimation=ARMOR.computeIfAbsent(entity,ignored->new HealthBarAnimation());
+        float armorRatio=armorAnimation.update(armor/(maximum+amount+armor),1,seconds);
+        float armorTrail=armorAnimation.trail(seconds);
+        return withArmor(result,armorRatio,armorTrail);
+    }
+    /** Append blue armor after ordinary (yellow) absorption, keeping all layers inside the same bar. */
+    static Layers withArmor(Layers base,float ratio,float trail){
+        if(ratio<=0&&trail<=0)return base;
+        float scale=1-Math.max(ratio,trail),start=base.absorptionEnd()*scale;
+        return new Layers(base.health()*scale,base.healthTrail()*scale,Math.min(1,start+ratio),
+                Math.min(1,Math.max(base.absorptionTrailEnd()*scale,start+trail)),base.statusStart()*scale,base.healEnd()*scale,
+                base.effects(),base.styled(),base.inverted(),start,true);
+    }
+    static Layers remote(float health,float maximum,float absorption,float armor){
+        maximum=Math.max(1,maximum);absorption=Math.max(0,absorption);armor=Math.max(0,armor);
+        float healthRatio=HudHealth.fraction(health,maximum),bonus=absorption/(maximum+absorption);
+        var base=compose(healthRatio,healthRatio,bonus,bonus);
+        float ratio=armor/(maximum+absorption+armor);
+        return withArmor(base,ratio,ratio);
     }
 
     static Layers compose(float health, float healthTrail, float ratio, float trailRatio) { return compose(health, healthTrail, ratio, trailRatio, 0); }

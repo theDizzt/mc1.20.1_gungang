@@ -53,6 +53,17 @@ final class BaseDefenseHud {
             text(g,small,start+bigW,BAR_Y+2.8f,.6f,(textColor&0x00FFFFFF)|0xC0000000,-1);
         }
         ANIMS.keySet().removeIf(index->sites.stream().noneMatch(s->s.index()==index));
+        int chanceMax=dev.gungang.acoustics.server.BaseDefenseObjectives.chanceLimit(sites.size());
+        int chances=Math.max(0,chanceMax-(int)sites.stream().filter(s->s.health()<=0).count());
+        g.fill(L,13,L+48,40,0xD0141B23);
+        outline(g,L,13,48,27,chances>0?0xFF6CA4B8:0xFFFF6A6A);
+        text(g,HudText.gungang("기회 "+chances+"/"+chanceMax),L+24,16,.65f,chances>0?0xFFB7E9FF:0xFFFF6A6A,0);
+        int slotWidth=12,slotGap=4,slotsX=L+24-(chanceMax*slotWidth+(chanceMax-1)*slotGap)/2;
+        for(int i=0;i<chanceMax;i++){
+            int slotX=slotsX+i*(slotWidth+slotGap);
+            g.fill(slotX,28,slotX+slotWidth,35,i<chances?0xFF86D9FF:0xFF3B424B);
+            if(i>=chances)g.fill(slotX+2,31,slotX+slotWidth-2,32,0xFFFF6A6A);
+        }
         MatchTimerHud.drawAt(g,state,0,16,true);
         // Left of the clock: enemies on the field and total kills, each a small label over its number.
         FIELD.set(view.field(),now);KILLED.set(view.killed(),now);MONEY.set(view.money(),now);ROUND.set(view.wave(),now);

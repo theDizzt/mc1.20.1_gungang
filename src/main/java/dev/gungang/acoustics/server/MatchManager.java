@@ -134,7 +134,7 @@ public final class MatchManager {
             baseDefense.tick(running);
             // Defending AI bots, after the match tick (which may have just finished the match).
             if(bots&&map!=null){BotManager.tick(running);if(running&&map!=null)for(var id:BotManager.activeIds())ledger.played(id);}
-            if(map!=null&&server.getTickCount()%4==0)send(snapshot(false,"",preparationSeconds));
+            if(map!=null&&server.getTickCount()%2==0)send(snapshot(false,"",preparationSeconds));
             return;
         }
         if(bots){BotManager.tick(running);if(map==null)return;if(running)for(var id:BotManager.activeIds())ledger.played(id);}

@@ -18,10 +18,19 @@ public final class BaseDefenseSoldier extends PathfinderMob {
     private static final EntityDataAccessor<Integer> KIND=SynchedEntityData.defineId(BaseDefenseSoldier.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> STAGE=SynchedEntityData.defineId(BaseDefenseSoldier.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> MAX_HP=SynchedEntityData.defineId(BaseDefenseSoldier.class,EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Boolean> GOLDEN=SynchedEntityData.defineId(BaseDefenseSoldier.class,EntityDataSerializers.BOOLEAN);
     private long nextAttack;
     private double damage=16,scale=1;
     private int fuse=-1;
-    @Override protected void defineSynchedData(){super.defineSynchedData();entityData.define(KIND,0);entityData.define(STAGE,0);entityData.define(MAX_HP,70f);}
+    @Override protected void defineSynchedData(){super.defineSynchedData();entityData.define(KIND,0);entityData.define(STAGE,0);entityData.define(MAX_HP,70f);entityData.define(GOLDEN,false);}
+    public boolean golden(){return entityData.get(GOLDEN);}
+    public void setupGolden(double roundFactor,int players){
+        setup(Kind.SLIME,2,roundFactor,players);entityData.set(GOLDEN,true);
+        double base=Math.ceil(777*(25L+75L*Math.max(1,players))/100.0);
+        entityData.set(MAX_HP,(float)Math.ceil(base*roundFactor));damage=0;
+        getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(.23*2.4);
+        setHealth(getMaxHealth());setGlowingTag(true);
+    }
     public Kind kind(){return Kind.values()[entityData.get(KIND)];}
     /** Movement on top of each kind's base speed, and ticks between attacks (fights are checked every 4 ticks). */
     static double SPEED_BUFF=1.15;
@@ -29,7 +38,7 @@ public final class BaseDefenseSoldier extends PathfinderMob {
     public int stage(){return entityData.get(STAGE);}
     public double damage(){return damage;}
     public double statScale(){return scale;}
-    public int reward(){return kind()==Kind.SLIME?(stage()==2?4:0):kind().reward;}
+    public int reward(){return golden()?0:kind()==Kind.SLIME?(stage()==2?4:0):kind().reward;}
     public void setup(Kind kind,int stage,double factor,int players){
         entityData.set(KIND,kind.ordinal());entityData.set(STAGE,stage);scale=factor;
         double divisor=kind==Kind.SLIME?1<<stage:1;
@@ -85,10 +94,12 @@ public final class BaseDefenseSoldier extends PathfinderMob {
         if(kind()==Kind.PHANTOM)setNoGravity(true);
         if(kind()==Kind.MAGMA&&tickCount%10==0)((net.minecraft.server.level.ServerLevel)level()).sendParticles(net.minecraft.core.particles.ParticleTypes.FLAME,getX(),getY()+2,getZ(),8,.7,1.5,.7,0);
         if(kind()==Kind.SLIME&&onGround()&&tickCount%20==0)setDeltaMovement(getDeltaMovement().add(0,.42,0));
+        if(golden()&&tickCount%10==0)((net.minecraft.server.level.ServerLevel)level()).sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,getX(),getY()+.4,getZ(),3,.3,.3,.3,.01);
         if(fuse>0&&--fuse==0){var match=MatchManager.baseDefense();if(match!=null)match.explode(this);discard();}
     }
     void ignite(){if(fuse<0){fuse=30;level().playSound(null,blockPosition(),net.minecraft.sounds.SoundEvents.CREEPER_PRIMED,net.minecraft.sounds.SoundSource.HOSTILE,1,1);}}
     void fight(LivingEntity target){
+        if(golden())return;
         if(target==null||!target.isAlive()||!hasLineOfSight(target))return;
         if(kind()==Kind.CREEPER){if(distanceToSqr(target)<=9)ignite();return;}
         if(level().getGameTime()<nextAttack)return;

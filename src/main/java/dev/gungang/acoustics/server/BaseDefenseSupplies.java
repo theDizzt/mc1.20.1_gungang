@@ -66,6 +66,7 @@ public final class BaseDefenseSupplies {
     }
     private Stock stock(UUID id){return stocks.computeIfAbsent(id,k->new Stock());}
     public int count(UUID id,String item){return stock(id).count.getOrDefault(item,0);}
+    public float armor(UUID id){var s=stocks.get(id);return s==null?0:Math.max(0,s.armor);}
     public boolean selected(UUID id){return !stock(id).selected.isEmpty();}
     public boolean selected(UUID id,String item){return stock(id).selected.equals(item);}
     public void deselect(ServerPlayer p){stock(p.getUUID()).selected="";}

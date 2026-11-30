@@ -52,6 +52,14 @@ public final class TurretEntity extends LivingEntity {
     public int capacity(){return entityData.get(CAPACITY);}
     /** AS 서비스 센터 on a standing turret: a larger magazine, filled by the extra rounds. */
     void addCapacity(int extra){if(extra<=0)return;entityData.set(CAPACITY,capacity()+extra);entityData.set(AMMO,Math.min(capacity(),ammo()+extra));}
+    private int suspendedModuleRounds;
+    void shiftModuleCapacity(int delta){
+        if(delta==0)return;
+        int next=Math.max(1,capacity()+delta),rounds=ammo();
+        if(delta<0){suspendedModuleRounds+=Math.max(0,rounds-next);rounds=Math.min(rounds,next);}
+        else{rounds=Math.min(next,rounds+suspendedModuleRounds);suspendedModuleRounds=0;}
+        entityData.set(CAPACITY,next);entityData.set(AMMO,rounds);
+    }
     public float reloadRange(){return entityData.get(RELOAD_RANGE);}
     public float aimYaw(){return entityData.get(AIM);}
     public void setup(LivingEntity owner){

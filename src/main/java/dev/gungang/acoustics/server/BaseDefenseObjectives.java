@@ -31,7 +31,13 @@ public final class BaseDefenseObjectives {
         for(var site:sites){site.maximum+=share;if(site.health>0)site.health+=share;sync(site);}
     }
     public int maximum(){return sites.stream().mapToInt(s->s.maximum).sum();}
-    public boolean failed(){long lost=sites.stream().filter(s->s.health<=0).count();return lost>=(sites.size()<=2?1:2);}
+    /** Blackout toggles the purchased maximum-health bonus without healing or reviving towers. */
+    public void moduleFortify(int bonusPerSite){
+        for(var site:sites){int next=BASE_TOTAL/sites.size()+bonusPerSite;double ratio=site.health/(double)site.maximum;site.maximum=next;site.health=site.health<=0?0:Math.max(1,Math.min(next,(int)Math.round(next*ratio)));sync(site);}
+    }
+    public static int chanceLimit(int towerCount){return towerCount<=2?1:2;}
+    public int chances(){return Math.max(0,chanceLimit(sites.size())-(int)sites.stream().filter(s->s.health<=0).count());}
+    public boolean failed(){return chances()==0;}
     public String status(){return String.join(" / ",sites.stream().map(s->s.name()+" "+(s.health<=0?"함락":s.health+"/"+s.maximum)).toList());}
     public boolean excluded(Vec3 point){return sites.stream().anyMatch(s->{double x=point.x-s.position.x,z=point.z-s.position.z;return x*x+z*z<=64;});}
     public void install(){

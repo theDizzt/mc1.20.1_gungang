@@ -210,8 +210,12 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
             int top=TOP,track=areaBottom()-TOP,total=totalRows(),thumb=Math.max(12,track*visibleRows()/Math.max(1,total)),ty=top+(track-thumb)*scroll/maxScroll();
             g.fill(l+w+4,top,l+w+6,top+track,TacticalStyle.TRACK);TacticalStyle.round(g,l+w+3,ty,4,thumb,ACCENT);
         }
-        // Only an actual result (purchase failed, placed, ...) shows at the bottom.
-        if(!view.message().isEmpty())g.drawString(font,font.plainSubstrByWidth(view.message(),w),l,height-24,ACCENT,false);
+        // The server supplies the mission list when there is no purchase result to show.
+        if(!view.message().isEmpty()){
+            g.pose().pushPose();g.pose().translate(l,height-24,0);
+            Marquee.draw(g,font,HudText.gungang(view.message()),0,0,w,ACCENT,false);
+            g.pose().popPose();
+        }
         super.render(g,mx,my,partial);
         viewIcons(g,l+w-72-VIEW_BUTTON*2-4);
     }

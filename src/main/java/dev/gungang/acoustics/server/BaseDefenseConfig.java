@@ -73,7 +73,7 @@ public final class BaseDefenseConfig {
     public List<Module> modules=defaultModules();
     public Module module(String id){return modules.stream().filter(m->m.id.equals(id)).findFirst().orElse(null);}
     public static final class Timing{public int waveSeconds=240,preparationSeconds=60,spawnStopSeconds=30,maxSpawnGapSeconds=8;}
-    /** Wave clear bonus = waveClearBase + waveClearPerRound x round; sideMission is paid for every cleared wave. The kill mission pays missionReward. */
+    /** Wave clear bonus = waveClearBase + waveClearPerRound x round; sideMission/missionReward are legacy fields (missions now have fixed formulas). */
     public static final class Rewards{public int waveClearBase=75,waveClearPerRound=25,sideMission=200;}
     /** Per cleared wave: perWave + performance (0..performanceMax); clearing all 16 adds allClearBonus. */
     public static final class Experience{public int perWave=16,performanceMax=8,allClearBonus=80;}

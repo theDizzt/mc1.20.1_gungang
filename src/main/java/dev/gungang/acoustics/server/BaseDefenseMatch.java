@@ -15,14 +15,10 @@ public final class BaseDefenseMatch {
     public static int MAX_SPAWN_GAP=8*20;
     /** The settings of the match being set up or played (static helpers read rewards from it). */
     private static BaseDefenseConfig active=new BaseDefenseConfig();
-    /** Side missions (delivery / repair) are off until real ones are added; each cleared wave counts the side mission as done. */
-    static final boolean SIDE_MISSIONS=false;
-    /** Side mission reward per cleared wave (base-defense.json rewards.sideMission). */
-    public static int sideMissionReward(){return active.rewards.sideMission;}
     /** Wave clear bonus: rewards.waveClearBase + rewards.waveClearPerRound x round (default $75 + $25, $100 for round 1). */
     public static int waveReward(int wave){return active.rewards.waveClearBase+active.rewards.waveClearPerRound*wave;}
-    /** Shop footer / mission line: the kill mission and the side mission of the current round. */
-    String missionLine(){return "처치 임무 "+Math.min(kills,quota())+"/"+quota()+(missionPaid?" 완료":" · +$"+config.missionReward)+" · 보조 임무 자동 완료 +$"+sideMissionReward();}
+    /** Shared mission list for the shop and command. */
+    String missionLine(){return missions.summary();}
     public static final int WAVES=16;
     /** Night length, day length and the spawn deadline; base-defense.json "timing", applied when a match is set up. */
     public static int WAVE_TICKS=4*60*20,PREPARATION_SECONDS=60,SPAWN_STOP_TICKS=30*20;
@@ -77,17 +73,29 @@ public final class BaseDefenseMatch {
     public BaseDefenseSupplies supplies(){return supplies;}
     private final BaseDefenseMissions missions;
     public BaseDefenseMissions missions(){return missions;}
-    public void rewardMission(int amount){rewardAll(amount);}
+    public int missionReward(int base){
+        int players=missionPlayers();
+        return (int)(((long)base*(15L+85L*players)+99)/100);
+    }
+    int missionPlayers(){return started?rosterPlayers:Math.max(1,members.size());}
+    void payMission(int amount){rewardAll(amount);}
+    boolean allGathered(){
+        var present=living().stream().filter(p->!dead.contains(p.getUUID())).toList();
+        if(present.size()!=members.size()||present.size()!=missionPlayers())return false;
+        return objectives.sites().stream().anyMatch(s->s.health>0&&present.stream().allMatch(p->p.distanceToSqr(s.position)<=144));
+    }
     public void announceMission(String message){announce(message);}
-    public void repaired(ServerPlayer p,double amount){count(p.getUUID(),"repairMilliHealth",Math.round(amount*1000));missions.repaired(amount);}
+    public void repaired(ServerPlayer p,double amount){count(p.getUUID(),"repairMilliHealth",Math.round(amount*1000));}
     /** Pays {@code price} from the team balance and writes it on the team receipt as {@code item}. */
     public void spend(ServerPlayer p,int price,String item){requirePlayer(p);if(teamMoney<price)throw new IllegalArgumentException("팀 자금이 부족합니다. 필요 $"+price);teamMoney-=price;count(p.getUUID(),"spent",price);receipt(p,item,price);}
     // ---- tower modules: team-wide upgrades bought level by level in the shop's 송신탑 모듈 tab ----
     private final Map<String,Integer> moduleLevels=new HashMap<>();
+    private boolean modulesDisabled;
     private int supplyClock,feeClock;
     int moduleLevel(String id){return moduleLevels.getOrDefault(id,0);}
     /** The bought level of module {@code id}, or null while it has none. */
     private BaseDefenseConfig.ModuleLevel moduleAt(String id){
+        if(modulesDisabled)return null;
         var m=config.module(id);int level=moduleLevel(id);
         return m==null||level<=0?null:m.levels.get(Math.min(level,m.levels.size())-1);
     }
@@ -115,10 +123,28 @@ public final class BaseDefenseMatch {
     /** The running match's 신소재 multiplier, for entities set up outside the match. */
     static double materialFactor(){var m=MatchManager.baseDefense();return m==null?1:m.material();}
     /** AS 서비스 센터, by its levels: 1 turret health bonus, 2 ammo capacity bonus, 3 repair speed multiplier. */
-    private double turretService(int level){var m=config.module("turret_service");return m==null||moduleLevel("turret_service")<level||m.levels.size()<level?0:m.levels.get(level-1).value;}
+    private double turretService(int level){var m=config.module("turret_service");return modulesDisabled||m==null||moduleLevel("turret_service")<level||m.levels.size()<level?0:m.levels.get(level-1).value;}
     static double turretHealthBonus(){var m=MatchManager.baseDefense();return m==null?0:m.turretService(1);}
     static int turretCapacityBonus(){var m=MatchManager.baseDefense();return m==null?0:(int)Math.round(m.turretService(2));}
     static float turretRepair(){var m=MatchManager.baseDefense();double x=m==null?0:m.turretService(3);return x<=0?1:(float)x;}
+    /** Suspend passive stats as well as periodic effects, preserving current health ratios. */
+    void setModulesDisabled(boolean disabled){
+        if(modulesDisabled==disabled)return;
+        double oldMaterial=material(),oldHealth=turretService(1);int oldCapacity=(int)Math.round(turretService(2));
+        modulesDisabled=disabled;
+        upgradeStanding("material",oldMaterial);
+        double healthChange=turretService(1)-oldHealth;int capacityChange=(int)Math.round(turretService(2))-oldCapacity;
+        for(var e:level.getAllEntities())if(e instanceof TurretEntity t&&t.isAlive()&&t.defense()&&BaseDefenseSupplies.active(t.owner())){
+            var a=t.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+            if(a!=null){double before=t.getMaxHealth(),after=Math.max(1,before+healthChange);float hp=t.getHealth();a.setBaseValue(after);t.setHealth((float)(hp*after/before));}
+            t.shiftModuleCapacity(capacityChange);
+        }
+        int bonus=0;var fortify=config.module("fortify");
+        if(!disabled&&fortify!=null)for(int i=0;i<Math.min(moduleLevel("fortify"),fortify.levels.size());i++)bonus+=Math.max(1,Math.round((float)Math.round(fortify.levels.get(i).value)/objectives.sites().size()));
+        objectives.moduleFortify(bonus);maxHealth=objectives.maximum();health=objectives.health();
+        supplyClock=feeClock=0;
+        announce(disabled?"정전 · 송신탑 모듈 60초간 비활성화":"전력 복구 · 송신탑 모듈 재활성화");
+    }
     /** Puts a newly bought 신소재 / AS 서비스 level on everything already standing. */
     private void upgradeStanding(String id,double oldMaterial){
         if(id.equals("material")){
@@ -165,6 +191,7 @@ public final class BaseDefenseMatch {
             int price=maxed?0:modulePrice(m.levels.get(level));
             String now=level==0?"미설치":"현재: "+effect(m,level-1);
             String description=(maxed?"최대 레벨 · ":"다음 Lv."+(level+1)+": "+effect(m,level)+" · ")+now;
+            if(modulesDisabled)description="정전 중 · 전력 복구 후 효과 적용 · "+description;
             rows.add(new BaseDefenseShop.Row("upgrade","module:"+m.id,String.format(Locale.ROOT,"[%02d] %s Lv.%d/%d",n,m.name,level,max),description,
                     price,1,level,maxed,near&&!maxed&&affordable(balance,price)));
         }
@@ -179,7 +206,7 @@ public final class BaseDefenseMatch {
         double oldMaterial=material();
         moduleLevels.put(id,level+1);
         upgradeStanding(id,oldMaterial);
-        if(id.equals("fortify")){objectives.fortify((int)Math.round(next.value));maxHealth=objectives.maximum();health=objectives.health();}
+        if(id.equals("fortify")&&!modulesDisabled){objectives.fortify((int)Math.round(next.value));maxHealth=objectives.maximum();health=objectives.health();}
         for(var other:players())other.displayClientMessage(Component.literal("송신탑 모듈 · "+m.name+" Lv."+(level+1)+" · "+effect(m,level)+" · "+p.getGameProfile().getName()),true);
     }
     /** Every second, day and night: 자가 수리 and 적십자 구호현장. */
@@ -372,16 +399,18 @@ public final class BaseDefenseMatch {
     public record View(List<SiteView> sites,int field,int killed,long money,int wave,int waves,boolean resting,
                        List<RosterLine> roster,int totalMobs,long killReward,int waveReward,int missionReward,int sideReward,
                        int missionKills,int missionQuota,boolean missionDone,
-                       List<Stat> stats,String mapId,MapPreviewArea previewArea,List<Marker> players,List<Enemy> enemies) {
+                       List<Stat> stats,String mapId,MapPreviewArea previewArea,List<Marker> players,List<Enemy> enemies,List<BaseDefenseMissions.View> missions) {
         public View(List<SiteView> sites,int field,int killed,long money,int wave,int waves,boolean resting,List<RosterLine> roster,int totalMobs,long killReward,int waveReward,int missionReward,int sideReward,int missionKills,int missionQuota,boolean missionDone){
-            this(sites,field,killed,money,wave,waves,resting,roster,totalMobs,killReward,waveReward,missionReward,sideReward,missionKills,missionQuota,missionDone,List.of(),"",null,List.of(),List.of());
+            this(sites,field,killed,money,wave,waves,resting,roster,totalMobs,killReward,waveReward,missionReward,sideReward,missionKills,missionQuota,missionDone,List.of(),"",null,List.of(),List.of(),List.of());
         }
     }
     public record SiteView(int index,int health,int maximum,double x,double z) {
         public SiteView(int index,int health,int maximum){this(index,health,maximum,0,0);}
     }
     /** TAB statistics per participant: enemy kills, deaths, assists, damage to enemies and health healed. */
-    public record Stat(String id,String name,int kills,int deaths,int assists,double damage,double healing,boolean dead) {}
+    public record Stat(String id,String name,int kills,int deaths,int assists,double damage,double healing,boolean dead,float armor) {
+        public Stat(String id,String name,int kills,int deaths,int assists,double damage,double healing,boolean dead){this(id,name,kills,deaths,assists,damage,healing,dead,0);}
+    }
     /** Minimap: a participant (x, z, facing) or an enemy (boss: drawn larger). */
     public record Marker(String id,double x,double z,float yaw) {}
     public record Enemy(double x,double z,boolean boss) {}
@@ -399,9 +428,10 @@ public final class BaseDefenseMatch {
             int units=slime?count*7:count;long reward=slime?count*4L*bounty(4):(long)count*bounty(kind.reward); // slime: only the 4 smallest pay 4 each
             roster.add(new RosterLine(kind.label,count,units,reward));total+=units;killReward+=reward;
         }
+        if(missions.hasGolden(wave)){roster.add(new RosterLine("미니 황금 슬라임",1,1,0));total++;}
         var stats=new ArrayList<Stat>();
         for(var id:members)stats.add(new Stat(id.toString(),record.name(id),(int)record.counter(id,"kills"),(int)record.counter(id,"deaths"),(int)record.counter(id,"assists"),
-                record.counter(id,"damageMilli")/1000.0,record.counter(id,"healMilli")/1000.0,dead.contains(id)));
+                record.counter(id,"damageMilli")/1000.0,record.counter(id,"healMilli")/1000.0,dead.contains(id),supplies.armor(id)));
         stats.sort(Comparator.comparingInt(Stat::kills).reversed().thenComparing(Comparator.comparingDouble(Stat::damage).reversed()));
         var markers=new ArrayList<Marker>();
         for(var p:living())markers.add(new Marker(p.getUUID().toString(),p.getX(),p.getZ(),p.getYRot()));
@@ -409,12 +439,12 @@ public final class BaseDefenseMatch {
         for(var e:enemies)if(e.isAlive()&&!e.isRemoved()&&foes.size()<200)foes.add(new Enemy(e.getX(),e.getZ(),e.kind().boss()));
         return new View(objectives.sites().stream().map(s->new SiteView(s.index,Math.max(0,s.health),s.maximum,s.position.x,s.position.z)).toList(),
                 (int)enemies.stream().filter(e->e.isAlive()&&!e.isRemoved()).count(),totalKills,teamMoney,wave,WAVES,!started||resting,
-                roster,total,killReward,waveReward(wave),config.missionReward,sideMissionReward(),Math.min(kills,quota()),quota(),missionPaid,
-                stats,map.id(),map.previewArea(),markers,foes);
+                roster,total,killReward,waveReward(wave),missions.killReward(wave),missions.sideReward(wave),Math.min(kills,quota()),quota(),missions.killDone(),
+                stats,map.id(),map.previewArea(),markers,foes,missions.view(wave));
     }
     private int spawnClock,blockedSince=-1;
     private boolean spawnWarning;
-    private boolean started,resting,missionPaid,medical,closed;
+    private boolean started,resting,medical,closed;
     private boolean spawnStopped;
     private int rosterPlayers,totalScheduled,spawnedScheduled;
     private final ArrayDeque<BaseDefenseRoster.Kind> pending=new ArrayDeque<>();
@@ -614,7 +644,7 @@ public final class BaseDefenseMatch {
         state[index*2+1]=(int)Math.min(Integer.MAX_VALUE,(long)state[index*2+1]+rounds);
         applyAmmo(p,index);
     }
-    public void start(){if(started)return;started=true;rosterPlayers=Math.max(1,members.size());prepareRoster();MapEnvironment.override(18000L);if(SIDE_MISSIONS)missions.start(wave);announce("기지방어 시작 · 웨이브 1/16 · 240초 동안 송신탑을 지키세요.");}
+    public void start(){if(started)return;started=true;rosterPlayers=Math.max(1,members.size());prepareRoster();MapEnvironment.override(18000L);missions.start(wave);announce("기지방어 시작 · 웨이브 1/16 · 240초 동안 송신탑을 지키세요.");}
     public int seconds(){return (remaining+19)/20;}
     public int wave(){return wave;}
     public String status(){return "기지방어 "+wave+"/16 · "+(!started||resting?"낮 · 준비":spawnStopped?"밤 · 방어 / 스폰 중지":"밤 · 방어")+" · "+objectives.status()+" · 적 "+enemies.size()+" · 미출현 "+pending.size();}
@@ -635,14 +665,15 @@ public final class BaseDefenseMatch {
         if(players().isEmpty()&&disconnected.values().stream().noneMatch(deadline->server.getTickCount()<deadline)){LobbyManager.finish("BRAVO");return;}
         if(allDown()){announce("모든 플레이어가 쓰러져 기지방어에 실패했습니다.");LobbyManager.finish("BRAVO");return;}
         count(null,"runningTicks",1);for(var p:players())count(p.getUUID(),"onlineTicks",1);
+        if(!resting)missions.tick();
         if(--remaining<=0){
-            if(resting){resting=false;spawnStopped=false;MapEnvironment.override(18000L);remaining=WAVE_TICKS;kills=0;supplyClock=0;feeClock=0;missionPaid=false;spawnClock=0;prepareRoster();if(SIDE_MISSIONS)missions.start(wave);announce("웨이브 "+wave+"/16 시작 · 처치 임무 "+quota()+"명");}
-            else {waveCleared();return;}
+            if(resting){resting=false;spawnStopped=false;MapEnvironment.override(18000L);remaining=WAVE_TICKS;kills=0;supplyClock=0;feeClock=0;spawnClock=0;prepareRoster();missions.start(wave);announce("웨이브 "+wave+"/16 시작 · 처치 임무 "+quota()+"명");}
+            else if(!missions.blocksClear()){waveCleared();return;}else remaining=0;
         }
         if(elapsed%20==0)modulesEverySecond();
         if(resting)return;
         modulesInWave();
-        if(SIDE_MISSIONS)missions.tick();tickBurns();
+        tickBurns();
         // A soldier that died without its death event reaching killed() (cancelled or skipped) is still credited here.
         for(var e:List.copyOf(enemies))if(!e.isRemoved()&&e.isDeadOrDying())killed(e,null);
         enemies.removeIf(e->!e.isAlive()||e.isRemoved());
@@ -653,7 +684,7 @@ public final class BaseDefenseMatch {
             count(null,"spawnDeadlineSkipped",pending.size());pending.clear();
             announce("밤 종료까지 30초 · 몹 스폰 중지 · 남은 시간 동안 거점을 지키세요.");
         }
-        if(pending.isEmpty()&&splitStages.isEmpty()&&enemies.isEmpty()){
+        if(pending.isEmpty()&&splitStages.isEmpty()&&enemies.isEmpty()&&!missions.blocksClear()){
             announce("남은 언데드 전멸 · 밤 방어 조기 완료");
             count(null,"earlyClear",1);waveCleared();return;
         }
@@ -681,6 +712,10 @@ public final class BaseDefenseMatch {
         var defenders=defenders();var base=base();
         for(var enemy:List.copyOf(enemies)){
             if(!enemy.isAlive()||!deployments.containsKey(enemy))continue;
+            if(enemy.golden()){
+                if(elapsed%10==0)moveGolden(enemy);
+                continue;
+            }
             net.minecraft.world.entity.LivingEntity target=defenders.stream().filter(p->p.distanceToSqr(enemy)<enemy.detectionRange()*enemy.detectionRange()&&enemy.hasLineOfSight(p)).min(Comparator.comparingDouble(p->p.distanceToSqr(enemy))).orElse(null);
             var structure=facilities.target(enemy);
             var gadget=supplies.target(enemy);
@@ -742,9 +777,7 @@ public final class BaseDefenseMatch {
         spawnStopped=false;
         count(null,"cleared",1);count(null,"clearBaseHealth",health);missions.endWave();clearEnemies();
         int bonus=waveReward(wave);rewardAll(bonus);
-        // Side mission: none exist yet, so every cleared wave counts it as done.
-        count(null,"sideMissions",1);rewardAll(sideMissionReward());
-        announce("웨이브 "+wave+" 방어 성공 · 클리어 보너스 +$"+bonus+" · 보조 임무 +$"+sideMissionReward());
+        announce("웨이브 "+wave+" 방어 성공 · 클리어 보너스 +$"+bonus);
         if(wave<WAVES)beaverCoin();
         if(wave==WAVES){LobbyManager.finish("ALPHA");return;}
         wave++;resting=true;remaining=PREPARATION_SECONDS*20;MapEnvironment.override(6000L);
@@ -836,6 +869,28 @@ public final class BaseDefenseMatch {
         if(level.addFreshEntity(enemy)){enemies.add(enemy);deployments.put(enemy,new Deployment(entrance,enemy.position()));if(stage==0)count(null,"spawned",1);return true;}
         enemy.discard();return false;
     }
+    BaseDefenseSoldier spawnGoldenSlime(){
+        var enemy=BaseDefenseSoldier.TYPE.get().create(level);if(enemy==null)return null;
+        enemy.setupGolden(1+config.roundStatGrowth*(wave-1),missionPlayers());
+        enemy.moveTo(base().x,base().y,base().z,0,0);
+        var entrance=randomGround(enemy)?plan.entrances().get(0):ringSpawn(enemy);
+        enemy.setCustomName(Component.literal("미니 황금 슬라임 · W"+wave));enemy.setCustomNameVisible(true);
+        if(level.addFreshEntity(enemy)){enemies.add(enemy);deployments.put(enemy,new Deployment(entrance,enemy.position()));return enemy;}
+        enemy.discard();return null;
+    }
+    private void moveGolden(BaseDefenseSoldier enemy){
+        var d=deployments.get(enemy);var site=objectives.nearest(enemy.position());
+        d.stalled=enemy.position().distanceToSqr(d.last)<.04?d.stalled+10:0;d.last=enemy.position();
+        if(enemy.getY()<site.position.y-14||enemy.distanceToSqr(site.position)>80*80||d.stalled>=100){
+            if(randomGround(enemy)){enemy.getNavigation().stop();d.stalled=0;enemy.fallDistance=0;}
+        }
+        var pursuer=living().stream().min(Comparator.comparingDouble(p->p.distanceToSqr(enemy))).orElse(null);
+        Vec3 direction=pursuer!=null?enemy.position().subtract(pursuer.position()):new Vec3(level.random.nextDouble()-.5,0,level.random.nextDouble()-.5);
+        direction=new Vec3(direction.x,0,direction.z);
+        if(direction.lengthSqr()<.01)direction=new Vec3(1,0,0);
+        Vec3 destination=enemy.position().add(direction.normalize().scale(8));
+        if(enemy.getNavigation().isDone()||pursuer!=null&&pursuer.distanceToSqr(enemy)<144)enemy.getNavigation().moveTo(destination.x,destination.y,destination.z,1);
+    }
     private BaseDefenseSoldier createMonster(BaseDefenseRoster.Kind kind,int stage,Vec3 position){
         var enemy=BaseDefenseSoldier.TYPE.get().create(level);if(enemy==null)return null;
         enemy.setup(kind,stage,1+config.roundStatGrowth*(wave-1),rosterPlayers);
@@ -865,12 +920,15 @@ public final class BaseDefenseMatch {
         }else if(killer!=null&&BotManager.identity(killer.getUUID()))count(null,"botKills",1);
         else count(null,"otherKills",1);
         count(null,"killIncome",reward);
-        completeKillMission();
+        missions.killed(enemy);
     }
-    private void completeKillMission(){
-        if(!missionPaid&&kills>=quota()){missionPaid=true;count(null,"killMissions",1);rewardAll(config.missionReward);announce("처치 임무 완료 · 팀 자금 +$"+config.missionReward);}
+    private int quota(){return missionQuota(wave);}
+    int missionQuota(int wave){
+        int players=started?rosterPlayers:Math.max(1,members.size()),available=0;
+        for(var kind:BaseDefenseRoster.round(wave,players))available+=kind==BaseDefenseRoster.Kind.SLIME?7:1;
+        if(missions.hasGolden(wave))available++;
+        return (available*4+4)/5;
     }
-    private int quota(){return plan.wave(wave).missionKills();}
     /** Team income: paid once into the shared balance. */
     private void rewardAll(int amount){earn(amount);count(null,"teamIncome",amount);}
     private void announce(String text){for(var p:players())p.sendSystemMessage(Component.literal(text));}
@@ -889,6 +947,7 @@ public final class BaseDefenseMatch {
     private final Map<UUID,Long> shopMoney=new HashMap<>();
     private void sendShop(ServerPlayer p,boolean open,String message,boolean placed){
         if(!participant(p))return;
+        if(message.isEmpty())message=missionLine();
         shopMoney.put(p.getUUID(),teamMoney);
         var rows=new ArrayList<BaseDefenseShop.Row>();boolean near=nearShop(p);long balance=teamMoney;
         supplies.rows(p,rows,near,balance);

@@ -76,7 +76,7 @@ public final class ShooterHud {
         float health = player.getHealth(), maximum = player.getMaxHealth();
         float fraction = HudHealth.fraction(health, maximum);
         int color = fraction <= 0.25f ? 0xFFFF9292 : fraction <= 0.5f ? 0xFFFFDC98 : 0xFFF5F5F0;
-        String value = HudHealth.label(health, maximum,player.getAbsorptionAmount());
+        String value = HudHealth.label(health, maximum,player.getAbsorptionAmount()+HudHealth.armor(player));
         // The combo counter takes the place of the game mode label (and keeps its space reserved while enabled).
         boolean combo = ComboHud.enabled();
         String mode = !combo && mc.gameMode != null && mc.gameMode.getPlayerMode() != net.minecraft.world.level.GameType.SURVIVAL

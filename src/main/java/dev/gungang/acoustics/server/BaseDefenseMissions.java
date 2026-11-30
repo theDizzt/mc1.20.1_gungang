@@ -1,67 +1,127 @@
 package dev.gungang.acoustics.server;
 
 import java.util.*;
-import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.*;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.server.level.ServerLevel;
 
-/** Per-wave mission instances own their progress and paid flag; no inventory item can duplicate a delivery. */
+/** One permanent kill mission and two distinct random side missions per wave. */
 public final class BaseDefenseMissions {
+    public record View(String id,String name,int progress,int target,int reward,boolean done,boolean carrying,String description){
+        public View(String id,String name,int progress,int target,int reward,boolean done,boolean carrying){this(id,name,progress,target,reward,done,carrying,"");}
+        public String progressText(){
+            return id.equals("telepathy")?String.format(Locale.ROOT,"%.1f/42.0초",progress/10.0)
+                    :id.equals("blackout")?progress+"/60초":progress+"/"+target;
+        }
+    }
+    private static final List<String> SIDE=List.of("telepathy","blackout","golden");
     private static final class State {
-        final BaseDefensePlan.Mission rules;final Vec3 pickup;
-        double progress;boolean paid;UUID carrier;BaseDefenseFacility cargo;
-        State(BaseDefensePlan.Mission rules,Vec3 pickup){this.rules=rules;this.pickup=pickup;}
+        final String id;int progress;boolean paid;
+        State(String id){this.id=id;}
     }
     private final BaseDefenseMatch match;
     private final ServerLevel level;
-    private final BaseDefensePlan plan;
+    private final Map<Integer,List<String>> selections=new HashMap<>();
     private final List<State> states=new ArrayList<>();
+    private int wave,ticks,togetherTicks;
     private boolean active;
-    BaseDefenseMissions(BaseDefenseMatch match,ServerLevel level,BaseDefensePlan plan){this.match=match;this.level=level;this.plan=plan;}
-    public boolean owns(BaseDefenseFacility cargo){return states.stream().anyMatch(s->s.cargo==cargo);}
-    public List<BaseDefenseFacility> entities(){return states.stream().map(s->s.cargo).filter(Objects::nonNull).toList();}
+    private BaseDefenseSoldier golden;
+    BaseDefenseMissions(BaseDefenseMatch match,ServerLevel level,BaseDefensePlan plan){this.match=match;this.level=level;}
+    // Old facility ownership hooks remain inert for legacy map files.
+    public boolean owns(BaseDefenseFacility cargo){return false;}
+    public List<BaseDefenseFacility> entities(){return List.of();}
+    private List<String> selection(int wave){
+        return selections.computeIfAbsent(wave,w->{
+            var side=new ArrayList<>(SIDE);Collections.shuffle(side,new Random(level.random.nextLong()));
+            return List.of("round_kills",side.get(0),side.get(1));
+        });
+    }
+    public boolean hasGolden(int wave){return selection(wave).contains("golden");}
+    private State state(String id){return states.stream().filter(s->s.id.equals(id)).findFirst().orElse(null);}
     public void start(int wave){
-        endWave();active=true;
-        for(var mission:plan.wave(wave).missions()){
-            Vec3 pickup=mission.location()==null?plan.entrances().get(0).spawn().vector():mission.location().vector();
-            states.add(new State(mission,pickup));
-        }
+        endWave();this.wave=wave;active=true;ticks=0;togetherTicks=0;
+        for(String id:selection(wave))states.add(new State(id));
+        match.setModulesDisabled(state("blackout")!=null);
+        match.announceMission("이번 라운드 미션 · "+summary());
     }
-    private List<ServerPlayer> living(){return level.getServer().getPlayerList().getPlayers().stream().filter(p->match.participant(p)&&p.isAlive()&&!p.isSpectator()&&p.serverLevel()==level).toList();}
+    private static String name(String id){return switch(id){
+        case "round_kills"->"[01] 킬 미션";case "telepathy"->"[02] 텔레파시";
+        case "blackout"->"[03] 정전";default->"[04] 쌀슝좍 샤낭꾼";
+    };}
+    private int target(String id,int wave){return switch(id){case "round_kills"->match.missionQuota(wave);case "telepathy"->420;case "blackout"->60;default->1;};}
+    private int reward(String id,int wave){
+        if(id.equals("round_kills"))return match.missionReward(match.missionQuota(wave)*8);
+        int base=switch(id){case "telepathy"->84;case "blackout"->75;default->200;};
+        // Round scaling and then roster scaling both round upward, with exact integer arithmetic.
+        int roundBase=(int)(((long)base*(45L+55L*wave)+99)/100);
+        return match.missionReward(roundBase);
+    }
+    private String description(String id){
+        return switch(id){
+            case "round_kills"->"전체 몹의 80% 처치 (올림 · 슬라임 분열 및 황금 슬라임 포함)";
+            case "telepathy"->active&&ticks>240*20&&state("telepathy")!=null&&!state("telepathy").paid?"시간 초과 · 240초 내 집결 유지 실패":"같은 송신탑 12블록 안에 전원 집결 · 42초 연속 유지 · 240초 제한";
+            case "blackout"->"라운드 시작부터 60초간 모든 송신탑 모듈 비활성화";
+            default->golden!=null&&golden.isAlive()?"황금 슬라임 출현 · 처치 전까지 라운드 종료 불가":"종료 120초 전 황금 슬라임 출현 · 찾아서 처치";
+        };
+    }
+    public List<View> view(int wave){
+        return selection(wave).stream().map(id->{
+            State s=active&&this.wave==wave?state(id):null;
+            return new View(id,name(id),s==null?0:s.progress,target(id,wave),reward(id,wave),s!=null&&s.paid,false,description(id));
+        }).toList();
+    }
+    public int sideReward(int wave){return selection(wave).stream().filter(id->!id.equals("round_kills")).mapToInt(id->reward(id,wave)).sum();}
+    public int killReward(int wave){return reward("round_kills",wave);}
+    public boolean killDone(){State s=state("round_kills");return s!=null&&s.paid;}
+    public boolean blocksClear(){State s=state("golden");return active&&s!=null&&!s.paid;}
     public void tick(){
-        if(!active)return;var players=living();
-        for(var state:states){
-            if(state.paid||!state.rules.type().equals("delivery"))continue;
-            var carrier=state.carrier==null?null:players.stream().filter(p->p.getUUID().equals(state.carrier)).findFirst().orElse(null);
-            if(state.carrier!=null&&carrier==null){state.carrier=null;match.announceMission("운반자가 이탈하여 보급품이 원래 위치로 돌아갑니다.");}
-            if(carrier!=null){
-                if(carrier.distanceToSqr(match.basePosition())<=9){state.carrier=null;state.progress++;match.count(carrier.getUUID(),"deliveries",1);complete(state);}
-                continue;
+        if(!active)return;
+        ticks++;
+        State telepathy=state("telepathy");
+        if(telepathy!=null&&!telepathy.paid&&ticks<=240*20){
+            if(match.allGathered())togetherTicks++;else togetherTicks=0;
+            telepathy.progress=Math.min(420,togetherTicks/2);
+            if(togetherTicks>=42*20)complete(telepathy);
+        }
+        State blackout=state("blackout");
+        if(blackout!=null&&!blackout.paid){
+            blackout.progress=Math.min(60,ticks/20);
+            if(ticks>=60*20){match.setModulesDisabled(false);complete(blackout);}
+        }
+        State hunt=state("golden");
+        if(hunt!=null&&!hunt.paid&&ticks>=Math.max(0,BaseDefenseMatch.WAVE_TICKS-120*20)){
+            if(golden!=null&&golden.isDeadOrDying()){match.killed(golden,null);if(hunt.paid)return;}
+            // Retry cancelled spawns/removals; only a credited death completes the mission.
+            if(golden==null||golden.isRemoved()){
+                golden=match.spawnGoldenSlime();
+                if(golden!=null)match.announceMission("미니 황금 슬라임 출현! 처치해야 라운드가 종료됩니다.");
             }
-            if(state.cargo==null||state.cargo.isRemoved()){
-                var pos=net.minecraft.core.BlockPos.containing(state.pickup);level.getChunkAt(pos);
-                var cargo=BaseDefenseFacility.TYPE.get().create(level);if(cargo==null)continue;
-                cargo.setup(BaseDefenseFacility.Kind.SUPPLY,match.session(),100,100);cargo.cargo(true);cargo.setInvulnerable(true);
-                cargo.moveTo(state.pickup.x,state.pickup.y,state.pickup.z,0,0);cargo.setCustomName(Component.literal("임무 보급품 · 접근하여 운반"));cargo.setCustomNameVisible(true);
-                state.cargo=cargo;if(!level.addFreshEntity(cargo)){state.cargo=null;cargo.discard();continue;}
-            }
-            if(level.getGameTime()%20==0)level.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,state.pickup.x,state.pickup.y+1.5,state.pickup.z,5,.3,.5,.3,0);
-            var picker=players.stream().filter(p->p.distanceToSqr(state.pickup)<=6.25&&p.hasLineOfSight(state.cargo)&&states.stream().noneMatch(other->p.getUUID().equals(other.carrier))).findFirst().orElse(null);
-            if(picker!=null){state.carrier=picker.getUUID();state.cargo.discard();state.cargo=null;picker.sendSystemMessage(Component.literal("보급품 운반 시작 · 기지 중심 3블록 안으로 돌아오세요."));}
         }
     }
-    public void repaired(double actual){
-        if(!active||actual<=0)return;
-        for(var s:states)if(!s.paid&&s.rules.type().equals("repair")){s.progress=Math.min(s.rules.target(),s.progress+actual);complete(s);}
+    public void killed(BaseDefenseSoldier enemy){
+        if(!active)return;
+        State kill=state("round_kills");
+        if(kill!=null&&!kill.paid){kill.progress=Math.min(target(kill.id,wave),kill.progress+1);if(kill.progress>=target(kill.id,wave))complete(kill);}
+        if(enemy.golden()){
+            State hunt=state("golden");
+            if(hunt!=null&&!hunt.paid){hunt.progress=1;complete(hunt);}
+        }
     }
-    private void complete(State state){
-        if(state.paid||state.progress<state.rules.target())return;
-        state.paid=true;match.count(null,"mission:"+state.rules.id(),1);match.rewardMission(state.rules.reward());match.announceMission("추가 임무 완료: "+state.rules.id()+" · 각자 $"+state.rules.reward());
+    private void complete(State s){
+        if(s.paid)return;
+        s.paid=true;int money=reward(s.id,wave);
+        match.count(null,"mission:"+s.id,1);
+        match.count(null,s.id.equals("round_kills")?"killMissions":"sideMissions",1);
+        match.payMission(money);
+        match.announceMission("미션 완료: "+name(s.id)+" · 팀 자금 +$"+money);
     }
     public String summary(){
-        if(states.isEmpty())return "추가 임무 없음";
-        return String.join(" / ",states.stream().map(s->(s.rules.type().equals("delivery")?"운반":"복구")+" "+(int)s.progress+"/"+s.rules.target()+(s.paid?" 완료":s.carrier!=null?" 운반 중":"")).toList());
+        return String.join(" / ",view(match.wave()).stream().map(s->s.name()+" "+s.progressText()+" · +$"+s.reward()+(s.done()?" 완료":"")).toList());
     }
-    public String details(){return summary()+" · "+String.join(" · ",states.stream().filter(s->s.rules.type().equals("delivery")&&!s.paid).map(s->s.rules.id()+" 시작점 "+s.pickup).toList())+" · 복구: 시설을 보고 /gungang defense repairfacility";}
-    public void endWave(){active=false;for(var s:states)if(s.cargo!=null)s.cargo.discard();states.clear();}
+    public String details(){
+        return summary()+" · "+String.join(" / ",view(match.wave()).stream().map(s->s.name()+": "+s.description()).toList());
+    }
+    public void endWave(){
+        active=false;match.setModulesDisabled(false);
+        if(golden!=null&&!golden.isRemoved())golden.discard();
+        golden=null;states.clear();
+    }
 }
