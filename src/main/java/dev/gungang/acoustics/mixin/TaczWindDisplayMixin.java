@@ -18,6 +18,8 @@ public abstract class TaczWindDisplayMixin {
     @Inject(method="getGunModel",at=@At("RETURN"),require=0)
     private void gungang$tridentModel(CallbackInfoReturnable<Object> cir){
         if(dev.gungang.acoustics.server.Trident.display(displayId))dev.gungang.acoustics.client.TridentVisuals.prepare(cir.getReturnValue());
+        // 42 Z-150: the pack's orange view-model beam goes; Cryo broadcasts a white-blue beam for both views.
+        if(dev.gungang.acoustics.server.Cryo.display(displayId))dev.gungang.acoustics.client.TridentVisuals.prepare(cir.getReturnValue(),"beam_illuminated");
     }
     @Inject(method="getMuzzleFlash",at=@At("RETURN"),cancellable=true,require=0)
     private void gungang$windFlash(CallbackInfoReturnable<Object> cir) {

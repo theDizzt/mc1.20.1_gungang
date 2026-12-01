@@ -76,6 +76,27 @@ public final class Cryo {
     public static boolean warmable(LivingEntity body){var c=CHILL.get(body);return c!=null&&c.frozenLeft<=0&&c.cold>0;}
     public static void clear(LivingEntity body){var c=CHILL.remove(body);if(c!=null)release(body);}
 
+    /** Beam reach in blocks. */
+    private static final double BEAM_RANGE=96;
+    /**
+     * The pack's orange view-model beam is stripped ({@link dev.gungang.acoustics.client.TridentVisuals}); every shot
+     * is traced here and broadcast so the shooter (either view) and everyone watching see a white-blue beam.
+     */
+    @SubscribeEvent public static void beam(net.minecraftforge.event.entity.EntityJoinLevelEvent event){
+        if(event.getLevel().isClientSide||!(event.getEntity() instanceof net.minecraft.world.entity.projectile.Projectile bullet)||!bullet(bullet))return;
+        var motion=bullet.getDeltaMovement();if(motion.lengthSqr()<1e-6)return;
+        var owner=bullet.getOwner();var start=bullet.position();var end=start.add(motion.normalize().scale(BEAM_RANGE));
+        var block=bullet.level().clip(new net.minecraft.world.level.ClipContext(start,end,net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,bullet));
+        if(block.getType()!=net.minecraft.world.phys.HitResult.Type.MISS)end=block.getLocation();
+        var hit=net.minecraft.world.entity.projectile.ProjectileUtil.getEntityHitResult(bullet.level(),bullet,start,end,bullet.getBoundingBox().expandTowards(end.subtract(start)).inflate(1),
+                e->e!=owner&&e.isPickable()&&!e.isSpectator(),.3f);
+        if(hit!=null)end=hit.getLocation();
+        var packet=new GungangNetwork.CryoShot(owner==null?-1:owner.getId(),start.x,start.y,start.z,end.x,end.y,end.z);
+        var target=owner!=null?net.minecraftforge.network.PacketDistributor.TRACKING_ENTITY_AND_SELF.with(()->owner)
+                :net.minecraftforge.network.PacketDistributor.NEAR.with(()->new net.minecraftforge.network.PacketDistributor.TargetPoint(start.x,start.y,start.z,BEAM_RANGE,bullet.level().dimension()));
+        GungangNetwork.CHANNEL.send(target,packet);
+    }
+
     // ---- hits ----
     @SubscribeEvent(priority=EventPriority.HIGH) public static void attack(net.minecraftforge.event.entity.living.LivingAttackEvent event){
         var victim=event.getEntity();var direct=event.getSource().getDirectEntity();

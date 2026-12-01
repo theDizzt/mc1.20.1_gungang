@@ -58,6 +58,16 @@ public final class Las5Beam {
         BEAMS.add(new Beam(muzzle(owner,from,to.subtract(from).normalize()),to,mc.level.getGameTime(),false,colors,Math.max(1,Math.min(40,shot.ticks()))));
         if(BEAMS.size()>256)BEAMS.remove(0);
     }
+    /** 42 Z-150: a white core with a blue glow, in the shooter's own first-person view as well (the pack beam is stripped). */
+    public static void receive(dev.gungang.acoustics.server.GungangNetwork.CryoShot shot){
+        var mc=Minecraft.getInstance();if(mc.level==null)return;
+        Vec3 from=new Vec3(shot.fx(),shot.fy(),shot.fz()),to=new Vec3(shot.tx(),shot.ty(),shot.tz());
+        if(from.distanceToSqr(to)<1e-8)return;
+        var owner=shot.owner()<0?null:mc.level.getEntity(shot.owner());
+        BEAMS.add(new Beam(muzzle(owner,from,to.subtract(from).normalize()),to,mc.level.getGameTime(),false,CRYO,LIFE));
+        if(BEAMS.size()>256)BEAMS.remove(0);
+    }
+    private static final int[] CRYO={0x7CC8FF,-1};
     /** 41 moon staff heal beam: from the staff's head to the ally's chest, in the caster's colours (white by default). */
     public static void receive(dev.gungang.acoustics.server.GungangNetwork.StaffBeam beam){
         var mc=Minecraft.getInstance();if(mc.level==null)return;

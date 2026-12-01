@@ -11,10 +11,12 @@ import org.lwjgl.glfw.GLFW;
 
 /**
  * 랜덤 무기: the time to the next weapon change under the match HUD, and while a choice is open the offer cards (primary
- * and secondary each) with number keys to take one first-come, like 숨바꼭질's block choice.
+ * and secondary each) at 75 % size, taken first-come with number keys 1-9 or Alt + click ({@link ChoiceCursor}), like
+ * 숨바꼭질's block choice; the cards go away once this player has picked.
  */
 public final class WeaponRollClient {
-    private static final int CARD=96,GAP=6,ROW=5,CARD_H=62;
+    private static final int CARD=96,GAP=6,ROW=6,CARD_H=62;
+    private static final float SCALE=.75f;
     private static WeaponRotation.View state=WeaponRotation.View.none();
     private static final Map<String,ItemStack> ICONS=new HashMap<>();
 
@@ -49,28 +51,33 @@ public final class WeaponRollClient {
             g.fill(x,y+2,x+w,y+14,0x90141511);
             g.drawString(font,text,x+6,y+4,0xFFFFD84A,false);
         }
-        if(!state.open()||state.offers()==null||state.offers().isEmpty())return;
-        var offers=state.offers();int n=Math.min(9,offers.size()),columns=Math.min(n,ROW),rows=(n+ROW-1)/ROW;
-        int width=columns*CARD+(columns-1)*GAP,left=(g.guiWidth()-width)/2,height=rows*CARD_H+(rows-1)*GAP;
-        int top=Math.min(Math.round(g.guiHeight()*.56f),g.guiHeight()-height-24);
+        // Once picked the cards go away so they do not cover the view.
+        if(!choosing())return;
+        var offers=state.offers();int n=offers.size(),columns=Math.min(n,ROW),rows=(n+ROW-1)/ROW;
+        float vw=g.guiWidth()/SCALE,vh=g.guiHeight()/SCALE;
+        int width=columns*CARD+(columns-1)*GAP,left=Math.round((vw-width)/2),height=rows*CARD_H+(rows-1)*GAP;
+        int top=Math.max(20,Math.min(Math.round(vh*.56f),Math.round(vh)-height-24));
         String title=(state.first()?Lang.tr("시작 무기 선택"):Lang.tr("다음 무기 선택"))+Lang.tr(" (선착순) · ")+state.seconds()+Lang.tr("초");
-        g.pose().pushPose();g.pose().translate(0,0,200);
+        var cards=new java.util.ArrayList<int[]>();int hover=ChoiceCursor.hovered();
+        g.pose().pushPose();g.pose().translate(0,0,200);g.pose().scale(SCALE,SCALE,1);
         g.fill(left-6,top-16,left+width+6,top+height+16,0xB0101418);
-        g.drawCenteredString(font,title,g.guiWidth()/2,top-12,0xFFFFFFFF);
+        g.drawCenteredString(font,title,Math.round(vw/2),top-12,0xFFFFFFFF);
         for(int i=0;i<n;i++){
             var card=offers.get(i);
-            int x=left+(i%ROW)*(CARD+GAP),cy=top+(i/ROW)*(CARD_H+GAP);boolean picked=i==state.picked(),taken=!picked&&state.taken().contains(i);
-            g.fill(x,cy,x+CARD,cy+CARD_H,picked?0x6070CDBF:taken?0x40000000:0x40FFFFFF);
-            g.renderOutline(x,cy,CARD,CARD_H,picked?0xFF70CDBF:taken?0x40FF6B6B:0x60FFFFFF);
-            g.drawString(font,"["+(i+1)+"]",x+3,cy+3,picked?0xFF70CDBF:taken?0xFF808080:0xFFFFD84A,true);
+            int x=left+(i%ROW)*(CARD+GAP),cy=top+(i/ROW)*(CARD_H+GAP);boolean taken=state.taken().contains(i),hot=i==hover&&!taken;
+            if(!taken)cards.add(new int[]{Math.round(x*SCALE),Math.round(cy*SCALE),Math.round(CARD*SCALE),Math.round(CARD_H*SCALE),i});
+            g.fill(x,cy,x+CARD,cy+CARD_H,hot?0x6070CDBF:taken?0x40000000:0x40FFFFFF);
+            g.renderOutline(x,cy,CARD,CARD_H,hot?0xFF70CDBF:taken?0x40FF6B6B:0x60FFFFFF);
+            if(i<9)g.drawString(font,"["+(i+1)+"]",x+3,cy+3,taken?0xFF808080:0xFFFFD84A,true);
             Marquee.draw(g,font,Lang.tr(card.category()),x+22,cy+3,CARD-26,0xFF9AA4B2,false);
             line(g,icon(card.primaryItem()),Lang.tr("주"),Lang.weapon(card.primary(),card.primaryEn()),x,cy+15);
             line(g,icon(card.secondaryItem()),Lang.tr("보조"),Lang.weapon(card.secondary(),card.secondaryEn()),x,cy+37);
             if(taken){g.pose().pushPose();g.pose().translate(0,0,300);g.fill(x,cy,x+CARD,cy+CARD_H,0x90101418);g.drawCenteredString(font,Lang.tr("선점됨"),x+CARD/2,cy+CARD_H/2-4,0xFFFF6B6B);g.pose().popPose();}
         }
-        String foot=state.picked()>=0?(state.first()?Lang.tr("선택 완료"):Lang.tr("선택 완료 · 교체 시간에 지급")):Lang.tr("숫자 키 1~")+n+Lang.tr(" · 선착순 · 미선택 시 남은 무기 중 무작위");
-        g.drawCenteredString(font,foot,g.guiWidth()/2,top+height+4,0xFFB0B0B0);
+        String foot=Lang.tr("숫자 키 1~")+Math.min(n,9)+Lang.tr(" 또는 Alt+클릭")+Lang.tr(" · 선착순 · 미선택 시 남은 무기 중 무작위");
+        g.drawCenteredString(font,foot,Math.round(vw/2),top+height+4,0xFFB0B0B0);
         g.pose().popPose();
+        ChoiceCursor.offer(cards,i->{if(choosing()&&!state.taken().contains(i))LobbyClient.action("weaponPick",Integer.toString(i+1),"");});
     }
     private static void line(GuiGraphics g,ItemStack stack,String label,String name,int x,int y){
         var font=Minecraft.getInstance().font;

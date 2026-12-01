@@ -111,13 +111,14 @@ public final class PropHuntClient {
         var camera=Minecraft.getInstance().getCameraEntity();
         return camera instanceof net.minecraft.world.entity.player.Player||camera instanceof dev.gungang.acoustics.server.BotEntity?camera.getUUID():camera instanceof PropEntity prop?prop.owner():null;
     }
+    static void pick(int index){action("pick"+(index+1));}
     private static void action(String value){LobbyClient.action("prop",value,"");}
     /** Called before vanilla consumes E/T/R/space, so inventory, chat and gun reload cannot steal these controls. */
     public static boolean key(int key,int scan,int action){
         var mc=Minecraft.getInstance();if(!hider()||mc.screen!=null)return false;
-        // While a block choice is open, 1-3 (or the first emote keys) pick a block instead of emoting.
+        // While a block choice is open and nothing is picked, 1-9 (or the first emote keys) pick a block instead of emoting.
         var offers=state.offers();
-        if(offers!=null&&!offers.isEmpty())for(int i=0;i<offers.size();i++)
+        if(offers!=null&&!offers.isEmpty()&&state.picked()<0)for(int i=0;i<Math.min(9,offers.size());i++)
             if(key==GLFW.GLFW_KEY_1+i||EmoteClient.KEYS[i].matches(key,scan)){if(action==GLFW.GLFW_PRESS)action("pick"+(i+1));return true;}
         // No disguise yet (the first choice is open): nothing else to control.
         if(self().block().isEmpty())return false;

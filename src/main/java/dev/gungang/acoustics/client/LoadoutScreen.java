@@ -38,6 +38,10 @@ final class LoadoutScreen extends ArenaScreen {
     /** 프리셋 tab, "이펙트 색상" entry: per-player effect colours ({@link EffectColors}) instead of a preset slot. */
     private boolean colorMode;
     private int colorEffect;
+    /** First effect row shown in the 이펙트 색상 list (scrolled with the wheel or the scrollbar). */
+    private int colorPage;
+    private int colorCapacity(){return Math.max(1,(height-57-111+3)/24);}
+    private int colorPageMax(){return Math.max(0,EffectColors.EFFECTS.size()-colorCapacity());}
     private String hexDraft="";
     private net.minecraft.client.gui.components.EditBox hexBox;
     /** The colour on the RGB sliders. */
@@ -140,11 +144,12 @@ final class LoadoutScreen extends ArenaScreen {
     private void initPresets(int x,int w,int list){
         if(colorMode){
             listButton(Component.literal(Lang.tr("◀ 프리셋")).withStyle(c->c.withColor(DIM&0xFFFFFF)),x,85,list-6,22,true,MUTED,()->selectPreset(presetSlot));
-            for(int i=0;i<EffectColors.EFFECTS.size();i++){
+            colorPage=Math.max(0,Math.min(colorPageMax(),colorPage));
+            for(int i=colorPage;i<Math.min(EffectColors.EFFECTS.size(),colorPage+colorCapacity());i++){
                 int index=i;var effect=EffectColors.EFFECTS.get(i);
                 var label=Component.literal(Lang.tr(effect.weapon())+" ").withStyle(c->c.withColor(DIM&0xFFFFFF)).append(Component.literal(Lang.tr(effect.label())).withStyle(net.minecraft.ChatFormatting.WHITE));
                 // The right padding holds the effect's current colours (drawn in renderColors).
-                listButton(label,x,85+26+i*24,list-6,21,true,i==colorEffect?ACCENT:MUTED,9,28,()->{colorEffect=index;loadDraft();rebuildWidgets();});
+                listButton(label,x,85+26+(i-colorPage)*24,list-6,21,true,i==colorEffect?ACCENT:MUTED,9,28,()->{colorEffect=index;loadDraft();rebuildWidgets();});
             }
             initColors(x,w);return;
         }
@@ -265,9 +270,13 @@ final class LoadoutScreen extends ArenaScreen {
         int x=left()+12,w=body()-24,dx=detailX(),right=x+w;
         var effect=colorEffect();boolean custom=EffectColors.customized(me(),effect.key());
         // Current colours beside each effect in the left column.
-        for(int i=0;i<EffectColors.EFFECTS.size();i++){
-            int[] c=EffectColors.client(me(),EffectColors.EFFECTS.get(i).key());int ry=85+26+i*24+6,rx=x+listWidth()-6-24;
+        for(int i=colorPage;i<Math.min(EffectColors.EFFECTS.size(),colorPage+colorCapacity());i++){
+            int[] c=EffectColors.client(me(),EffectColors.EFFECTS.get(i).key());int ry=85+26+(i-colorPage)*24+6,rx=x+listWidth()-6-24;
             g.fill(rx-1,ry-1,rx+19,ry+9,0xFF30343A);g.fill(rx,ry,rx+(c[1]<0?18:9),ry+8,0xFF000000|c[0]);if(c[1]>=0)g.fill(rx+9,ry,rx+18,ry+8,0xFF000000|c[1]);
+        }
+        if(colorPageMax()>0){
+            int total=EffectColors.EFFECTS.size(),track=colorCapacity()*24-3,thumb=Math.max(12,track*colorCapacity()/total),ty=111+(track-thumb)*colorPage/colorPageMax();
+            g.fill(x+listWidth()-3,111,x+listWidth()-2,111+track,TacticalStyle.TRACK);TacticalStyle.round(g,x+listWidth()-4,ty,3,thumb,ACCENT);
         }
         card(g,dx,85,right,height-57);
         TacticalStyle.band(g,dx,85,right,18,ACCENT,PANEL);
@@ -729,6 +738,10 @@ final class LoadoutScreen extends ArenaScreen {
     }
     private boolean inPreview(double x,double y){return x>=detailX()+4&&x<detailX()+4+previewWidth()&&y>=PREVIEW_TOP&&y<PREVIEW_TOP+middleHeight();}
     @Override public boolean mouseScrolled(double x,double y,double delta){
+        if(presets&&colorMode&&x<left()+12+listWidth()){
+            int next=Math.max(0,Math.min(colorPageMax(),colorPage-(int)Math.signum(delta)));
+            if(next!=colorPage){colorPage=next;rebuildWidgets();}return true;
+        }
         if(presets)return super.mouseScrolled(x,y,delta);
         if(inGrid(x,y)){gridCells();gridScroll=Math.max(0,Math.min(gridMax,gridScroll-(int)Math.signum(delta)*24));}
         else if(x<left()+12+listWidth()){page=Math.max(0,Math.min(Math.max(0,weapons().size()-capacity()),page-(int)Math.signum(delta)*2));rebuildWidgets();}
@@ -736,6 +749,13 @@ final class LoadoutScreen extends ArenaScreen {
         else scroll=Math.max(0,Math.min(maxScroll,scroll-(int)Math.signum(delta)*24));return true;
     }
     @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
+        if(presets&&colorMode&&button==0&&colorPageMax()>0){
+            int edge=left()+12+listWidth(),track=colorCapacity()*24-3;
+            if(x>=edge-8&&x<=edge+2&&y>=111&&y<111+track){
+                int next=Math.max(0,Math.min(colorPageMax(),(int)Math.round((y-111)/(double)track*colorPageMax())));
+                if(next!=colorPage){colorPage=next;rebuildWidgets();}return true;
+            }
+        }
         if(presets)return super.mouseDragged(x,y,button,dx,dy);
         if(button==0&&inPreview(x,y)){yaw+=(float)dx*2;pitch=Math.max(-85,Math.min(85,pitch+(float)dy));return true;}
         int edge=left()+12+listWidth();
