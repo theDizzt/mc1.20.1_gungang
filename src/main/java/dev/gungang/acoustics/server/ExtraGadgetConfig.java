@@ -63,6 +63,9 @@ public final class ExtraGadgetConfig {
                               int pushAmmoCost,double pushRange,double pushSeconds,double sprayDistance,double regenDelaySeconds,double regenIntervalSeconds) { }
     public static final AcidSprayer ACID_SPRAYER_DEFAULTS=new AcidSprayer(60,3,3,3,.2,1,3,16,.6,2,3,.2);
     public static AcidSprayer acidSprayer=ACID_SPRAYER_DEFAULTS;
+    public record Trident(double directDamage,double toxinInitialDamage,double toxinDamageStep,double toxinIntervalSeconds,double range,double beamSeconds,int beamColor){}
+    public static final Trident TRIDENT_DEFAULTS=new Trident(5,1,1,1,24,.15,0x00FFFF);
+    public static Trident trident=TRIDENT_DEFAULTS;
     public static Barrage barrage=BARRAGE_DEFAULTS;
     public record Life(double absorption,double durationSeconds,double drainAmount,double drainIntervalSeconds,double cooldownSeconds) { }
     public record Jet(double speed,double durationSeconds,double collisionDamage,double knockback,int burnSeconds,double trailSeconds,double cooldownSeconds,boolean verticalFlight,double burnDamage) {
@@ -228,6 +231,9 @@ public final class ExtraGadgetConfig {
         GadgetConfig.bounded(ag.projectileSpeed(),.5,4);GadgetConfig.bounded(ag.throwSpeed(),.1,3);
         var m=GadgetConfig.read("molotov",Molotov.class,new Molotov(5,8,3,36),overrides,apply);
         var o=GadgetConfig.read("orbital_strike",Orbital.class,new Orbital(24,256,84,5,64,240),overrides,apply);
+        var tr=GadgetConfig.read("trident",Trident.class,TRIDENT_DEFAULTS,overrides,apply);
+        GadgetConfig.bounded(tr.directDamage(),0,10000);GadgetConfig.bounded(tr.toxinInitialDamage(),0,10000);GadgetConfig.bounded(tr.toxinDamageStep(),0,10000);
+        GadgetConfig.bounded(tr.toxinIntervalSeconds(),.05,60);GadgetConfig.bounded(tr.range(),1,256);GadgetConfig.bounded(tr.beamSeconds(),.05,2);GadgetConfig.bounded(tr.beamColor(),0,0xFFFFFF);
         var as=GadgetConfig.read("acid_sprayer",AcidSprayer.class,ACID_SPRAYER_DEFAULTS,overrides,apply);
         GadgetConfig.bounded(as.magazine(),1,9999);GadgetConfig.bounded(as.cloudRadius(),.5,16);GadgetConfig.bounded(as.cloudSeconds(),.05,60);
         GadgetConfig.bounded(as.damage(),0,10000);GadgetConfig.bounded(as.damageIntervalSeconds(),.05,10);GadgetConfig.bounded(as.lingerPoisonSeconds(),0,60);
@@ -365,7 +371,7 @@ public final class ExtraGadgetConfig {
         GadgetConfig.bounded(s.durationSeconds(),.05,300);GadgetConfig.bounded(h.capacity(),1,10000);GadgetConfig.bounded(h.repairSeconds(),0,86400);
         GadgetConfig.bounded(h.movementPenaltyPercent(),0,99);GadgetConfig.bounded(h.regenDelaySeconds(),0,300);GadgetConfig.bounded(h.regenPerSecond(),0,10000);GadgetConfig.bounded(h.meleeReductionPercent(),0,100);
         for(double c:new double[]{m.cooldownSeconds(),o.cooldownSeconds(),l.cooldownSeconds(),j.cooldownSeconds(),s.cooldownSeconds(),x.cooldownSeconds()})GadgetConfig.bounded(c,0,86400);
-        if(apply){acidSprayer=as;barrage=pb;molotov=m;orbital=o;life=l;jet=j;hermes=hb;scanner=s;shield=h;handAxe=x;arrowGrenade=ag;rapier=r;katana=k;regeneration=rg;combat=cb;fallout=fo;twinBlades=tb;arcThrower=ac;windBlower=wb;shuriken=sh;magicBook=mb;}
+        if(apply){trident=tr;acidSprayer=as;barrage=pb;molotov=m;orbital=o;life=l;jet=j;hermes=hb;scanner=s;shield=h;handAxe=x;arrowGrenade=ag;rapier=r;katana=k;regeneration=rg;combat=cb;fallout=fo;twinBlades=tb;arcThrower=ac;windBlower=wb;shuriken=sh;magicBook=mb;}
     }
     private ExtraGadgetConfig() { }
 }

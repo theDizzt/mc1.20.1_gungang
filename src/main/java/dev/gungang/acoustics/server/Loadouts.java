@@ -159,6 +159,7 @@ public record Loadouts(List<Weapon> primary, List<Weapon> secondary, Weapon slot
         ensureOrdnance(directory.resolve("sub_weapons"));
         BombEquipment.load(directory.resolve("sub_weapons"));
         M95.ensureLoadout(directory.resolve("weapons"));
+        Trident.ensureLoadout(directory.resolve("weapons"));
         OrdnanceLoadouts.migrateBalanceDescriptions(directory.resolve("sub_weapons"));
         LoadoutRetirements.migrate(directory);
         ToeWeapon.ensureLoadout(directory.resolve("weapons"));

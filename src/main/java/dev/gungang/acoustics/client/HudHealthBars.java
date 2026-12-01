@@ -67,12 +67,12 @@ final class HudHealthBars {
         private float effectStart(){return statusStart<health?statusStart:0;}
         private int baseColor(float point,int healthColor){
             if(styled&&point<health){
-                int count=Integer.bitCount(effects&15);
+                int count=Integer.bitCount(effects&47);
                 float start=effectStart();
                 if(count==0||point<start)return healthColor;
                 int index=Math.min(count-1,(int)((point-start)/Math.max(.000001f,health-start)*count));
-                for(int bit=0;bit<4;bit++)if((effects&(1<<bit))!=0&&index--==0)
-                    return switch(bit){case 0->0xFFFF7900;case 1->0xFFD52BFF;case 2->0xFF8B101C;default->0xFF62FF18;};
+                for(int bit=0;bit<6;bit++)if(bit!=4&&(effects&(1<<bit))!=0&&index--==0)
+                    return switch(bit){case 0->0xFFFF7900;case 1->0xFFD52BFF;case 2->0xFF8B101C;case 5->0xFF00DFFF;default->0xFF62FF18;};
             }
             if (point < statusStart) return healthColor;
             if (point < health) return styled?healthColor:STATUS;
@@ -83,7 +83,7 @@ final class HudHealthBars {
             return 0x8029353E;
         }
         float[] boundaries() {
-            int count=styled?Integer.bitCount(effects&15):0;
+            int count=styled?Integer.bitCount(effects&47):0;
             float[] edges = new float[9+Math.max(0,count-1)];
             float[] base={0, statusStart, health, healEnd, healthTrail, absorptionEnd, absorptionTrailEnd, 1,armored?armorStart:1};
             System.arraycopy(base,0,edges,0,9);

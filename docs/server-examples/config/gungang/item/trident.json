@@ -1,0 +1,9 @@
+{
+  "directDamage": 5,
+  "toxinInitialDamage": 1,
+  "toxinDamageStep": 1,
+  "toxinIntervalSeconds": 1,
+  "range": 24,
+  "beamSeconds": 0.15,
+  "beamColor": 65535
+}

@@ -48,7 +48,7 @@ public final class ConfigModify {
     private static Map<String,Object> settings(String kind){
         var result=new TreeMap<String,Object>();
         if(kind.equals("item")){
-            result.put("m95",ExtraGadgetConfig.m95);
+            result.put("m95",ExtraGadgetConfig.m95);result.put("trident",ExtraGadgetConfig.trident);
             result.put("air_assault",ExtraGadgetConfig.airAssault);
             result.put("void_anchor",ExtraGadgetConfig.voidAnchor);
             result.put("command_flag",ExtraGadgetConfig.commandFlag);

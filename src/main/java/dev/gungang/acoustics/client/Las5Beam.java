@@ -22,7 +22,7 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid=GungangAcoustics.ID,value=Dist.CLIENT)
 public final class Las5Beam {
     /** {@code colors}: the shooter's effect colours (las5 or m95, {@link dev.gungang.acoustics.server.EffectColors}). */
-    private record Beam(Vec3 from,Vec3 to,long born,boolean m95,int[] colors){}
+    private record Beam(Vec3 from,Vec3 to,long born,boolean m95,int[] colors,int life){}
     private static final List<Beam> BEAMS=new ArrayList<>();
     /** Beam life in ticks. */
     private static final int LIFE=3;
@@ -37,7 +37,7 @@ public final class Las5Beam {
         var start=new Vec3(shot.fx(),shot.fy(),shot.fz());var end=new Vec3(shot.tx(),shot.ty(),shot.tz());
         var dir=end.subtract(start);if(dir.lengthSqr()<1e-6)return;
         var owner=shot.owner()<0?null:mc.level.getEntity(shot.owner());
-        BEAMS.add(new Beam(muzzle(owner,start,dir.normalize()),end,mc.level.getGameTime(),false,colors(owner,"las5")));
+        BEAMS.add(new Beam(muzzle(owner,start,dir.normalize()),end,mc.level.getGameTime(),false,colors(owner,"las5"),LIFE+1));
         if(BEAMS.size()>64)BEAMS.remove(0);
     }
     public static void receive(dev.gungang.acoustics.server.GungangNetwork.M95Shot shot){
@@ -45,8 +45,16 @@ public final class Las5Beam {
         Vec3 from=new Vec3(shot.fx(),shot.fy(),shot.fz()),to=new Vec3(shot.tx(),shot.ty(),shot.tz());
         if(from.distanceToSqr(to)<1e-8)return;
         var owner=mc.level.getEntity(shot.owner());
-        BEAMS.add(new Beam(muzzle(owner,from,to.subtract(from).normalize()),to,mc.level.getGameTime(),true,colors(owner,"m95")));
+        BEAMS.add(new Beam(muzzle(owner,from,to.subtract(from).normalize()),to,mc.level.getGameTime(),true,colors(owner,"m95"),M95_LIFE));
         if(BEAMS.size()>64)BEAMS.remove(0);
+    }
+    public static void receive(dev.gungang.acoustics.server.GungangNetwork.TridentShot shot){
+        var mc=Minecraft.getInstance();if(mc.level==null)return;
+        Vec3 from=new Vec3(shot.fx(),shot.fy(),shot.fz()),to=new Vec3(shot.tx(),shot.ty(),shot.tz());
+        if(from.distanceToSqr(to)<1e-8)return;
+        var owner=mc.level.getEntity(shot.owner());
+        BEAMS.add(new Beam(muzzle(owner,from,to.subtract(from).normalize()),to,mc.level.getGameTime(),false,new int[]{shot.color()&0xFFFFFF,-1},Math.max(1,Math.min(40,shot.ticks()))));
+        if(BEAMS.size()>256)BEAMS.remove(0);
     }
     private static int[] colors(Entity owner,String key){return dev.gungang.acoustics.server.EffectColors.client(owner==null?null:owner.getUUID(),key);}
     /** Roughly the gun's muzzle in the shooter's right hand, not the eye the bullet starts from. */
@@ -59,13 +67,13 @@ public final class Las5Beam {
         if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS||BEAMS.isEmpty())return;
         var mc=Minecraft.getInstance();if(mc.level==null){BEAMS.clear();return;}
         long now=mc.level.getGameTime();float partial=event.getPartialTick();
-        BEAMS.removeIf(b->now-b.born()>=(b.m95()?M95_LIFE:LIFE+1)||now<b.born());
+        BEAMS.removeIf(b->now-b.born()>=b.life()||now<b.born());
         if(BEAMS.isEmpty())return;
         var camera=event.getCamera().getPosition();var pose=event.getPoseStack();
         var buffers=mc.renderBuffers().bufferSource();var buffer=buffers.getBuffer(RenderType.lightning());var matrix=pose.last().pose();
         var eye=new org.joml.Vector3f();
         for(var beam:BEAMS){
-            float fade=Math.max(0,1-(now-beam.born()+partial)/(beam.m95()?M95_LIFE:LIFE+1));
+            float fade=Math.max(0,1-(now-beam.born()+partial)/beam.life());
             var from=new org.joml.Vector3f((float)(beam.from().x-camera.x),(float)(beam.from().y-camera.y),(float)(beam.from().z-camera.z));
             var to=new org.joml.Vector3f((float)(beam.to().x-camera.x),(float)(beam.to().y-camera.y),(float)(beam.to().z-camera.z));
             var dir=new org.joml.Vector3f(to).sub(from);if(dir.lengthSquared()<1e-4f)continue;dir.normalize();

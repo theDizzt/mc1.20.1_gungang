@@ -46,7 +46,7 @@ public final class StationEntity extends BlockEntity {
         float before=entity.getHealth();
         if(entity.getHealth()<entity.getMaxHealth())HealCue.mark(entity,HealCue.GHOST_TICKS);
         entity.heal((float)config.heal());
-        boolean cured=StatusCure.cure(entity);
+        boolean cured=StatusCure.cure(entity);cured=Neurotoxin.cure(entity)||cured;
         if(mana>0&&entity instanceof net.minecraft.world.entity.player.Player player)MagicBook.addMana(player,mana);
         if(entity.getHealth()<=before&&!cured&&mana<=0)return;
         if(entity instanceof ServerPlayer)HealCue.received(entity);

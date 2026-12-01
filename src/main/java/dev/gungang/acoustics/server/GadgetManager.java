@@ -18,6 +18,7 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid=GungangAcoustics.ID)
 public final class GadgetManager {
     public static int clearAll(net.minecraft.server.MinecraftServer server) {
+        Neurotoxin.reset(server);
         DeployableLedger.get(server).clearAll();
         int count=CompoundBow.clearArrows(server);
         for(var level:server.getAllLevels()) {
@@ -93,6 +94,7 @@ public final class GadgetManager {
             if(!p.serverLevel().addFreshEntity(projectile))return;
             p.level().playSound(null,p.blockPosition(),net.minecraft.sounds.SoundEvents.SPLASH_POTION_THROW,net.minecraft.sounds.SoundSource.PLAYERS,.7f,1);
         } else if(kind.equals("recovery_potion")) {
+            Neurotoxin.cure(p);
             var c=GadgetConfig.recovery;int ticks=Math.max(1,(int)Math.round(c.durationSeconds()*20));
             HEALING.computeIfAbsent(p.getUUID(),id->new ArrayList<>()).add(new Healing(ticks,(float)c.heal()/ticks,0));
         } else if(kind.equals("adrenaline")) {

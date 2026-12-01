@@ -192,6 +192,7 @@ final class BotGadgets {
                 case "perimeter_barrage"->barrage(bot,level,target);
                 case "recovery_potion"->{
                     if(now<healEnd)yield false;
+                    Neurotoxin.cure(bot);
                     int ticks=Math.max(1,(int)Math.round(GadgetConfig.recovery.durationSeconds()*20));
                     healPerTick=(float)GadgetConfig.recovery.heal()/ticks;healStart=now;healEnd=now+ticks;
                     level.playSound(null,bot.blockPosition(),SoundEvents.GENERIC_DRINK,SoundSource.PLAYERS,.8f,1);yield true;
