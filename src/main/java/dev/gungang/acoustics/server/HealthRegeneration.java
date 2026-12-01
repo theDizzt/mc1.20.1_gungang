@@ -30,7 +30,7 @@ public final class HealthRegeneration {
         long now=p.server.getTickCount();
         var clock=clock(p.getUUID(),now);
         if(!p.isAlive()||p.isSpectator()||p.isCreative()||LobbyManager.respawning(p.getUUID())||hider(p)) {clock.damage(now);return;}
-        if(clock.tick(now,p.getHealth(),p.getMaxHealth())&&amount(p)>0)p.heal(amount(p));
+        if(clock.tick(now,p.getHealth(),p.getMaxHealth())&&amount(p)>0&&!MoonStaff.beamed(p))p.heal(amount(p));
     }
     /** Prop hunt hiders never recover on their own; only disguise healing (hot spring water, nozzle streams) heals them. */
     private static boolean hider(ServerPlayer p) {var hunt=MatchManager.propHunt();return hunt!=null&&hunt.hider(p.getUUID());}
@@ -39,7 +39,7 @@ public final class HealthRegeneration {
         if(!(event.getEntity() instanceof BotEntity bot)||bot.level().isClientSide||bot.getServer()==null||!BotManager.live(bot))return;
         long now=bot.getServer().getTickCount();
         var clock=clock(bot.getUUID(),now);
-        if(clock.tick(now,bot.getHealth(),bot.getMaxHealth())&&amount(bot)>0)bot.heal(amount(bot));
+        if(clock.tick(now,bot.getHealth(),bot.getMaxHealth())&&amount(bot)>0&&!MoonStaff.beamed(bot))bot.heal(amount(bot));
     }
     @SubscribeEvent public static void respawn(PlayerEvent.PlayerRespawnEvent event) {CLOCKS.remove(event.getEntity().getUUID());}
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {CLOCKS.remove(event.getEntity().getUUID());}

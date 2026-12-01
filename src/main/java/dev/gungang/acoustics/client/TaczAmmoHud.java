@@ -211,6 +211,38 @@ public final class TaczAmmoHud {
         textMarquee(g,font,name,x-8-Math.min(room,font.width(name)),l.rowTop()-11,room,0xFFE2E8F0);
         g.pose().popPose();
     }
+    /**
+     * 41 moon staff: the beamed ally's health as the count (000 with no target) and as the bar, their name where a gun
+     * shows its fire modes, and the left (beam) / right (cure) cooldowns above.
+     */
+    public static void moonStaff(net.minecraftforge.client.gui.overlay.ForgeGui gui,GuiGraphics g,float partial,int screenWidth,int screenHeight){
+        var mc=Minecraft.getInstance();if(mc.player==null||mc.options.hideGui||mc.player.isSpectator()||mc.level==null||PropHuntClient.hider())return;
+        var stack=mc.player.getMainHandItem();if(!dev.gungang.acoustics.server.MoonStaffItem.is(stack))return;
+        int id=dev.gungang.acoustics.server.MoonStaffItem.target(stack);
+        var target=id<0?null:mc.level.getEntity(id) instanceof net.minecraft.world.entity.LivingEntity living&&living.isAlive()?living:null;
+        int health=target==null?0:(int)Math.ceil(target.getHealth());float max=target==null?1:Math.max(1,target.getMaxHealth());
+        var font=mc.font;String count=String.valueOf(health);int places=Math.max(3,count.length());
+        String padding="0".repeat(places-count.length());
+        var l=layout(places);int right=l.right(),w=l.countW(),x0=right-w;
+        float scale=(float)(2.0/mc.getWindow().getGuiScale());g.pose().pushPose();g.pose().scale(scale,scale,1);
+        var colors=dev.gungang.acoustics.server.EffectColors.client(mc.player.getUUID(),"moon_staff");
+        int beam=0xFF000000|dev.gungang.acoustics.server.EffectColors.pulse(colors,mc.level.getGameTime()/20.0);
+        int color=target==null?0xFF5A6474:health<=max*.3f?0xFFFF5555:0xFF7CF0A0;
+        int fill=target==null?0:Math.round(w*Math.max(0,Math.min(1,target.getHealth()/max))),barTop=l.barTop();
+        g.fill(x0+1,barTop+1,right+1,barTop+BAR_H+1,SHADOW);
+        g.fill(x0,barTop,right,barTop+BAR_H,0x803A3B32);
+        g.fill(x0,barTop,x0+fill,barTop+BAR_H,color);
+        g.pose().pushPose();g.pose().translate(x0,l.countTop(),0);g.pose().scale(AMMO_SCALE,AMMO_SCALE,1);
+        digits(g,font,padding,0,ArenaScreen.blend(0xFF1A2230,color,.35f));digits(g,font,count,padding.length(),target==null?0xFF5A6474:0xFFFFFFFF);g.pose().popPose();
+        String who=target==null?"—":target.getName().getString();int x=right-font.width(who);
+        text(g,font,who,x,l.rowTop()-11,target==null?0xFF5A6474:beam);
+        long now=mc.level.getGameTime();
+        String cooldowns="L "+seconds(dev.gungang.acoustics.server.MoonStaffItem.beamReady(stack)-now)+"  R "+seconds(dev.gungang.acoustics.server.MoonStaffItem.cureReady(stack)-now);
+        text(g,font,cooldowns,right-font.width(cooldowns),l.rowTop()-22,0xFFB8C2D0);
+        String name=stack.getHoverName().getString();int room=Math.max(1,mc.getWindow().getWidth()/4-MARGIN-(right-x+8));
+        textMarquee(g,font,name,x-8-Math.min(room,font.width(name)),l.rowTop()-11,room,0xFFE2E8F0);
+        g.pose().popPose();
+    }
     public static void toe(net.minecraftforge.client.gui.overlay.ForgeGui gui,GuiGraphics g,float partial,int screenWidth,int screenHeight){
         var mc=Minecraft.getInstance();if(mc.player==null||mc.options.hideGui||mc.player.isSpectator()||PropHuntClient.hider())return;
         var stack=mc.player.getMainHandItem();if(!dev.gungang.acoustics.server.ToeItem.is(stack))return;

@@ -114,6 +114,7 @@ public final class ClientSetup {
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "rapier_energy", TaczAmmoHud::rapier);
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "shuriken_ammo", TaczAmmoHud::shuriken);
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "magic_book_mana", TaczAmmoHud::magicBook);
+        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "moon_staff_target", TaczAmmoHud::moonStaff);
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "toe_length", TaczAmmoHud::toe);
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "glue_gun_ammo", TaczAmmoHud::glueGun);
     }

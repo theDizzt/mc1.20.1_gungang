@@ -39,6 +39,13 @@ public final class PatchHelp {
         item("glue_gun", "slowPercent", "용도: 장판을 밟은 동안 이동 속도 감소(%). 장판 위에서는 점프할 수 없습니다.");
         item("glue_gun", "poolDropDistance", "용도: 탄환이 벽·천장·적에 맞아 터졌을 때 아래로 바닥을 찾는 최대 거리(블록). 이 안에 바닥이 없으면 장판이 생기지 않습니다.");
         item("glue_gun", "zoomFovMultiplier", "용도: 우클릭 줌 시야 배율. 0.5면 시야각이 절반(2배 확대)이 됩니다.");
+        item("moon_staff","beamRange","좌클릭 치유 광선이 닿는 거리(블록). 이 안에서 가장 가까운 아군을 자동으로 겨눕니다.");
+        item("moon_staff","regenMultiplier","광선을 받는 아군의 재생 속도 배수. 체력 재생(health_regeneration) percentPerSecond × 이 값으로, 전투 중에도 회복합니다. 광선을 받는 동안 자연 재생은 멈춥니다.");
+        item("moon_staff","healIntervalSeconds","광선 회복을 나눠 주는 간격(초). 회복할 때마다 체력바에 치유 효과가 표시됩니다.");
+        item("moon_staff","beamCooldownSeconds","좌클릭을 떼거나 광선 대상이 바뀌면 다시 쏠 수 있을 때까지의 쿨타임(초).");
+        item("moon_staff","cureRange","우클릭 상태 이상 해제 거리(블록). 가장 가까운 아군이 대상입니다.");
+        item("moon_staff","cureCooldownSeconds","우클릭 상태 이상 해제 쿨타임(초). 실제로 해제했을 때만 소모됩니다.");
+        item("moon_staff","lineOfSight","true면 벽 너머의 아군은 광선·해제 대상에서 제외합니다.");
         item("toe","initialLength","장착 시 가시 길이. 이동 경로를 따라 유지됩니다.");
         item("toe","maximumLength","최대 길이. 서버 부하를 제한하기 위해 100블록까지 설정할 수 있습니다.");
         item("toe","criticalLength","꼬리 끝에서부터 크리티컬 피해와 2번 색상을 적용하는 길이.");

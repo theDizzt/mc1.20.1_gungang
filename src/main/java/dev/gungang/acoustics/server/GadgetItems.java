@@ -38,6 +38,7 @@ public final class GadgetItems {
     public static final RegistryObject<Item> SHURIKEN=ITEMS.register("shuriken",ShurikenItem::new);
     public static final RegistryObject<Item> MAGIC_BOOK=ITEMS.register("magic_book",MagicBookItem::new);
     public static final RegistryObject<Item> TOE=ITEMS.register("toe",ToeItem::new);
+    public static final RegistryObject<Item> MOON_STAFF=ITEMS.register("moon_staff",MoonStaffItem::new);
     /** 37 glue gun, its rounds, its pools and the pools' glued effect. */
     public static final RegistryObject<Item> GLUE_GUN=ITEMS.register("glue_gun",GlueGunItem::new);
     public static final RegistryObject<EntityType<GlueShotEntity>> GLUE_SHOT=ENTITIES.register("glue_shot",()->EntityType.Builder.<GlueShotEntity>of(GlueShotEntity::new,MobCategory.MISC).sized(.25f,.25f).clientTrackingRange(10).updateInterval(1).build("gungang_acoustics:glue_shot"));

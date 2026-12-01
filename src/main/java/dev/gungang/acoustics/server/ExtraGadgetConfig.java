@@ -181,6 +181,16 @@ public final class ExtraGadgetConfig {
     public static final Toe TOE_DEFAULTS=new Toe(8,100,3,3,16,.25,3,.25,.5,3,.8,1.5,1,150,5);
     public static Toe toe=TOE_DEFAULTS;
     /**
+     * 41 silver moon staff ({@link MoonStaff}): holding left beams the nearest ally within beamRange (in sight when
+     * lineOfSight), who regenerates regenMultiplier × health_regeneration percentPerSecond, in combat too, every
+     * healIntervalSeconds. Releasing or switching targets rests the beam for beamCooldownSeconds. Right click clears the
+     * nearest ally's status effects within cureRange, then waits cureCooldownSeconds.
+     */
+    public record MoonStaff(double beamRange,double regenMultiplier,double healIntervalSeconds,double beamCooldownSeconds,
+                            double cureRange,double cureCooldownSeconds,boolean lineOfSight){}
+    public static final MoonStaff MOON_STAFF_DEFAULTS=new MoonStaff(32,3,.5,1,32,10,true);
+    public static MoonStaff moonStaff=MOON_STAFF_DEFAULTS;
+    /**
      * 37 glue gun ({@link GlueGunItem}): roundsPerMinute while the attack key is held (whole ticks: 1200 / RPM); each shot spends one of the magazine's rounds and fires a white glue round
      * (projectileSpeed blocks/tick, falling by projectileGravity per tick, gone without a pool after range blocks). A direct hit deals
      * directDamage to an enemy
@@ -350,6 +360,10 @@ public final class ExtraGadgetConfig {
         GadgetConfig.bounded(gg.poolSeconds(),.05,300);GadgetConfig.bounded(gg.poolDamagePerSecond(),0,10000);GadgetConfig.bounded(gg.damageIntervalSeconds(),.05,5);
         GadgetConfig.bounded(gg.slowPercent(),0,100);GadgetConfig.bounded(gg.poolDropDistance(),0,64);GadgetConfig.bounded(gg.zoomFovMultiplier(),.05,1);
         if(apply)glueGun=gg;
+        var ms=GadgetConfig.read("moon_staff",MoonStaff.class,MOON_STAFF_DEFAULTS,overrides,apply);
+        GadgetConfig.bounded(ms.beamRange(),1,256);GadgetConfig.bounded(ms.regenMultiplier(),0,1000);GadgetConfig.bounded(ms.healIntervalSeconds(),.05,10);
+        GadgetConfig.bounded(ms.beamCooldownSeconds(),0,3600);GadgetConfig.bounded(ms.cureRange(),1,256);GadgetConfig.bounded(ms.cureCooldownSeconds(),0,86400);
+        if(apply)moonStaff=ms;
         GadgetConfig.bounded(mb.manaCapacity(),1,10000);GadgetConfig.bounded(mb.manaRegenSeconds(),.05,60);GadgetConfig.bounded(mb.lightningCount(),1,200);
         GadgetConfig.bounded(mb.fireballIntervalSeconds(),.05,10);GadgetConfig.bounded(mb.lightIntervalSeconds(),.05,10);GadgetConfig.bounded(mb.flightSpeed(),.1,4);
         for(double d:new double[]{mb.slamRange(),mb.quakeRadius(),mb.holyRange(),mb.dropRange(),mb.fireballRange(),mb.flameRange(),mb.lightRange(),mb.ruinRange()})GadgetConfig.bounded(d,1,512);

@@ -24,6 +24,8 @@ public final class EffectColors {
             new Effect("rapier","28 레이피어","돌진 잔상·섬광",0xB3E6FF,-1),
             new Effect("las5","27 LAS-5","레이저 광선",0xFFDB1A,-1),
             new Effect("m95","34 M95","탄도선",0x85DBD9,-1),
+            new Effect("trident","36 LAS-16 트라이던트","레이저 광선",0x00FFFF,-1),
+            new Effect("moon_staff","41 은빛 달의 지팡이","치유 광선·해제 입자",0xFFFFFF,-1),
             new Effect("shuriken","33 수리검","비행 궤적",0xB852FF,-1),
             new Effect("orbital_strike","87 궤도폭격","조준 링·광선",0xFF0DD9,-1),
             new Effect("jetpack","93 제트팩","비행 글로우",0xFF3B2E,-1),

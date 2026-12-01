@@ -66,6 +66,8 @@ public final class GungangNetwork {
     /** A 74 Hermes' Boots dash: the client replays the fixed-step motion and draws the owner's glow trail. */
     public record HermesDash(int entity,float yaw,float pitch,float distance,int ticks,float trailSeconds) { }
     /** One LAS-5 shot: shooter entity id (-1: none), bullet start and the server-side hit point. */
+    /** 41 moon staff: a short-lived heal beam from the caster's staff to the ally, refreshed every other tick. */
+    public record StaffBeam(int owner,int target) { }
     public record TridentShot(int owner,double fx,double fy,double fz,double tx,double ty,double tz,int color,int ticks) { }
     public record Las5Shot(int owner,double fx,double fy,double fz,double tx,double ty,double tz) { }
     public record M95Shot(int owner,double fx,double fy,double fz,double tx,double ty,double tz) { }
@@ -98,6 +100,9 @@ public final class GungangNetwork {
     public record DefenseShopView(String json){}
     public record DefenseShopAction(java.util.UUID session,int sequence,String action,String kind,String id){}
     public static void register() {
+        CHANNEL.registerMessage(61,StaffBeam.class,(p,b)->{b.writeVarInt(p.owner);b.writeVarInt(p.target);},b->new StaffBeam(b.readVarInt(),b.readVarInt()),(p,context)->{
+            var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.Las5Beam.receive(p)));ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(60,TridentShot.class,(p,b)->{b.writeInt(p.owner);b.writeDouble(p.fx);b.writeDouble(p.fy);b.writeDouble(p.fz);b.writeDouble(p.tx);b.writeDouble(p.ty);b.writeDouble(p.tz);b.writeInt(p.color);b.writeVarInt(p.ticks);},b->new TridentShot(b.readInt(),b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble(),b.readInt(),b.readVarInt()),(p,context)->{
             var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.Las5Beam.receive(p)));ctx.setPacketHandled(true);
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
