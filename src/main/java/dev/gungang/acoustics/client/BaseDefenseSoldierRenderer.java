@@ -11,6 +11,7 @@ import java.util.*;
 public final class BaseDefenseSoldierRenderer extends EntityRenderer<BaseDefenseSoldier> {
     private final Map<BaseDefenseSoldier,LivingEntity> models=new WeakHashMap<>();
     private final Map<BaseDefenseSoldier,LivingEntity> mounts=new WeakHashMap<>();
+    private final Map<LivingEntity,Integer> walkTicks=new WeakHashMap<>();
     private final SlimeRenderer goldenRenderer;
     private static final ResourceLocation GOLDEN_TEXTURE=new ResourceLocation("gungang_acoustics","dynamic/golden_slime");
     public BaseDefenseSoldierRenderer(EntityRendererProvider.Context context){
@@ -57,7 +58,10 @@ public final class BaseDefenseSoldierRenderer extends EntityRenderer<BaseDefense
         body.yHeadRot=source.yHeadRot;body.yHeadRotO=source.yHeadRotO;
         body.setXRot(source.getXRot());body.xRotO=source.xRotO;body.setYRot(source.getYRot());body.yRotO=source.yRotO;
         body.attackAnim=source.attackAnim;body.oAttackAnim=source.oAttackAnim;body.hurtTime=source.hurtTime;body.deathTime=source.deathTime;
-        body.walkAnimation.update(source.walkAnimation.speed(),1);
+        // Advance the stand-in's stride once per entity tick (not per frame), so leg speed matches movement at any FPS.
+        Integer seen=walkTicks.put(body,source.tickCount);
+        if(seen==null||seen!=source.tickCount)body.walkAnimation.update(source.walkAnimation.speed(),1);
+        if(body instanceof Mob mob)mob.setAggressive(source.isAggressive());
         body.setInvisible(source.isInvisible());body.setGlowingTag(source.hasGlowingTag());
         if(body instanceof net.minecraft.world.entity.monster.Slime slime)slime.setSize(4>>source.stage(),false);
         if(body instanceof net.minecraft.world.entity.monster.Skeleton)body.setItemSlot(EquipmentSlot.MAINHAND,new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW));

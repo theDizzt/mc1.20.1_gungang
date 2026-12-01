@@ -35,17 +35,46 @@ public final class CryoClient {
         if(self()){event.setCanceled(true);event.setSwingHand(false);}
     }
 
-    /** The ice block around a frozen body: a translucent ice cube a little larger than its hitbox. */
+    /**
+     * The ice around a frozen body: whole Minecraft ice blocks (1x1x1 tiles of the ice texture, like placed ice) stacked
+     * over its hitbox, e.g. 1x2 blocks for a player. Faces between the blocks are left out so it reads as one block of ice.
+     */
     @SubscribeEvent public static void encase(RenderLivingEvent.Post<?,?> event){
         var entity=event.getEntity();if(!frozen(entity))return;
         var mc=Minecraft.getInstance();
         // The local player's own body in first person is not drawn; their screen shows the ice instead.
         if(entity==mc.player&&mc.options.getCameraType().isFirstPerson())return;
-        float w=entity.getBbWidth()+.35f,h=entity.getBbHeight()+.25f;
+        int cols=Math.max(1,(int)Math.ceil(entity.getBbWidth()+.2f)),rows=Math.max(1,(int)Math.ceil(entity.getBbHeight()+.15f));
+        var sprite=mc.getBlockRenderer().getBlockModel(Blocks.ICE.defaultBlockState()).getParticleIcon(net.minecraftforge.client.model.data.ModelData.EMPTY);
+        var buffer=event.getMultiBufferSource().getBuffer(net.minecraft.client.renderer.RenderType.entityTranslucentCull(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS));
         var pose=event.getPoseStack();pose.pushPose();
-        pose.translate(-w/2,-.05,-w/2);pose.scale(w,h,w);
-        mc.getBlockRenderer().renderSingleBlock(Blocks.ICE.defaultBlockState(),pose,event.getMultiBufferSource(),event.getPackedLight(),OverlayTexture.NO_OVERLAY);
+        // Centred on the body, sunk a hair into the floor; a little larger than whole blocks so it never z-fights the ground.
+        pose.translate(-cols/2f,-.02f,-cols/2f);pose.scale(1.002f,1.002f,1.002f);
+        var m=pose.last();int light=event.getPackedLight();
+        float x1=cols,y1=rows,z1=cols;
+        // Each face tiled into unit squares: origin, u axis, v axis (unit vectors), size in blocks along u and v, normal.
+        face(buffer,m,sprite,light,0,0,0, 1,0,0, 0,0,1, cols,cols, 0,-1,0);   // bottom
+        face(buffer,m,sprite,light,0,y1,z1, 1,0,0, 0,0,-1, cols,cols, 0,1,0); // top
+        face(buffer,m,sprite,light,x1,0,0, -1,0,0, 0,1,0, cols,rows, 0,0,-1); // north
+        face(buffer,m,sprite,light,0,0,z1, 1,0,0, 0,1,0, cols,rows, 0,0,1);   // south
+        face(buffer,m,sprite,light,0,0,0, 0,0,1, 0,1,0, cols,rows, -1,0,0);   // west
+        face(buffer,m,sprite,light,x1,0,z1, 0,0,-1, 0,1,0, cols,rows, 1,0,0); // east
         pose.popPose();
+    }
+    private static void face(com.mojang.blaze3d.vertex.VertexConsumer buffer,com.mojang.blaze3d.vertex.PoseStack.Pose m,net.minecraft.client.renderer.texture.TextureAtlasSprite sprite,int light,
+                             float ox,float oy,float oz,float ux,float uy,float uz,float vx,float vy,float vz,int nu,int nv,float nx,float ny,float nz){
+        float u0=sprite.getU0(),u1=sprite.getU1(),v0=sprite.getV0(),v1=sprite.getV1();
+        for(int i=0;i<nu;i++)for(int j=0;j<nv;j++){
+            float ax=ox+ux*i+vx*j,ay=oy+uy*i+vy*j,az=oz+uz*i+vz*j;
+            // u x v is the outward normal, so (0,0) (1,0) (1,1) (0,1) in (u,v) is counter-clockwise from outside; texture top at +v.
+            vertex(buffer,m,ax,ay,az,u0,v1,light,nx,ny,nz);
+            vertex(buffer,m,ax+ux,ay+uy,az+uz,u1,v1,light,nx,ny,nz);
+            vertex(buffer,m,ax+ux+vx,ay+uy+vy,az+uz+vz,u1,v0,light,nx,ny,nz);
+            vertex(buffer,m,ax+vx,ay+vy,az+vz,u0,v0,light,nx,ny,nz);
+        }
+    }
+    private static void vertex(com.mojang.blaze3d.vertex.VertexConsumer buffer,com.mojang.blaze3d.vertex.PoseStack.Pose m,float x,float y,float z,float u,float v,int light,float nx,float ny,float nz){
+        buffer.vertex(m.pose(),x,y,z).color(255,255,255,255).uv(u,v).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(m.normal(),nx,ny,nz).endVertex();
     }
 
     /**

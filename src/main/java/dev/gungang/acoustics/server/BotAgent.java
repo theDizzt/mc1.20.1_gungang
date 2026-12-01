@@ -198,7 +198,7 @@ final class BotAgent {
         BotLearning.end(this,false);
         var ffa=MatchManager.freeForAll();if(bot==null||ffa==null)return;
         var spawn=ffa.spawnFor(bot);
-        bot.setHealth(bot.getMaxHealth());bot.clearFire();bot.getNavigation().stop();bot.fallDistance=0;
+        bot.setHealth(bot.getMaxHealth());bot.clearFire();Neurotoxin.cure(bot);Cryo.clear(bot);bot.getNavigation().stop();bot.fallDistance=0;
         bot.teleportTo(spawn.x(),spawn.y(),spawn.z());bot.setYRot(spawn.yaw());movement.reset();
     }
     void remove(){

@@ -44,6 +44,8 @@ public final class Cryo {
     private static final UUID SLOW=UUID.fromString("5b0e2f6c-6a37-4c1e-9d2b-1f7d0c3a42c1"),FROZEN=UUID.fromString("9c4a7e21-3b55-4f0e-8a61-2d9f3e6b7a10");
     private static final class Chill {
         double cold;long contact=Long.MIN_VALUE/2,slowUntil;double frozenLeft;int frozenTotal;long fireAt=Long.MIN_VALUE/2;
+        /** Facing when frozen: mobs (Custom NPCs, vanilla) keep it instead of turning toward targets. */
+        float yaw,pitch;
         UUID attacker;
     }
     private static final Map<LivingEntity,Chill> CHILL=new WeakHashMap<>();
@@ -58,6 +60,12 @@ public final class Cryo {
     private static ExtraGadgetConfig.CryoBeam config(){return ExtraGadgetConfig.cryoBeam;}
     private static int ticks(double seconds){return Math.max(1,(int)Math.round(seconds*20));}
 
+    /** Frozen bodies in {@code level} (any living entity, not only players and bots), for the client status sync. */
+    static List<LivingEntity> frozenIn(ServerLevel level){
+        var list=new ArrayList<LivingEntity>();
+        for(var e:CHILL.entrySet())if(e.getValue().frozenLeft>0&&e.getKey().level()==level&&e.getKey().isAlive())list.add(e.getKey());
+        return list;
+    }
     public static boolean frozen(LivingEntity body){var c=CHILL.get(body);return c!=null&&c.frozenLeft>0;}
     /** 0..100. */
     public static double cold(LivingEntity body){var c=CHILL.get(body);return c==null?0:c.frozenLeft>0?100:c.cold;}
@@ -135,14 +143,14 @@ public final class Cryo {
             double rate=body.isOnFire()||now-chill.fireAt<=20?c.fireMultiplier():1;
             if(chill.frozenLeft>0){
                 chill.frozenLeft-=rate;
-                hold(body);
+                hold(body,chill);
                 if(chill.frozenLeft<=0){thaw(body);chill.cold=0;chill.contact=Long.MIN_VALUE/2;}
             }else{
                 long since=now-chill.contact;
                 if(since<=ticks(c.contactGraceSeconds()))chill.cold+=100.0/ticks(c.freezeContactSeconds());
                 else if(since>=ticks(c.decayDelaySeconds()))chill.cold-=c.decayPercentPerSecond()/20*rate;
                 chill.cold=Math.max(0,Math.min(100,chill.cold));
-                if(chill.cold>=100){chill.frozenTotal=ticks(c.freezeSeconds());chill.frozenLeft=chill.frozenTotal;freeze(body);}
+                if(chill.cold>=100){chill.frozenTotal=ticks(c.freezeSeconds());chill.frozenLeft=chill.frozenTotal;chill.yaw=body.getYRot();chill.pitch=body.getXRot();freeze(body);}
             }
             slow(body,chill.frozenLeft<=0&&now<chill.slowUntil);
             if(chill.frozenLeft<=0&&chill.cold<=0&&now>=chill.slowUntil){release(body);it.remove();}
@@ -167,14 +175,18 @@ public final class Cryo {
         }
     }
     /** While frozen: no walking (it still falls), no AI movement, no held use. */
-    private static void hold(LivingEntity body){
+    private static void hold(LivingEntity body,Chill chill){
         var motion=body.getDeltaMovement();
         if(motion.x!=0||motion.z!=0){
             var still=new net.minecraft.world.phys.Vec3(0,Math.min(0,motion.y),0);
             if(body instanceof ServerPlayer player)PlayerImpulse.apply(player,still);
             else{body.setDeltaMovement(still);body.hurtMarked=true;}
         }
-        if(body instanceof net.minecraft.world.entity.Mob mob){mob.getNavigation().stop();mob.setJumping(false);}
+        if(body instanceof net.minecraft.world.entity.Mob mob){
+            mob.getNavigation().stop();mob.setJumping(false);
+            // Mobs and Custom NPCs keep their AI running: hold the frozen facing so they do not track anyone.
+            mob.setYRot(chill.yaw);mob.setXRot(chill.pitch);mob.setYHeadRot(chill.yaw);mob.setYBodyRot(chill.yaw);mob.yRotO=chill.yaw;mob.yHeadRotO=chill.yaw;mob.yBodyRotO=chill.yaw;
+        }
         if(body.isUsingItem())body.stopUsingItem();
         body.setSprinting(false);
     }
@@ -205,6 +217,21 @@ public final class Cryo {
     @SubscribeEvent public static void jump(net.minecraftforge.event.entity.living.LivingEvent.LivingJumpEvent e){
         if(locked(e.getEntity())){var m=e.getEntity().getDeltaMovement();e.getEntity().setDeltaMovement(m.x,Math.min(0,m.y),m.z);}
     }
+    /** A frozen mob's (Custom NPC's) melee hit: the attacker is the direct source and is frozen. */
+    @SubscribeEvent(priority=EventPriority.HIGHEST) public static void frozenMelee(net.minecraftforge.event.entity.living.LivingAttackEvent e){
+        var source=e.getSource();var attacker=source.getEntity();
+        if(attacker!=null&&attacker==source.getDirectEntity()&&npc(attacker)&&locked(attacker))e.setCanceled(true);
+    }
+    /** Arrows, Custom NPC projectiles and the like fired by a frozen body never leave its hands. */
+    @SubscribeEvent(priority=EventPriority.HIGHEST) public static void frozenShot(net.minecraftforge.event.entity.EntityJoinLevelEvent e){
+        if(e.getLevel().isClientSide()||!(e.getEntity() instanceof net.minecraft.world.entity.projectile.Projectile shot))return;
+        if(shot.tickCount==0&&npc(shot.getOwner())&&locked(shot.getOwner()))e.setCanceled(true);
+    }
+    /**
+     * Mobs and Custom NPCs, whose own AI keeps attacking. Players (inputs) and bots (BotAgent) are stopped elsewhere,
+     * and their deployables (turrets) fire with them as owner, which a frozen body must not silence.
+     */
+    private static boolean npc(Entity entity){return entity instanceof net.minecraft.world.entity.Mob&&!(entity instanceof BotEntity);}
     /** TaCZ fire, reload and melee are refused for frozen shooters (players and bots). */
     @SuppressWarnings("unchecked") public static void registerTacz(){
         for(String name:List.of("GunShootEvent","GunFireEvent","GunReloadEvent","GunMeleeEvent"))try{
