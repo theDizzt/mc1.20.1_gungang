@@ -70,7 +70,7 @@ public final class GadgetManager {
         }
         if(kind.equals("air_assault")) {AirAssault.start(p,stack);return;}
         // Hermes' Boots no longer dash on the use key: a double-tapped W/A/S/D does (HermesBoots.request).
-        if(kind.equals("hermes_boots"))return;
+        if(kind.equals("hermes_boots")||kind.equals("body_armor"))return;
         if(kind.equals("jetpack")) {
             // Prop hunt seekers fly only while hunting, never from the waiting room.
             var hunt=MatchManager.propHunt();

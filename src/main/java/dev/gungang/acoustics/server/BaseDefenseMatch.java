@@ -67,7 +67,7 @@ public final class BaseDefenseMatch {
     public boolean canReconnect(ServerPlayer p){return !closed&&disconnected.containsKey(p.getUUID())&&server.getTickCount()<disconnected.get(p.getUUID());}
     public void reconnected(ServerPlayer p){disconnected.remove(p.getUUID());record.add(p);count(p.getUUID(),"reconnects",1);}
     private String outcome;
-    public void finish(String result){if(outcome==null)outcome=result;if(!members.isEmpty())record.save(session,map.id(),outcome,wave,health,elapsed/20,teamMoney,config,plan);}
+    public void finish(String result){if(outcome==null)outcome=result;if(!members.isEmpty()&&!MatchManager.aborted(outcome))record.save(session,map.id(),outcome,wave,health,elapsed/20,teamMoney,config,plan);}
     private final Map<UUID,Integer> shopSequences=new HashMap<>();
     private final Map<UUID,Long> shopRequests=new HashMap<>();
     private final BaseDefenseFacilities facilities;

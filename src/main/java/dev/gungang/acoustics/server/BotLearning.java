@@ -146,6 +146,10 @@ public final class BotLearning {
         transition(null,true,"match_end");previous=null;reward=0;episode++;label="";
         Map<String,Object> row=new LinkedHashMap<>();row.put("schema",1);row.put("type","match_end");
         row.put("mode",MatchManager.learningMode());row.put("winner",winner);row.put("alphaScore",alpha);row.put("bravoScore",bravo);emit(row);
+        // An aborted match is not training data: its whole recording file is dropped.
+        if(MatchManager.aborted(winner)&&demonstrator!=null&&log!=null){
+            log.discard();com.mojang.logging.LogUtils.getLogger().info("[GunGang] Bot learning: aborted match recording discarded ({})",log.path.getFileName());
+        }
         closeRecording("match_end");
     }
     private static void objective(Map<String,Object> row,BotObjective mission,LivingEntity actor){

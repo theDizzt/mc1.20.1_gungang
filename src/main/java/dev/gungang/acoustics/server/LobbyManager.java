@@ -1106,6 +1106,8 @@ public final class LobbyManager {
     private static void grant(ServerPlayer p, Loadouts.Weapon weapon, int slot, boolean remember) {
         if(slot==40)GadgetManager.changingSecondary(p,weapon);
         Entry e = PLAYERS.get(p.getUUID());
+        // 60 방탄복: +25 % max health while it is the secondary (none when the head-count handicap bans secondaries).
+        if(slot==40)LoadoutAttributes.secondary(p,e!=null&&secondaryBanned(e.team)?null:weapon);
         if (remember) e.displaced.putIfAbsent(slot, p.getInventory().getItem(slot).copy());
         for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
             ItemStack old = p.getInventory().getItem(i);
@@ -1315,7 +1317,7 @@ public final class LobbyManager {
         return LoadoutRules.allowed(phase,p.isAlive(),team,inSpawn(p)||RESPAWNING.containsKey(p.getUUID())||nearArmory(p));
     }
     private static void grantFree(ServerPlayer p,Loadouts.Weapon weapon,int slot) {
-        if(slot==40)GadgetManager.changingSecondary(p,weapon);
+        if(slot==40){GadgetManager.changingSecondary(p,weapon);LoadoutAttributes.secondary(p,weapon);}
         String tag="GunGangFreeSlot";
         for(int i=0;i<p.getInventory().getContainerSize();i++) {
             var old=p.getInventory().getItem(i);
