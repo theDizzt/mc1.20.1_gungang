@@ -48,6 +48,41 @@ public final class LobbyManager {
     private static String selectedMode="CONTROL";
     private static int deadline;
     private static ArenaMap activeMap;
+    private static EscortRouteScan escortScan;
+    private static java.util.function.Consumer<EscortRoute> escortComplete;
+    private static java.util.function.BooleanSupplier escortCurrent;
+    private static void cancelEscortScan(){
+        if(escortScan!=null)escortScan.close();
+        escortScan=null;escortComplete=null;escortCurrent=null;
+    }
+    private static void scanEscort(ArenaMap arena,java.util.function.BooleanSupplier valid,java.util.function.Consumer<EscortRoute> complete){
+        cancelEscortScan();
+        var scan=new EscortRouteScan(level(arena),arena.escort());
+        var expectedFiles=files;String expectedMap=selected,expectedMode=selectedMode;boolean expectedEnabled=enabled;
+        escortScan=scan;
+        escortCurrent=()->enabled==expectedEnabled&&phase.equals("LOBBY")&&files==expectedFiles&&selected.equals(expectedMap)&&selectedMode.equals(expectedMode)&&valid.getAsBoolean();
+        escortComplete=route->complete.accept(EscortMatch.validate(arena,route));
+        for(var p:server.getPlayerList().getPlayers())if(PLAYERS.containsKey(p.getUUID()))
+            p.sendSystemMessage(Component.literal("호위 경로를 확인하고 있습니다. 완료되면 자동으로 진행합니다."));
+    }
+    private static void tickEscortScan(){
+        if(escortScan==null)return;
+        if(!escortCurrent.getAsBoolean()){cancelEscortScan();return;}
+        var scan=escortScan;
+        try{
+            var route=scan.advance();if(route==null)return;
+            var complete=escortComplete;
+            escortScan=null;escortComplete=null;escortCurrent=null;
+            try{complete.accept(route);}finally{scan.close();}
+            broadcast(false);
+        }catch(Exception error){
+            scan.close();cancelEscortScan();
+            Throwable cause=error;while(cause instanceof java.util.concurrent.CompletionException&&cause.getCause()!=null)cause=cause.getCause();
+            LogUtils.getLogger().warn("[GunGang] Escort preparation failed",cause);
+            for(var p:server.getPlayerList().getPlayers())if(PLAYERS.containsKey(p.getUUID())||p.hasPermissions(2))
+                p.sendSystemMessage(Component.literal("호위 경로 확인 실패: "+cause.getMessage()).withStyle(ChatFormatting.RED));
+        }
+    }
     private static final String TAG = "GunGangIssued";
     private static final class Entry {
         String team = "UNASSIGNED", primary = "", secondary = "";
@@ -68,15 +103,17 @@ public final class LobbyManager {
         try { ProgressionService.open(); } catch (Exception failure) { LogUtils.getLogger().error("GunGang player database could not be loaded", failure); }
         try { reload(); } catch (Exception failure) { LogUtils.getLogger().error("GunGang config could not be loaded; previous files were not overwritten", failure); }
     }
-    @SubscribeEvent public static void stopping(ServerStoppingEvent event) { if (enabled) close(); }
+    @SubscribeEvent public static void stopping(ServerStoppingEvent event) { cancelEscortScan();if (enabled) close(); }
     @SubscribeEvent public static void stopped(ServerStoppedEvent event) { server = null; files = null; loadouts = null; PLAYERS.clear(); }
     private static void reload() throws Exception {
         reload(true);
     }
     private static void reload(boolean force) throws Exception {
+        cancelEscortScan();
         BombDrops.clear(server);
         if (!phase.equals("LOBBY")) throw new IllegalStateException("경기 중에는 설정을 다시 읽을 수 없습니다.");
         var candidate = ServerFiles.load();
+        WeaponToggles.load();
         var weapons = Loadouts.load();
         GadgetConfig.load();
         SafeZones.load(server);
@@ -196,6 +233,7 @@ public final class LobbyManager {
         send(p,true);
     }
     private static void close() {
+        cancelEscortScan();
         if (!phase.equals("LOBBY") && activeMap != null) finish("ABORTED");
         BotManager.clearLobby();
         enabled = false; phase = "LOBBY";
@@ -212,8 +250,10 @@ public final class LobbyManager {
         root.then(Commands.literal("escorttrack").requires(s->s.hasPermission(2)).executes(c->run(c.getSource(),()->{
             if(!phase.equals("LOBBY"))throw new IllegalStateException("로비에서만 선로를 갱신할 수 있습니다.");
             var arena=selectedArena();if(arena==null||arena.escort()==null)throw new IllegalArgumentException("호위 맵을 먼저 선택하세요.");
-            var route=EscortMatch.validate(server,arena);EscortTracks.get(level(arena)).rebuild(level(arena),route);
-            c.getSource().sendSuccess(()->Component.literal("호위 선로 생성 완료: "+Math.round(route.length)+"m / 체크포인트 "+route.checkpoints.size()+"개"),false);
+            scanEscort(arena,()->true,route->{
+                EscortTracks.get(level(arena)).rebuild(level(arena),route);
+                c.getSource().sendSuccess(()->Component.literal("호위 선로 생성 완료: "+Math.round(route.length)+"m / 체크포인트 "+route.checkpoints.size()+"개"),false);
+            });
         })));
         root.then(Commands.literal("lobby").executes(c -> run(c.getSource(), () -> {
             reopenLobby(c.getSource().getPlayerOrException());
@@ -315,13 +355,24 @@ public final class LobbyManager {
         if(action.action().equals("turretReload")){Turrets.key(sender,action.value());return;}
         if(action.action().equals("gimmickAttack")){GimmickEvents.request(sender);return;}
         if(action.action().equals("airCannon")){WindBlower.fire(sender);return;}
+        if(action.action().equals("acidPush")){AcidSprayer.push(sender);return;}
+        if(action.action().equals("acidSpray")){AcidSprayer.spray(sender);return;}
+        if(action.action().equals("bookInput")){MagicBook.input(sender,action.value());return;}
+        if(action.action().equals("bookMode")){MagicBook.cycle(sender,action.value().equals("-1"));return;}
+        if(action.action().equals("glueFire")){GlueGunItem.fire(sender,action.value().equals("zoom"));return;}
+        if(action.action().equals("glueReload")){GlueGunItem.reload(sender);return;}
         if(action.action().equals("shurikenThrow")){ShurikenItem.attack(sender);return;}
-        if(action.action().equals("shurikenMode")){ShurikenItem.cycleMode(sender);return;}
+        if(action.action().equals("shurikenMode")){ShurikenItem.cycleMode(sender,action.value().equals("-1"));return;}
         if(action.action().equals("shurikenReload")){ShurikenItem.reload(sender);return;}
         if(action.action().equals("shurikenJump")){ShurikenItem.doubleJump(sender);return;}
         if(action.action().equals("shurikenClimb")){ShurikenItem.climb(sender);return;}
         if(action.action().equals("bladesReset")){TwinBlades.resetCombo(sender);return;}
         if(action.action().equals("defibTarget")){Defibrillator.choose(sender,action.value());return;}
+        // Press and release must both arrive, so the toe's sprint bypasses the action rate limit below.
+        if(action.action().equals("moonAttack")){DarkMoon.attack(sender);return;}
+        if(action.action().equals("moonMode")){DarkMoon.mode(sender);return;}
+        if(action.action().equals("moonUse")){DarkMoon.use(sender);return;}
+        if(action.action().equals("toeSprint")){ToeWeapon.sprint(sender,action.value().equals("down"));return;}
         if(action.action().equals("rapierAttack")){int aimed;try{aimed=action.value().isEmpty()?-1:Integer.parseInt(action.value());}catch(NumberFormatException e){aimed=-1;}RapierItem.thrust(sender,aimed);return;}
         // A double-tap dash must not be dropped by the rate limit below; charges and the running dash limit it instead.
         if(action.action().equals("hermesDash")){try{HermesBoots.request(sender,Integer.parseInt(action.value()));}catch(NumberFormatException ignored){}return;}
@@ -343,6 +394,7 @@ public final class LobbyManager {
                 return;
             }
             if(action.action().equals("lobby")){reopenLobby(sender);return;}
+            if(action.action().equals("matchHistory")){MatchHistory.request(sender,action.value(),action.target());return;}
             if(action.action().equals("propMorph")){propMorph(sender,action.value());return;}
             if(action.action().equals("mapPreview")) {
                 if(files==null)return;
@@ -363,7 +415,12 @@ public final class LobbyManager {
             }
             if (action.action().equals("equipment")) { equipment(sender, true); return; }
             if (action.action().equals("weaponPick")) { try { WeaponRotation.pick(sender, Integer.parseInt(action.value())-1); } catch (NumberFormatException ignored) { } return; }
-            if (action.action().equals("primary") || action.action().equals("secondary")) { chooseWeapon(sender, action.action(), action.value()); return; }
+            if (action.action().equals("primary") || action.action().equals("secondary")) {
+                // 히든 weapons come only from random picks (랜덤 무기 button, 랜덤 무기 mode/rotation), never a direct choice.
+                if(loadouts!=null&&(action.action().equals("primary")?catalog().primary():catalog().secondary()).stream().anyMatch(w->w.id().equals(action.value())&&w.hidden()))
+                    throw new IllegalStateException("히든 무기는 랜덤 무기로만 받을 수 있습니다.");
+                chooseWeapon(sender, action.action(), action.value()); return;
+            }
             if (action.action().equals("randomLoadout")) { randomLoadout(sender); return; }
             if (action.action().startsWith("preset")) { preset(sender, action); return; }
             if (action.action().equals("effectColor")) { EffectColors.choose(sender, action.value(), action.target()); return; }
@@ -389,6 +446,11 @@ public final class LobbyManager {
                     admin(sender);
                     if(!LobbyRules.bots(selectedMode))throw new IllegalArgumentException("이 모드에서는 AI 봇을 추가할 수 없습니다.");
                     BotManager.lobbyAdd(catalog());botChanged();return;
+                }
+                case "botProfile" -> {
+                    admin(sender);int profile;
+                    try{profile=Integer.parseInt(action.value());}catch(NumberFormatException e){throw new IllegalArgumentException("봇 데이터 번호가 올바르지 않습니다.");}
+                    BotManager.lobbyProfile(UUID.fromString(action.target()),profile);botChanged();return;
                 }
                 case "botRemove" -> {admin(sender);BotManager.lobbyRemove(action.target().isEmpty()?null:UUID.fromString(action.target()));botChanged();return;}
                 case "map" -> { admin(sender); select(action.value()); }
@@ -444,11 +506,14 @@ public final class LobbyManager {
     private static void select(String id) {
         if (LobbyRules.RANDOM_MAP.equals(id) && files != null && files.maps().stream().noneMatch(m -> m.id().equals(id))) { randomMap(); return; }
         if (!enabled || !phase.equals("LOBBY") || files.maps().stream().noneMatch(m -> m.id().equals(id))) throw new IllegalArgumentException("선택할 수 없는 맵입니다.");
+        cancelEscortScan();
         if(selected.equals(id))return;
         var candidate=files.maps().stream().filter(m->m.id().equals(id)).findFirst().orElseThrow();
-        if(candidate.escort()!=null){var route=EscortMatch.validate(server,candidate);EscortTracks.get(level(candidate)).rebuild(level(candidate),route);}
-        selected = id; normalizeMode(); PLAYERS.values().forEach(e -> e.ready = false); broadcast(false);
+        if(candidate.escort()!=null){
+            scanEscort(candidate,()->true,route->{EscortTracks.get(level(candidate)).rebuild(level(candidate),route);selectReady(id);});
+        }else selectReady(id);
     }
+    private static void selectReady(String id){selected=id;normalizeMode();PLAYERS.values().forEach(e->e.ready=false);broadcast(false);}
     private static List<String> modes(ArenaMap arena) {
         if(arena.propHunt()!=null)return List.of("PROP_HUNT");
         var modes=new ArrayList<>(arena.freeForAll()!=null?(arena.bomb()!=null?List.of("BOMB","FREE_FOR_ALL","DEATHMATCH"):List.of("FREE_FOR_ALL","DEATHMATCH")):arena.escort()!=null?List.of("ESCORT","DEATHMATCH"):LobbyRules.modes(arena.normandy() != null, arena.capture() != null, arena.bomb() != null));
@@ -469,7 +534,12 @@ public final class LobbyManager {
         var maps = files.maps().stream().filter(m -> m != current || randomModes(m).size() > 1).toList();
         ArenaMap map = LobbyRules.pick(maps.isEmpty() ? files.maps() : maps, current, random);
         String mode = LobbyRules.pick(randomModes(map), map == current ? selectedMode : null, random);
-        if(map.escort()!=null){var route=EscortMatch.validate(server,map);EscortTracks.get(level(map)).rebuild(level(map),route);}
+        cancelEscortScan();
+        if(map.escort()!=null){
+            scanEscort(map,()->true,route->{EscortTracks.get(level(map)).rebuild(level(map),route);randomMapReady(map,mode);});
+        }else randomMapReady(map,mode);
+    }
+    private static void randomMapReady(ArenaMap map,String mode){
         selected = map.id(); selectedMode = mode;
         PLAYERS.values().forEach(e -> e.ready = false);
         String label = switch (mode) { case "PROP_HUNT" -> "숨바꼭질"; case "FREE_FOR_ALL" -> "개인전"; case "ESCORT" -> "호위"; case "BOMB" -> "폭탄전"; case "DEATHMATCH" -> "팀 데스매치"; case "NORMANDY" -> "이동점령"; default -> "쟁탈전"; };
@@ -567,6 +637,7 @@ public final class LobbyManager {
         Entry e = PLAYERS.get(p.getUUID());
         if(e.team.equals(team))return;
         e.team = team;
+        TeamPoints.STATE.join(p.getUUID(),team);
         PLAYERS.values().forEach(entry -> entry.ready = false);
         if (team.equals("SPECTATOR")) { server.getScoreboard().removePlayerFromTeam(p.getScoreboardName()); p.setGameMode(GameType.SPECTATOR); }
         else {
@@ -625,11 +696,12 @@ public final class LobbyManager {
     }
     /** Starts with the current team entries regardless of ready flags; unassigned players watch as spectators. */
     private static void forceStart() {
+        if(escortScan!=null)throw new IllegalStateException("호위 경로를 확인 중입니다. 완료된 뒤 강제 시작을 다시 요청하세요.");
         if (!enabled || !phase.equals("LOBBY")) throw new IllegalStateException("열린 로비에서만 강제 시작할 수 있습니다.");
         if (selected.isEmpty()) throw new IllegalStateException("먼저 맵을 선택하세요.");
         if (PLAYERS.values().stream().noneMatch(e -> e.team.equals("ALPHA") || e.team.equals("BRAVO"))) throw new IllegalStateException("ALPHA 또는 BRAVO 참가자가 없습니다.");
         PLAYERS.values().stream().filter(e -> e.team.equals("UNASSIGNED")).forEach(e -> e.team = "SPECTATOR");
-        prepare(); broadcast(false);
+        prepare(true); broadcast(false);
     }
     private static boolean allReady() {
         return !selected.isEmpty() && LobbyRules.allReady(PLAYERS.values().stream().map(e -> new LobbyRules.Readiness(e.team, e.ready)).toList());
@@ -642,21 +714,31 @@ public final class LobbyManager {
         return level;
     }
     private static void prepare() {
-        activeMap = files.maps().stream().filter(m -> m.id().equals(selected)).findFirst().orElseThrow();
+        prepare(false);
+    }
+    private static void prepare(boolean forced) {
+        if(escortScan!=null)return;
+        var arena=files.maps().stream().filter(m->m.id().equals(selected)).findFirst().orElseThrow();
         DeathmatchRules deathmatch=selectedMode.equals("DEATHMATCH")?options().game().deathmatch(options().deathmatch()):null;
-        activeMode=selectedMode;
-        activeMap=options().game().apply(modeArena(activeMap,selectedMode,options().game()),selectedMode);
-        level(activeMap);
-        if(activeMap.propHunt()!=null)PropHuntMatch.validate(server,activeMap,catalog());
-        if(activeMap.escort()!=null)EscortMatch.validate(server,activeMap);
+        arena=options().game().apply(modeArena(arena,selectedMode,options().game()),selectedMode);
+        level(arena);
+        if(arena.propHunt()!=null)PropHuntMatch.validate(server,arena,catalog());
         if(LobbyRules.bots(selectedMode))BotManager.validate(catalog());
+        if(arena.escort()!=null){
+            var prepared=arena;
+            scanEscort(arena,()->forced?PLAYERS.values().stream().anyMatch(e->e.team.equals("ALPHA")||e.team.equals("BRAVO")):allReady(),
+                    route->prepareReady(prepared,deathmatch,route));
+        }else prepareReady(arena,deathmatch,null);
+    }
+    private static void prepareReady(ArenaMap arena,DeathmatchRules deathmatch,EscortRoute route){
+        activeMode=selectedMode;activeMap=arena;
         handicap();
         var choices=allocateLoadouts();
         choices.forEach((id,choice)->{var e=PLAYERS.get(id);e.primary=choice[0];e.secondary=choice[1];});
         phase = "PREPARING"; deadline = server.getTickCount() + preparationSeconds(activeMap)*20;
         GadgetManager.clearAll(server);
         CombatGadgets.reset(server);
-        MatchManager.prepare(server, activeMap, deathmatch);
+        MatchManager.prepare(server, activeMap, deathmatch,route);
         hooks(activeMap.onPrepare());
         for (var p : server.getPlayerList().getPlayers()) {
             Entry e = PLAYERS.get(p.getUUID()); if (e == null) continue;
@@ -823,8 +905,60 @@ public final class LobbyManager {
         var bounds = p.getBoundingBox();
         return area.contains(bounds.minX, bounds.minY, bounds.minZ) && area.contains(bounds.maxX, bounds.maxY, bounds.maxZ);
     }
+    private record SpawnRegion(ArenaMap.Area area,ArenaMap.Spawn spawn){
+        boolean contains(net.minecraft.world.entity.LivingEntity body){
+            if(area==null)return body.distanceToSqr(spawn.x(),spawn.y(),spawn.z())<=16;
+            var box=body.getBoundingBox();
+            return box.intersects(new net.minecraft.world.phys.AABB(area.minX(),area.minY(),area.minZ(),area.maxX(),area.maxY(),area.maxZ()));
+        }
+    }
+    private static Map<String,SpawnRegion> currentSpawnRegions(){
+        if(activeMap==null||!(phase.equals("PREPARING")||phase.equals("RUNNING"))
+                ||MatchManager.freeForAll()!=null||MatchManager.realPropHunt()!=null)return Map.of();
+        var result=new HashMap<String,SpawnRegion>();
+        for(String team:List.of("ALPHA","BRAVO")){
+            var spawn=BotMovement.homeSpawn(activeMap,team);
+            var area=BotMovement.homeRoom(activeMap,team);
+            if(phase.equals("RUNNING")&&team.equals("BRAVO")&&activeMap.normandy()!=null){spawn=MatchManager.attackSpawn();area=null;}
+            if(spawn!=null)result.put(team,new SpawnRegion(area,spawn));
+        }
+        return result;
+    }
+    private static final Map<UUID,Integer> SPAWN_CHANGED_NOTICE=new HashMap<>();
+    /** A newly claimed enemy base must never trap bodies already standing in it. */
+    private static void relocateChangedSpawns(Map<String,SpawnRegion> before){
+        var after=currentSpawnRegions();if(before.isEmpty()||after.isEmpty()||before.equals(after))return;
+        var world=level(activeMap);
+        var bodies=new ArrayList<net.minecraft.world.entity.LivingEntity>(world.players());bodies.addAll(BotManager.entities());
+        for(var body:bodies){
+            if(body.level()!=world||!body.isAlive()||body.isSpectator()||respawning(body.getUUID()))continue;
+            String team=BotManager.side(body);if(!team.equals("ALPHA")&&!team.equals("BRAVO"))continue;
+            String enemy=team.equals("ALPHA")?"BRAVO":"ALPHA";
+            var old=before.get(enemy);var next=after.get(enemy);var home=after.get(team);
+            if(old==null||next==null||home==null||old.equals(next)||!next.contains(body)||old.contains(body))continue;
+            body.stopRiding();body.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);body.fallDistance=0;
+            var spawn=home.spawn();
+            if(body instanceof ServerPlayer player){
+                player.teleportTo(world,spawn.x(),spawn.y(),spawn.z(),spawn.yaw(),spawn.pitch());
+                SPAWN_CHANGED_NOTICE.put(player.getUUID(),server.getTickCount()+60);
+            }else if(body instanceof BotEntity bot){
+                bot.getNavigation().stop();bot.teleportTo(spawn.x(),spawn.y(),spawn.z());
+                bot.setYRot(spawn.yaw());bot.setYHeadRot(spawn.yaw());bot.setXRot(spawn.pitch());
+                bot.hasImpulse=true;bot.hurtMarked=true;
+            }
+        }
+    }
+    private static void spawnChangedNotices(int now){
+        if(!phase.equals("RUNNING")&&!phase.equals("PREPARING")){SPAWN_CHANGED_NOTICE.clear();return;}
+        SPAWN_CHANGED_NOTICE.entrySet().removeIf(e->e.getValue()<=now||server.getPlayerList().getPlayer(e.getKey())==null);
+        for(var id:SPAWN_CHANGED_NOTICE.keySet()){
+            var p=server.getPlayerList().getPlayer(id);
+            p.displayClientMessage(Component.literal("이 지역이 상대팀 스폰 위치로 변경되어 아군의 현재 스폰 위치로 이동했습니다."),true);
+        }
+    }
     @SubscribeEvent public static void tick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || server == null) return;
+        tickEscortScan();
         int now = server.getTickCount();
         tickRespawns(now);
         if(activeMap!=null&&(phase.equals("PREPARING")||phase.equals("RUNNING"))){
@@ -856,7 +990,12 @@ public final class LobbyManager {
                 broadcast(false);
             }
         }
-        if (phase.equals("PREPARING") || phase.equals("RUNNING")) MatchManager.tick(Math.max(0,(deadline-now+19)/20));
+        if (phase.equals("PREPARING") || phase.equals("RUNNING")) {
+            var previousSpawns=currentSpawnRegions();
+            MatchManager.tick(Math.max(0,(deadline-now+19)/20));
+            relocateChangedSpawns(previousSpawns);
+        }
+        spawnChangedNotices(now);
         if (now % 4 == 0) {
             for (var p : server.getPlayerList().getPlayers()) {
                 equipment(p, false);
@@ -932,6 +1071,7 @@ public final class LobbyManager {
         if(slot==40) SecondaryRuntime.configure(p,stack,weapon);
         if(slot==0) LoadoutAttributes.apply(p,weapon);
         p.getInventory().setItem(slot, stack);
+        if (slot == p.getInventory().selected) CombatRules.refreshGunCache(p);
         if (!remember) LoadoutSlots.preserve(p,displaced);
         CompoundBow.syncAmmo(p);
         p.inventoryMenu.broadcastChanges();
@@ -1020,12 +1160,14 @@ public final class LobbyManager {
     }
     private static Loadouts.Weapon availableWeapon(ServerPlayer p,String team,boolean primary,String wanted){
         var weapons=primary?catalog().primary():catalog().secondary();
-        String selected=LobbyRules.preferredOrRandom(weapons.stream().map(Loadouts.Weapon::id).filter(id->!teamWeaponTaken(p.getUUID(),team,primary,id)).toList(),wanted,java.util.concurrent.ThreadLocalRandom.current());
+        // A 히든 weapon stays only when it is the player's own (random) pick; it is never the stand-in for a taken one.
+        String selected=LobbyRules.preferredOrRandom(weapons.stream().filter(w->!w.hidden()||w.id().equals(wanted)).map(Loadouts.Weapon::id).filter(id->!teamWeaponTaken(p.getUUID(),team,primary,id)).toList(),wanted,java.util.concurrent.ThreadLocalRandom.current());
         return weapons.stream().filter(w->w.id().equals(selected)).findFirst().orElseThrow();
     }
     private static void choosePresetWeapon(ServerPlayer p,boolean primary,String wanted)throws java.io.IOException{
         loadouts=Loadouts.load();var weapons=primary?catalog().primary():catalog().secondary();
-        String selected=LobbyRules.preferredOrRandom(weapons.stream().map(Loadouts.Weapon::id).filter(id->!weaponTaken(p.getUUID(),primary,id)).toList(),wanted,java.util.concurrent.ThreadLocalRandom.current());
+        // Presets never hold 히든 weapons: a saved one is replaced like a taken one.
+        String selected=LobbyRules.preferredOrRandom(weapons.stream().filter(w->!w.hidden()).map(Loadouts.Weapon::id).filter(id->!weaponTaken(p.getUUID(),primary,id)).toList(),wanted,java.util.concurrent.ThreadLocalRandom.current());
         chooseWeapon(p,primary?"primary":"secondary",selected);
         notifyReplacement(p,primary,wanted,selected);
     }
@@ -1211,10 +1353,10 @@ public final class LobbyManager {
     }
     private static void broadcast(boolean show) { if (server != null) for (var p : server.getPlayerList().getPlayers()) send(p, show); }
     /** Refresh every open lobby immediately; editing bot participation never triggers a match start. */
-    static void botChanged(){if(phase.equals("LOBBY"))PLAYERS.values().forEach(e->e.ready=false);broadcast(false);}
+    static void botChanged(){if(phase.equals("LOBBY"))PLAYERS.values().forEach(e->e.ready=false);broadcast(false);BotManager.broadcastProfiles();}
     /** The weapons on offer in the selected mode: the whole catalog, or under 근접전 only the melee primaries. */
     private static Loadouts catalog(){return catalog(loadouts);}
-    static Loadouts catalog(Loadouts all){return all!=null&&options().game().meleeWeapons(selectedMode)?all.melee():all;}
+    static Loadouts catalog(Loadouts all){all=WeaponToggles.filter(all);return all!=null&&options().game().meleeWeapons(selectedMode)?all.melee():all;}
     public static TeamOptions options() { return files == null ? TeamOptions.defaults() : files.options(); }
     public static boolean respawning(UUID id) { return RESPAWNING.containsKey(id); }
     static boolean beginRespawn(ServerPlayer victim, net.minecraft.world.entity.LivingEntity killer) {
@@ -1229,6 +1371,8 @@ public final class LobbyManager {
         // Void deaths would otherwise leave the camera below the world.
         Vec3 spot=self?new Vec3(victim.getX(),Math.max(victim.getY(),victim.level().getMinBuildHeight()+2),victim.getZ()):null;
         RESPAWNING.put(victim.getUUID(),new Respawning(server.getTickCount()+duration,duration,killer==null?null:killer.getUUID(),victim.level().dimension(),spot));
+        ToeWeapon.reset(victim);
+        DarkMoon.reset(victim);
         victim.setHealth(victim.getMaxHealth()); victim.removeAllEffects();Bleeding.clear(victim); victim.clearFire(); victim.fallDistance=0;
         victim.setGameMode(GameType.SPECTATOR);
         if(killer!=null&&killer!=victim&&killer.isAlive()&&!killer.isSpectator()&&killer.level()==victim.level()) victim.setCamera(killer);

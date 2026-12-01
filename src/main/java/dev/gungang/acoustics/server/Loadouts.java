@@ -75,6 +75,9 @@ public record Loadouts(List<Weapon> primary, List<Weapon> secondary, Weapon slot
         public Weapon(String id,String itemNbt,String name,String description,Specs specs,String usage,String category,Double maxHealth,Double movementSpeed,Double cooldownSeconds) {
             this(id,itemNbt,name,description,specs,usage,category,maxHealth,movementSpeed,cooldownSeconds,"");
         }
+        /** Category of weapons listed (last) on the loadout screen but only issued at random: never chosen directly. */
+        public static final String HIDDEN="히든";
+        public boolean hidden() {return HIDDEN.equals(category);}
         public boolean commandOnly() {return (itemNbt.isBlank()||itemNbt.strip().equals("{}"))&&!command.isBlank();}
         public Weapon(String id,String itemNbt,String name,String description,Specs specs,String usage,String category) {
             this(id,itemNbt,name,description,specs,usage,category,null,null,null);
@@ -93,6 +96,7 @@ public record Loadouts(List<Weapon> primary, List<Weapon> secondary, Weapon slot
                 if (stack.isEmpty() || stack.getCount() < 1 || stack.getCount() > stack.getMaxStackSize()) throw new IllegalArgumentException("Invalid item stack: " + id);
                 stack.setHoverName(Component.literal(name));
                 stack.getOrCreateTag().putString("GunGangLearningWeaponId",id);
+                if (AcidSprayer.is(stack)) stack.getOrCreateTag().putInt("GunCurrentAmmoCount",ExtraGadgetConfig.acidSprayer.magazine());
                 return stack;
             } catch (com.mojang.brigadier.exceptions.CommandSyntaxException failure) {
                 throw new IllegalArgumentException("Invalid SNBT for " + id, failure);
@@ -115,11 +119,11 @@ public record Loadouts(List<Weapon> primary, List<Weapon> secondary, Weapon slot
         public Weapon view() { return new Weapon(id, "", name, description, specs, usage, category,maxHealth,movementSpeed,cooldownSeconds,"",false,releaseDate,stats,null,null,nameEn); }
     }
     /** 근접전 primaries, in this order; 88 karambit comes over from the secondaries. */
-    static final List<String> MELEE_PRIMARY=List.of("16","28","29"),MELEE_FROM_SECONDARY=List.of("88");
+    static final List<String> MELEE_PRIMARY=List.of("16","28","29","40"),MELEE_FROM_SECONDARY=List.of("88");
     /** Secondary category left out of 근접전 (e.g. 82 laser pistol). */
     static final String PISTOL_CATEGORY="권총";
     /**
-     * The catalog for 근접전: primaries 16 sledgehammer, 28 rapier, 29 katana and 88 karambit, which only here is a
+     * The catalog for 근접전: primaries 16 sledgehammer, 28 rapier, 29 katana, 40 dark moon and 88 karambit, which only here is a
      * primary (health 85, speed 135%) and so leaves the secondaries. Pistols ({@link #PISTOL_CATEGORY}) are not
      * offered as secondaries. Unchanged when none of the melee primaries is configured.
      */
@@ -156,6 +160,11 @@ public record Loadouts(List<Weapon> primary, List<Weapon> secondary, Weapon slot
         BombEquipment.load(directory.resolve("sub_weapons"));
         M95.ensureLoadout(directory.resolve("weapons"));
         OrdnanceLoadouts.migrateBalanceDescriptions(directory.resolve("sub_weapons"));
+        LoadoutRetirements.migrate(directory);
+        ToeWeapon.ensureLoadout(directory.resolve("weapons"));
+        DarkMoonLoadout.ensure(directory.resolve("weapons"));
+        // After the retirements: the 38 magic book used to hold 37.
+        DefaultWeapons.ensure(directory.resolve("weapons"),"37","37_glue-gun.json");
         Loadouts result = new Loadouts(readCategory(directory.resolve("weapons")), readCategory(directory.resolve("sub_weapons")),
                 Files.exists(slot9) ? ServerFiles.GSON.fromJson(read(slot9, 65536), Weapon.class) : null);
         validate(result);
@@ -190,7 +199,7 @@ public record Loadouts(List<Weapon> primary, List<Weapon> secondary, Weapon slot
     private static void ensureOrdnance(Path directory)throws java.io.IOException {
         var existing=readCategory(directory);
         for(var weapon:OrdnanceLoadouts.defaults()) {
-            String item=switch(weapon.id()) {case "75"->"command_flag";case "76"->"void_anchor";case "77"->"air_assault";case "79"->"arrow_grenade";case "90"->"turret";case "81"->"molotov";case "87"->"orbital_strike";case "89"->"bear_trap";case "80"->"hand_axe";case "92"->"life_support";case "74"->"hermes_boots";default->"jetpack";};
+            String item=switch(weapon.id()) {case "75"->"command_flag";case "76"->"void_anchor";case "77"->"air_assault";case "79"->"arrow_grenade";case "90"->"turret";case "81"->"molotov";case "87"->"orbital_strike";case "73"->"perimeter_barrage";case "89"->"bear_trap";case "80"->"hand_axe";case "92"->"life_support";case "74"->"hermes_boots";default->"jetpack";};
             if(existing.stream().noneMatch(w->w.id().equals(weapon.id())||w.itemNbt().contains("gungang:"+item)))
                 ConfigLayout.writeNew(directory.resolve(weapon.id()+"_"+item+".json"),ServerFiles.GSON.toJson(weapon));
         }
@@ -204,10 +213,22 @@ public record Loadouts(List<Weapon> primary, List<Weapon> secondary, Weapon slot
             var paths = files.filter(p -> Files.isRegularFile(p) && p.getFileName().toString().endsWith(".json")).sorted().toList();
             if (paths.isEmpty() || paths.size() > 64) throw new java.io.IOException("Configure 1–64 weapon JSON files: " + directory);
             List<Weapon> weapons = new ArrayList<>();
+            boolean primary = directory.getFileName().toString().equals("weapons");
+            Set<String> ids = new HashSet<>();
             for (Path file : paths) {
-                Weapon weapon = ServerFiles.GSON.fromJson(read(file,65536), Weapon.class);
-                if (weapon == null) throw new java.io.IOException("Empty weapon: " + file);
-                weapons.add(directory.getFileName().toString().equals("sub_weapons")?OrdnanceLoadouts.upgradePlaceholder(weapon):weapon);
+                // One broken weapon file is skipped (and logged), not allowed to take every other weapon down with it.
+                try {
+                    Weapon weapon = ServerFiles.GSON.fromJson(read(file,65536), Weapon.class);
+                    if (weapon == null) throw new IllegalArgumentException("Empty weapon");
+                    if (!primary) weapon = OrdnanceLoadouts.upgradePlaceholder(weapon);
+                    weapon.validate(primary);
+                    if (!ids.add(weapon.id)) throw new IllegalArgumentException("Duplicate weapon id: " + weapon.id);
+                    weapons.add(weapon);
+                } catch (RuntimeException invalid) {
+                    String reason = invalid.getMessage() == null ? invalid.getClass().getSimpleName() : invalid.getMessage();
+                    if (invalid.getCause() != null && invalid.getCause().getMessage() != null) reason += " (" + invalid.getCause().getMessage() + ")";
+                    com.mojang.logging.LogUtils.getLogger().error("[GunGang] Skipped weapon file {}: {}", file, reason);
+                }
             }
             return List.copyOf(weapons);
         }

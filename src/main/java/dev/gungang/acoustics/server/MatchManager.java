@@ -15,6 +15,10 @@ import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid = GungangAcoustics.ID)
 public final class MatchManager {
+    private record Payload(MatchSnapshot snapshot,GungangNetwork.Match packet){}
+    private static final Map<String,Payload> PAYLOADS=new HashMap<>();
+    // Player objects distinguish reconnects and respawns, which must receive a fresh initial snapshot.
+    private static final Map<ServerPlayer,Payload> SENT=new WeakHashMap<>();
     private static MinecraftServer server;
     private static ArenaMap map;
     private static MatchLedger ledger;
@@ -69,13 +73,24 @@ public final class MatchManager {
     private static boolean running;
     private static int ticks;
     private static final CaptureFloor floor = new CaptureFloor();
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void tickCaptureFloor(net.minecraftforge.event.TickEvent.ServerTickEvent event){
+        if(event.phase==net.minecraftforge.event.TickEvent.Phase.END)floor.tick();
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void restoreCaptureFloor(net.minecraftforge.event.server.ServerStoppingEvent event){floor.shutdown();}
     private static final CapturePresence presence = new CapturePresence();
     public static void prepare(MinecraftServer s, ArenaMap arena, DeathmatchRules teamDeathmatch) {
+        if(arena.escort()!=null)throw new IllegalArgumentException("호위 경로 검사를 완료한 뒤 준비해야 합니다.");
+        prepare(s,arena,teamDeathmatch,null);
+    }
+    static void prepare(MinecraftServer s,ArenaMap arena,DeathmatchRules teamDeathmatch,EscortRoute escortRoute){
+        if(arena.escort()!=null)EscortMatch.validate(arena,Objects.requireNonNull(escortRoute));
+        PAYLOADS.clear();SENT.clear();
         learningMatch++;
         TeamPoints.clear(s);
         PropHuntMatch.endTest();
         BombDrops.clear(s);
-        var escortRoute=arena.escort()==null?null:EscortMatch.validate(s,arena);
         // Before EscortMatch records its own marker flags, so its close restores to the hidden state first.
         EscortTracks.hideMarkers(s);
         // Every mode starts with escort spawn gates off; only an EscortMatch turns its stage on.
@@ -209,14 +224,27 @@ public final class MatchManager {
         level.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,c.x(),c.y()+2,c.z(),12,0.1,2,0.1,0);
     }
     private static void send(MatchSnapshot value) {
-        if(value.bomb()==null){var packet=new GungangNetwork.Match(ServerFiles.GSON.toJson(value)); for(var p:server.getPlayerList().getPlayers())GungangNetwork.send(p,packet);return;}
         // Minimap positions are team-only, so each team (and everyone else) gets its own copy.
-        var packets=new HashMap<String,GungangNetwork.Match>();
+        var packets=new HashMap<String,Payload>();
         for(var p:server.getPlayerList().getPlayers()){
-            String team=LobbyManager.team(p.getUUID());if(!team.equals("ALPHA")&&!team.equals("BRAVO"))team="";
-            GungangNetwork.send(p,packets.computeIfAbsent(team,t->new GungangNetwork.Match(ServerFiles.GSON.toJson(value.withBomb(value.bomb().forTeam(t))))));
+            if(!GungangNetwork.installed(p))continue;
+            String team=value.bomb()==null?"":LobbyManager.team(p.getUUID());
+            if(!team.equals("ALPHA")&&!team.equals("BRAVO"))team="";
+            var payload=packets.computeIfAbsent(team,t->{
+                var snapshot=value.bomb()==null?value:value.withBomb(value.bomb().forTeam(t));
+                var cached=PAYLOADS.get(t);
+                if(cached==null||!cached.snapshot().equals(snapshot)){
+                    cached=new Payload(snapshot,new GungangNetwork.Match(ServerFiles.GSON.toJson(snapshot)));
+                    PAYLOADS.put(t,cached);
+                }
+                return cached;
+            });
+            if(SENT.get(p)!=payload){GungangNetwork.send(p,payload.packet());SENT.put(p,payload);}
         }
+        PAYLOADS.keySet().retainAll(packets.keySet());
+        SENT.keySet().retainAll(server.getPlayerList().getPlayers());
     }
+    @SubscribeEvent public static void clearSnapshotCache(net.minecraftforge.event.server.ServerStoppedEvent event){PAYLOADS.clear();SENT.clear();floor.clear();}
     public static void end(String winner) {
         TeamPoints.clear(server);
         BombDrops.clear(server);

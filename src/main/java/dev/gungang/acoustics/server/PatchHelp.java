@@ -22,9 +22,41 @@ public final class PatchHelp {
     private static void item(String field, String text) { ITEM.put(field, text); }
     /** Help of one item setting's field, when the generic one would mislead. */
     private static void item(String setting, String field, String text) { ITEM_OF.put(setting + "." + field, text); }
+    static {
+        item("glue_gun", "magazine", "용도: 글루건 장탄수. 발사마다 1발씩 줄고, R(TaCZ 재장전 키)이나 빈 탄창으로 쏘면 재장전합니다.");
+        item("glue_gun", "reloadSeconds", "용도: 재장전(글루건 스틱 교체) 시간(초). 다른 무기로 바꾸면 취소됩니다.");
+        item("glue_gun", "roundsPerMinute", "용도: 좌클릭을 누르고 있을 때 분당 발사 수(RPM).\n산출식: 발사 간격(틱) = 1200 / RPM을 반올림 (171 RPM = 7틱 = 0.35초)");
+        item("glue_gun", "directDamage", "용도: 탄환이 적에게 직접 맞았을 때의 피해. 직격은 적에게만 들어가며 사용자·아군은 통과합니다.");
+        item("glue_gun", "projectileSpeed", "용도: 탄환 비행 속도(블록/틱, 20틱 = 1초).\n산출식: 초당 비행 거리 = 속도 × 20");
+        item("glue_gun", "projectileGravity", "용도: 탄환이 매 틱 아래로 떨어지는 정도. 0이면 직선으로 날아갑니다.");
+        item("glue_gun", "spreadDegrees", "용도: 줌 없이 쏠 때 탄환이 조준점에서 벗어나는 최대 각도(°). 이 각도의 원뿔 안에서 무작위로 날아갑니다. 0이면 조준점으로 정확히 날아갑니다.");
+        item("glue_gun", "zoomSpreadDegrees", "용도: 우클릭 줌 중에 쏠 때의 최대 탄 퍼짐(°). 줌 상태는 발사할 때 클라이언트가 함께 보냅니다.");
+        item("glue_gun", "range", "용도: 탄환 사거리(블록). 이 거리 안에서 아무것도 맞히지 못한 탄환은 장판 없이 사라집니다.");
+        item("glue_gun", "poolRadius", "용도: 글루 장판 반경(블록). 발이 이 원 안에 있으면 장판을 밟은 것으로 봅니다.");
+        item("glue_gun", "poolSeconds", "용도: 글루 장판이 남아 있는 시간(초).");
+        item("glue_gun", "poolDamagePerSecond", "용도: 장판을 밟고 있는 동안의 초당 피해. 사용자·아군·적 모두 받으며, 장판이 겹쳐도 한 번만 받습니다.");
+        item("glue_gun", "damageIntervalSeconds", "용도: 장판 피해가 들어가는 간격(초).\n산출식: 회당 피해 = 초당 피해 × 간격. 간격을 바꿔도 DPS는 유지됩니다.");
+        item("glue_gun", "slowPercent", "용도: 장판을 밟은 동안 이동 속도 감소(%). 장판 위에서는 점프할 수 없습니다.");
+        item("glue_gun", "poolDropDistance", "용도: 탄환이 벽·천장·적에 맞아 터졌을 때 아래로 바닥을 찾는 최대 거리(블록). 이 안에 바닥이 없으면 장판이 생기지 않습니다.");
+        item("glue_gun", "zoomFovMultiplier", "용도: 우클릭 줌 시야 배율. 0.5면 시야각이 절반(2배 확대)이 됩니다.");
+        item("toe","initialLength","장착 시 가시 길이. 이동 경로를 따라 유지됩니다.");
+        item("toe","maximumLength","최대 길이. 서버 부하를 제한하기 위해 100블록까지 설정할 수 있습니다.");
+        item("toe","criticalLength","꼬리 끝에서부터 크리티컬 피해와 2번 색상을 적용하는 길이.");
+        item("toe","growthSeconds","이 시간이 지날 때마다 가시 길이가 1블록 증가합니다.");
+        item("toe","damagePerSecond","시작 길이에서의 일반 구간 DPS. 아군과 자신도 피해를 받으며 쌍수도검 방어를 무시합니다.");
+        item("toe","damagePerSecondPerLength","시작 길이보다 1블록 길어질 때마다 늘어나는 일반 구간 DPS.");
+        item("toe","criticalMultiplier","끝부분 DPS = 일반 구간 DPS × 이 배수. 여러 가시에 겹치면 가장 높은 피해만 적용됩니다.");
+        item("toe","sprintLengthPerSecond","좌클릭을 누르는 동안 초당 소모하는 가시 길이. 시작 길이에 닿으면 강제로 멈춥니다.");
+        item("toe","sprintMovementSpeed","좌클릭 중 이동 속도 (%).");
+        item("toe","sprintCooldownSeconds","좌클릭을 멈춘 뒤 다시 쓸 수 있을 때까지의 쿨타임.");
+        item("toe","damageIntervalSeconds","회당 피해 = 초당 피해 × 실제 틱 간격 / 20. 간격을 바꿔도 DPS는 유지됩니다.");
+        item("toe","stationaryGraceSeconds","이동 중 바로 발밑의 가시만 자신 피해를 유예합니다. 정지 후 이 시간이 지나면 피해를 받습니다.");
+        item("toe","jumpHeight","중력과 공기 저항을 반영한 점프 정점 높이.");
+        item("toe","spikeWidth","입체 가시와 피격 영역의 폭.");item("toe","spikeHeight","입체 가시와 피격 영역의 높이.");
+    }
 
     static {
-        gear("windStrength", "송풍기 바람 세기. 기본 1, 0~100 사이를 0.01 단위로 입력합니다.\n적중 방향으로 속도를 세기 × 0.1 블록/틱만큼 더하며, 대상마다 한 틱에 한 번 적용됩니다.\n위로 튕기는 넉백과 별개이며, 0이면 바람으로 밀지 않습니다.");
+        gear("windStrength", "송풍기 바람 세기. 기본 1, 0~100 사이를 0.01 단위로 입력합니다.\n좌클릭 바람 영역(원뿔) 안의 대상에게 매 틱 조준 방향으로 세기 × 0.1 블록/틱의 가속을 주며, 조준 방향 속도가 바람 최대 속도(windMaxSpeed)에 닿으면 더 가속하지 않습니다.\n0이면 바람으로 밀지 않습니다.");
         tacz("heat.max", "용도: 과열되기까지 쌓을 수 있는 열의 최대치. 열이 이 값에 닿으면 과열되어 '과열 잠금' 시간 동안 사격할 수 없습니다.\n산출식(추정): 과열까지 발사 수 ≈ 과열 한도 / 발당 발열량");
         tacz("heat.per_shot", "용도: 한 발 쏠 때마다 쌓이는 열. 0이면 과열되지 않습니다.\n산출식(추정): 과열까지 발사 수 ≈ 과열 한도 / 발당 발열량, 과열까지 시간 ≈ 발사 수 × 60 / RPM 초");
         tacz("heat.cooling_multiplier", "용도: 열이 식는 속도 배수. 클수록 빨리 식습니다 (1 = 기본).");
@@ -48,7 +80,7 @@ public final class PatchHelp {
                 + "작동: 일렬로 선 적을 이 수만큼 차례로 맞히며, 대상마다 같은 피해가 들어갑니다(추정: 관통으로 피해가 줄지 않음).");
         tacz("bullet.knockback", "용도: 탄환에 맞은 대상을 쏜 사람 반대쪽으로 밀어내는 세기 (0.01 단위, 0 = 넉백 없음).\n"
                 + "작동: 피해가 들어갈 때 함께 밀립니다. 넉백 저항이 있으면 그만큼 줄어듭니다.\n"
-                + "송풍기·넉백 샷건처럼 아군도 미는 총은 GunGang이 직접 밀어냅니다. 송풍기는 대상마다 틱(0.05초)당 한 번만 밀려 탄환 수와 무관합니다.\n"
+                + "넉백 샷건은 GunGang이 틱 끝에 직접 밀어내며(아군 포함), 송풍기는 탄환 대신 원뿔 바람 영역으로 밀어 이 값과 무관합니다.\n"
                 + "산출식(추정): 순간 속도 ≈ 세기 블록/틱 (0.4 = 맨손 타격 정도). 계속 맞으면 속도 = 이전/2 + 세기 로 쌓여 최대 약 2배까지.");
         tacz("bullet.speed", "용도: 탄속 (초당 블록, 추정).\n"
                 + "작동: 높을수록 먼 표적에 빨리 닿아 리드(예측 사격)가 덜 필요합니다.\n"
@@ -188,6 +220,7 @@ public final class PatchHelp {
         item("rightClickDamage", "용도: 우클릭(강공격) 피해.");
         item("bleedDamagePerSecond", "용도: 출혈 상태의 초당 피해.\n산출식: 출혈 총 피해 = 초당 피해 × 출혈 시간");
         item("bleedSeconds", "용도: 출혈이 지속되는 시간(초).");
+        item("bear_trap", "damage", "용도: 적이 베어트랩을 밟는 순간 받는 피해. 이후 출혈 피해가 별도로 이어집니다. 기본값 49.");
         item("rootSeconds", "용도: 걸린 대상이 움직이지 못하는 시간(초).");
         item("slowSeconds", "용도: 속박이 풀린 뒤 이어지는 둔화 시간(초).");
         item("startDamage", "용도: 첫 1회 피해. 이후 콤보마다 '콤보마다 증가'만큼 커집니다.\n산출식: n번째 피해 = min(최대 피해, 첫 피해 + 증가 × (n − 1))");
@@ -235,6 +268,28 @@ public final class PatchHelp {
         item("health_regeneration", "delaySeconds", "용도: 마지막으로 피해를 받은 뒤 자연 재생이 시작되기까지의 시간(초).");
         item("health_regeneration", "intervalSeconds", "용도: 자연 재생 1회의 간격(초).\n산출식: 1회 회복 = 최대 체력 × 초당% / 100 × 간격");
         item("orbital_strike", "range", "용도: 폭격 위치를 지정할 수 있는 최대 거리(블록).");
+        item("acid_sprayer", "magazine", "용도: 산성가스분사기 탄창 크기이자 탄약 재생의 상한. R 재장전은 막혀 있고, 쉬는 동안 이 값까지 저절로 찹니다.\n※ TaCZ 총기 데이터의 탄창(ammo_amount)도 같은 값으로 맞춰야 HUD 표시가 일치합니다.");
+        item("acid_sprayer", "cloudRadius", "용도: 산성가스 구름의 반경(블록). 몸이 이 거리 안에 걸치면 피해를 받습니다.");
+        item("acid_sprayer", "cloudSeconds", "용도: 가스가 생긴 뒤 사라지기까지의 시간(초). 밀어내도 늘어나지 않습니다.");
+        item("acid_sprayer", "damage", "용도: 가스에 닿아 있는 동안 간격마다 받는 독 피해. 사용자·아군·적 모두 받습니다.\n산출식: 초당 피해 = 피해 / 피해 간격 (기본 3 / 0.2 = 15)");
+        item("acid_sprayer", "damageIntervalSeconds", "용도: 가스 피해가 들어가는 간격(초). 여러 구름에 동시에 닿아도 간격마다 한 번만 받습니다.");
+        item("acid_sprayer", "lingerPoisonSeconds", "용도: 가스에서 빠져나온 뒤 독 효과가 남는 시간(초). 0이면 독을 남기지 않습니다.");
+        item("acid_sprayer", "pushAmmoCost", "용도: 우클릭 밀어내기 1회에 쓰는 탄약 수. 남은 탄약이 이보다 적으면 쓸 수 없습니다.");
+        item("acid_sprayer", "pushRange", "용도: 우클릭으로 가스를 밀어내는 최대 거리(블록). 총구 앞에 새 가스를 만들고, 조준선 앞에 있는 가스들도 함께 이 거리까지 밀며, 벽에 막히면 그 앞에서 멈춥니다.");
+        item("acid_sprayer", "pushSeconds", "용도: 밀어낸 가스가 목표 지점까지 이동하는 데 걸리는 시간(초).");
+        item("acid_sprayer", "sprayDistance", "용도: 좌클릭을 누르면 0.1초마다 탄약 1을 써서 전방으로 가스를 분사합니다. 이 값은 가스 생성의 최소 눈앞 거리(블록)이며, 공간이 충분하면 가스 반경이 사용자 몸과 겹치지 않도록 거리를 늘립니다. 가까운 벽이 있으면 몸과 겹치더라도 벽 앞에 가스를 생성하며, 사용자도 피해를 받습니다.");
+        item("acid_sprayer", "regenDelaySeconds", "용도: 마지막으로 쏜 뒤 탄약이 다시 차기 시작하기까지의 시간(초).");
+        item("acid_sprayer", "regenIntervalSeconds", "용도: 재생이 시작된 뒤 탄약 1발이 차는 간격(초).\n산출식: 빈 탄창이 다 차는 시간 ≈ 재생 대기 + 탄창 × 간격 (기본 3 + 60 × 0.2 = 15초)");
+        item("perimeter_barrage", "radius", "용도: 지정 지점을 중심으로 미사일이 떨어지는 범위의 반경(블록). 빨간 연막 고리로 표시되고, 이 안의 사람들이 조준 대상입니다.");
+        item("perimeter_barrage", "delaySeconds", "용도: 빨간 연막탄이 떨어진 뒤 첫 일제 사격까지의 시간(초).");
+        item("perimeter_barrage", "durationSeconds", "용도: 포격이 이어지는 시간(초).\n산출식: 총 미사일 수 = (지속 시간 / 일제 사격 간격, 반올림) × 1회 미사일 수");
+        item("perimeter_barrage", "volleySize", "용도: 일제 사격마다 떨어지는 미사일 수. 범위 안에서 사람이 가장 많이 몰린 곳부터, 폭발 범위가 겹치지 않는 지점들을 노립니다(모자라면 가장 몰린 곳을 다시 노림).");
+        item("perimeter_barrage", "volleyIntervalSeconds", "용도: 일제 사격 사이 간격(초).");
+        item("perimeter_barrage", "damage", "용도: 미사일 1발이 폭발 범위 안에 주는 피해. 사용자·아군·적 모두 받으며, 폭발 지점과 몸 사이가 블록으로 막혀 있으면(엄폐) 받지 않습니다. 전역 폭발 배수가 플레이어·봇에게 추가로 곱해집니다.");
+        item("perimeter_barrage", "blastRadius", "용도: 미사일 1발의 폭발 반경(블록).");
+        item("perimeter_barrage", "flightSeconds", "용도: 조준 후 미사일이 떨어져 폭발하기까지의 시간(초). 이 사이에 움직이면 피할 수 있습니다. 미사일은 천장을 뚫고 떨어집니다.");
+        item("perimeter_barrage", "range", "용도: 포격 위치를 지정할 수 있는 최대 거리(블록).");
+        item("perimeter_barrage", "cooldownSeconds", "용도: 사용 후 다시 쓸 수 있을 때까지의 시간(초). 궤도폭격처럼 처음 장착할 때도 이 시간만큼 기다립니다(랜덤 무기 모드 제외).");
         item("orbital_strike", "delaySeconds", "용도: 위치를 확정한 뒤 폭격이 떨어지기까지의 시간(초).");
         item("hermes_boots", "dashDistance", "용도: 돌진 1회에 앞으로 이동하는 거리(블록). 벽에 닿으면 그 자리에서 멈춥니다.");
         item("hermes_boots", "dashSeconds", "용도: 돌진에 걸리는 시간(초). 0.05초(1틱) 단위로 반올림됩니다.\n산출식: 돌진 속도(블록/초) = 돌진 거리 / 돌진 시간");
@@ -249,7 +304,9 @@ public final class PatchHelp {
         item("turret", "capacity", "용도: 포탑 탄약. 바닥나면 재장전 범위 안에서 채워야 합니다.\n산출식: 연속 사격 시간 = 탄약 × 사격 간격 / 20 초");
         item("acid_nozzle", "damage", "용도: 산성 분수 안에 있을 때 1회 피해.\n산출식: DPS = 피해 × 20 / 피해 간격(틱)");
         item("arc_thrower", "damage", "용도: 직격 대상의 피해. 주변 대상은 전격 피해를 따로 받습니다.");
-        item("wind_blower", "windRange", "용도: 좌클릭 송풍이 대상을 밀어내는 최대 거리(블록). 사용자와 대상 사이 거리가 이보다 멀면 바람이 닿아도 밀리지 않습니다.\n0이면 좌클릭 송풍으로 밀지 않습니다.");
+        item("wind_blower", "windRange", "용도: 좌클릭 송풍의 원뿔 바람 영역 길이(블록). 사용자 눈에서 조준 방향으로 이 거리까지 바람이 닿으며, 벽 뒤에는 닿지 않습니다.\n0이면 좌클릭 송풍으로 밀지 않습니다.");
+        item("wind_blower", "windConeAngle", "용도: 원뿔 바람 영역이 조준선에서 벌어지는 각도(°, 반각). 0이면 조준선 위(폭 약 0.6블록)만 바람이 닿습니다.\n산출식: 거리 d에서 바람 반경 ≈ d × tan(각도) + 0.3 블록");
+        item("wind_blower", "windMaxSpeed", "용도: 바람이 대상을 밀어주는 최대 속도(블록/틱, 20배하면 블록/초). 바람 영역 안에서 조준 방향 속도가 이 값보다 느리면 매 틱 바람 세기 × 0.1만큼 가속합니다.\n0이면 좌클릭 송풍으로 밀지 않습니다.");
         item("wind_blower", "cannonAmmoCost", "용도: 우클릭 공기대포 1회에 쓰는 탄약 수. 탄창에 이보다 적게 남았으면 발사되지 않습니다.");
         item("wind_blower", "cannonDamage", "용도: 공기대포에 맞은 대상마다 들어가는 피해. 아군에게는 피해가 들어가지 않지만 밀리기는 합니다.\n산출식: 피해 = 공기대포 피해 × 전투자극제 배수");
         item("wind_blower", "cannonKnockbackMultiplier", "용도: 공기대포에 맞은 대상의 넉백 배수 (일반 타격 넉백 0.4 기준).\n산출식: 넉백 세기 = 0.4 × 배수 × (1 − 넉백 저항). 쏜 방향으로 밀립니다.");

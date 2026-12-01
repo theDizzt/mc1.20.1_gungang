@@ -1,6 +1,7 @@
 {
   "item.gungang.command_flag": "Command Flag",
   "entity.gungang_acoustics.command_flag": "Command Flag",
+  "entity.gungang_acoustics.perimeter_barrage": "Perimeter Barrage",
   "effect.gungang.acid_poison": "Acid Poison",
   "effect.gungang.bleeding": "Bleeding",
   "block.gungang.war_table": "War Table",
@@ -13,6 +14,7 @@
   "item.gungang.shield": "Shield",
   "item.gungang.molotov": "Molotov Cocktail",
   "item.gungang.orbital_strike": "Orbital Strike",
+  "item.gungang.perimeter_barrage": "Perimeter Barrage",
   "item.gungang.life_support": "Life Support",
   "item.gungang.jetpack": "Jetpack",
   "item.gungang.hermes_boots": "Hermes' Boots",
@@ -22,6 +24,7 @@
   "item.gungang.turret": "Turret",
   "item.gungang.rapier": "Rapier",
   "item.gungang.shuriken": "Shuriken",
+  "item.gungang.magic_book": "Magic Book Vol. 69",
   "item.gungang.secret_wand": "Secret Wand",
   "entity.gungang_acoustics.turret": "Turret",
   "death.attack.gungang.turret": "%1$s was shot by %2$s's turret",
@@ -67,5 +70,12 @@
   "block.gungang.unpleasant_photo": "Unpleasant Photo",
   "block.gungang.combat_unit": "Autonomous Combat Unit",
   "block.gungang.shadow": "Shadow",
-  "block.gungang.command_flag_block": "Command Flag"
+  "block.gungang.command_flag_block": "Command Flag",
+  "item.gungang.toe": "Avatar of the End: Toe",
+  "item.gungang.glue_gun": "Glue Gun",
+  "effect.gungang.glued": "Glued",
+  "entity.gungang_acoustics.glue_shot": "Glue Round",
+  "entity.gungang_acoustics.glue_pool": "Glue Pool",
+  "item.gungang.dark_moon": "Dark Moon Greatsword",
+  "subtitles.gungang.dark_moon_wave": "Moonlight blade surges"
 }

@@ -21,7 +21,7 @@ public final class ProgressionService {
     private static final Set<String> FIELDS=Set.of("xp","matches","wins","kills","deaths","damage","playSeconds");
     /** Opens player-db.json on its own so a broken weapon/map/xp config cannot leave every player without records. */
     public static void open() throws java.io.IOException {
-        if(database==null)database=new PlayerDatabase(ServerFiles.root().resolve("player-db.json"));
+        if(database==null)database=PlayerDatabase.background(ServerFiles.root().resolve("player-db.json"));
     }
     public static void configure(MinecraftServer server) throws java.io.IOException {
         open();
@@ -45,9 +45,15 @@ public final class ProgressionService {
         if(database==null||server==null)return;
         Map<String,Integer> levels=new HashMap<>();
         for(var p:server.getPlayerList().getPlayers())levels.put(p.getUUID().toString(),table.progress(record(p).experience()).level());
-        for(int slot=0;slot<BotManager.MAX;slot++){var id=BotDatabase.id(slot);levels.put(id.toString(),table.progress(BotManager.experience(id)).level());}
+        for(int slot=0;slot<BotManager.PROFILES;slot++){var id=BotDatabase.id(slot);levels.put(id.toString(),table.progress(BotManager.experience(id)).level());}
         String json=ServerFiles.GSON.toJson(levels);
         for(var p:server.getPlayerList().getPlayers())GungangNetwork.send(p,new GungangNetwork.Levels(json));
+    }
+    /** Every stored player record by lower-case UUID (empty when the DB is unavailable): names for saved match results. */
+    static Map<String,PlayerRecord> records() {
+        if(database==null)return Map.of();
+        var map=new HashMap<String,PlayerRecord>();for(var r:database.all())map.put(r.id().toLowerCase(Locale.ROOT),r);
+        return map;
     }
     static PlayerRecord record(ServerPlayer player) {
         if(database==null)throw new IllegalStateException("플레이어 DB가 로드되지 않았습니다.");
@@ -77,10 +83,11 @@ public final class ProgressionService {
         }
     }
     @SubscribeEvent public static void displayName(PlayerEvent.NameFormat event) {
-        if(event.getEntity() instanceof ServerPlayer p&&database!=null)event.setDisplayname(Component.literal(name(p)));
+        // Chat, name tags and death messages: the nickname with its small 4-digit tag (PlayerTag).
+        if(event.getEntity() instanceof ServerPlayer p&&database!=null)event.setDisplayname(PlayerTag.named(name(p),record(p).tag()));
     }
     @SubscribeEvent public static void tabName(PlayerEvent.TabListNameFormat event) {
-        if(event.getEntity() instanceof ServerPlayer p&&database!=null)event.setDisplayName(Component.literal(name(p)));
+        if(event.getEntity() instanceof ServerPlayer p&&database!=null)event.setDisplayName(PlayerTag.named(name(p),record(p).tag()));
     }
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent event) {
         if(!(event.getEntity() instanceof ServerPlayer p)||database==null)return;
@@ -90,7 +97,20 @@ public final class ProgressionService {
         }
         catch(Exception e) {com.mojang.logging.LogUtils.getLogger().error("[GunGang] Player database login failed",e);}
     }
-    @SubscribeEvent public static void stopped(ServerStoppedEvent event) {database=null;table=XpTable.defaults();}
+    private static boolean saveFailureReported;
+    @SubscribeEvent public static void saving(net.minecraftforge.event.TickEvent.ServerTickEvent event){
+        if(event.phase!=net.minecraftforge.event.TickEvent.Phase.END||database==null||event.getServer().getTickCount()%20!=0)return;
+        boolean failed=database.saveFailure()!=null;
+        if(failed&&!saveFailureReported)for(var p:event.getServer().getPlayerList().getPlayers())if(p.hasPermissions(2))
+            p.sendSystemMessage(Component.literal("[GunGang] 플레이어 DB 저장에 실패해 재시도 중입니다. 서버 로그와 저장 공간을 확인하세요.").withStyle(net.minecraft.ChatFormatting.RED));
+        saveFailureReported=failed;
+    }
+    // Stopped runs after LobbyManager's stopping handler records the final match statistics.
+    @SubscribeEvent public static void stopped(ServerStoppedEvent event) {
+        try{if(database!=null)database.close();}
+        catch(java.io.IOException error){com.mojang.logging.LogUtils.getLogger().error("[GunGang] Final player database save failed",error);}
+        finally{database=null;table=XpTable.defaults();saveFailureReported=false;}
+    }
     public static void finish(MinecraftServer server,MatchSnapshot match) {
         if(database==null) {com.mojang.logging.LogUtils.getLogger().error("[GunGang] Player database unavailable; match statistics not saved");return;}
         try {
@@ -112,14 +132,22 @@ public final class ProgressionService {
     }
     private static void show(CommandSourceStack source,String target,boolean full) throws Exception {
         var row=resolve(source,target);var progress=table.progress(row.experience());
+        if(full&&source.getEntity() instanceof ServerPlayer viewer&&GungangNetwork.installed(viewer)){
+            var view=new StatsView(row.id(),row.displayName(),row.tag(),progress.level(),progress.current(),progress.required(),
+                    row.matches(),row.wins(),row.kills(),row.deaths(),row.damage(),row.playSeconds());
+            GungangNetwork.send(viewer,new GungangNetwork.PlayerStats(ServerFiles.GSON.toJson(view)));
+            return;
+        }
         String xp="Lv. "+progress.level()+" · 경험치 "+(progress.level()==91?"MAX":progress.current()+"/"+progress.required());
         String stats=full?String.format(Locale.ROOT,"\n통산 %d경기 · %d승 · %d킬 / %d데스 · 딜량 %.1f · 경기 플레이 %d시간 %d분 %d초",
                 row.matches(),row.wins(),row.kills(),row.deaths(),row.damage(),row.playSeconds()/3600,row.playSeconds()/60%60,row.playSeconds()%60):"";
         // Explicit queries must remain visible even when sendCommandFeedback is disabled.
-        var message=Component.literal(row.displayName()+" · "+xp+stats);
+        var message=Component.literal(row.displayName()).append(PlayerTag.component(row.tag())).append(Component.literal(" · "+xp+stats));
         if(source.getEntity() instanceof ServerPlayer player)player.sendSystemMessage(message);
         else source.sendSystemMessage(message);
     }
+    public record StatsView(String id,String name,String tag,int level,long current,long required,long matches,long wins,
+                            long kills,long deaths,double damage,long playSeconds) {}
     private static void modify(CommandSourceStack source,String target,String field,String value,boolean add) throws Exception {
         if(!FIELDS.contains(field))throw new IllegalArgumentException("필드: xp, matches, wins, kills, deaths, damage, playSeconds");
         var old=resolve(source,target);

@@ -14,10 +14,13 @@ import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 @Mod.EventBusSubscriber(modid = GungangAcoustics.ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class ClientSetup {
     @SubscribeEvent public static void turretModels(net.minecraftforge.client.event.ModelEvent.RegisterAdditional event){event.register(TurretRenderer.BASE);event.register(TurretRenderer.HEAD);}
+    @SubscribeEvent public static void moonMotions(net.minecraftforge.client.event.RegisterClientReloadListenersEvent event){
+        event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)DarkMoonMotion::reload);
+    }
     @SubscribeEvent public static void layers(net.minecraftforge.client.event.EntityRenderersEvent.AddLayers event) {
         for(String skin:event.getSkins()) {
             net.minecraft.client.renderer.entity.player.PlayerRenderer renderer=event.getSkin(skin);
-            if(renderer!=null){renderer.addLayer(new ShieldRenderLayer(renderer));renderer.addLayer(new JetpackBackLayer<>(renderer));renderer.addLayer(new HermesBootsLayer<>(renderer));}
+            if(renderer!=null){renderer.addLayer(new ShieldRenderLayer(renderer));renderer.addLayer(new JetpackBackLayer<>(renderer));renderer.addLayer(new HermesBootsLayer<>(renderer));renderer.addLayer(new ToeBootsLayer<>(renderer));renderer.addLayer(new DarkMoonMotion.Layer(renderer));}
         }
     }
     @SubscribeEvent public static void renderers(net.minecraftforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
@@ -45,8 +48,13 @@ public final class ClientSetup {
         event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.ARROW_GRENADE_PROJECTILE.get(),ArrowGrenadeRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.ARROW_FRAGMENT.get(),ArrowFragmentRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.ORDNANCE.get(),OrdnanceRenderer::new);
+        // 73 경계 감시 포격: smoke, missiles and blasts are server particles; the entity itself draws nothing.
+        event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.BARRAGE.get(),net.minecraft.client.renderer.entity.NoopRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.HAND_AXE_PROJECTILE.get(),HandAxeRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.SHURIKEN_PROJECTILE.get(),ShurikenRenderer::new);
+        event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.TOE_TRAIL.get(),ToeTrailRenderer::new);
+        event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.GLUE_SHOT.get(),net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
+        event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.GLUE_POOL.get(),GluePoolRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.VOID_ANCHOR_ENTITY.get(),VoidAnchorRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.COMMAND_FLAG_ENTITY.get(),CommandFlagRenderer::new);
     }
@@ -104,6 +112,9 @@ public final class ClientSetup {
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "shooter_hud", ShooterHud::render);
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "rapier_energy", TaczAmmoHud::rapier);
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "shuriken_ammo", TaczAmmoHud::shuriken);
+        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "magic_book_mana", TaczAmmoHud::magicBook);
+        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "toe_length", TaczAmmoHud::toe);
+        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "glue_gun_ammo", TaczAmmoHud::glueGun);
     }
     @SubscribeEvent
     public static void setup(FMLClientSetupEvent event) {
@@ -115,6 +126,7 @@ public final class ClientSetup {
         dev.gungang.acoustics.server.EscortSpawnGateBlock.clientEditing=()->dev.gungang.acoustics.server.EscortSpawnGateBlock.editing(net.minecraft.client.Minecraft.getInstance().player);
         dev.gungang.acoustics.server.DeathZoneBlock.clientHolding=()->dev.gungang.acoustics.server.DeathZoneBlock.holding(net.minecraft.client.Minecraft.getInstance().player);
         event.enqueueWork(()->{
+            net.minecraft.client.renderer.item.ItemProperties.register(dev.gungang.acoustics.server.GadgetItems.DARK_MOON.get(),new net.minecraft.resources.ResourceLocation("gungang","moon"),(stack,level,entity,seed)->stack.hasTag()?stack.getTag().getInt("DarkMoonMode"):0);
             net.minecraft.client.gui.screens.MenuScreens.register(dev.gungang.acoustics.server.HologramBlocks.MENU.get(),HologramScreen::new);
             net.minecraft.client.renderer.ItemBlockRenderTypes.setRenderLayer(dev.gungang.acoustics.server.HotSpringContent.SOURCE.get(),net.minecraft.client.renderer.RenderType.translucent());
             net.minecraft.client.renderer.ItemBlockRenderTypes.setRenderLayer(dev.gungang.acoustics.server.HotSpringContent.FLOWING.get(),net.minecraft.client.renderer.RenderType.translucent());

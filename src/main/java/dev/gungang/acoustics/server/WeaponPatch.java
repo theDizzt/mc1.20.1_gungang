@@ -20,11 +20,17 @@ public final class WeaponPatch {
         Row withHelp(String text) { return new Row(key, label, group, numeric, value, text); }
     }
     /** {@code weight} is the TaCZ gun weight in kg (null: not a TaCZ gun or its data file was not found); {@code kind}: "weapon" or "secondary". */
-    public record Entry(String id, String name, String category, Double weight, double movementSpeed, String kind) { }
+    public record Entry(String id, String name, String category, Double weight, double movementSpeed, String kind, boolean disabled) {
+        public Entry(String id, String name, String category, Double weight, double movementSpeed, String kind) { this(id, name, category, weight, movementSpeed, kind, false); }
+    }
     /** {@code falloff}: the TaCZ gun's current damage_adjust bands {distance (-1: open-ended), damage}; null when not a TaCZ gun. */
-    public record View(List<Entry> weapons, String id, String name, String gunId, String file, List<Row> rows, String message, String error, String phase, double weightMultiplier, String kind, List<double[]> falloff) {
+    /** {@code enabled}: whether the selected primary / secondary is offered in the lobby ({@link WeaponToggles}); null on other tabs. */
+    public record View(List<Entry> weapons, String id, String name, String gunId, String file, List<Row> rows, String message, String error, String phase, double weightMultiplier, String kind, List<double[]> falloff, Boolean enabled) {
         public View(List<Entry> weapons, String id, String name, String gunId, String file, List<Row> rows, String message, String error, String phase, double weightMultiplier, String kind) {
-            this(weapons, id, name, gunId, file, rows, message, error, phase, weightMultiplier, kind, null);
+            this(weapons, id, name, gunId, file, rows, message, error, phase, weightMultiplier, kind, null, null);
+        }
+        public View(List<Entry> weapons, String id, String name, String gunId, String file, List<Row> rows, String message, String error, String phase, double weightMultiplier, String kind, List<double[]> falloff) {
+            this(weapons, id, name, gunId, file, rows, message, error, phase, weightMultiplier, kind, falloff, null);
         }
     }
     /** {@code kind} null means a primary weapon (older clients). */
@@ -97,11 +103,73 @@ public final class WeaponPatch {
     private static final Set<String> SECONDARY_HIDDEN = Set.of("maxHealth", "movementSpeed");
     private static final Map<String, String> SECONDARY_LABELS = Map.of("nameEn", "영어 이름 (비우면 한글 이름)", "cooldownSeconds", "쿨타임 (초)", "plantSeconds", "설치 시간 (초)", "fuseSeconds", "폭발 시간 (초)", "defuseSeconds", "해체 시간 (초)");
     /** Labels for one item's own fields ("setting.field"), ahead of {@link #ITEM_LABELS}, where the shared name would mislead. */
-    private static final Map<String, String> ITEM_LABELS_OF = Map.of(
-            "hermes_boots.dashDistance", "돌진 거리 (블록)", "hermes_boots.dashSeconds", "돌진 시간 (초)",
-            "hermes_boots.maxCharges", "최대 충전 횟수", "hermes_boots.chargeSeconds", "1회 충전 시간 (초)",
-            "hermes_boots.trailSeconds", "글로우 잔상 유지 시간 (초)");
+    private static final Map<String, String> ITEM_LABELS_OF = Map.ofEntries(
+            Map.entry("glue_gun.magazine","장탄수"),
+            Map.entry("glue_gun.reloadSeconds","재장전 시간 (초)"),
+            Map.entry("glue_gun.roundsPerMinute","연사력 (RPM)"),
+            Map.entry("glue_gun.directDamage","직격 피해"),
+            Map.entry("glue_gun.projectileSpeed","탄환 속도 (블록/틱)"),
+            Map.entry("glue_gun.projectileGravity","탄환 낙하 (블록/틱²)"),
+            Map.entry("glue_gun.spreadDegrees","탄 퍼짐 (°)"),
+            Map.entry("glue_gun.zoomSpreadDegrees","줌 탄 퍼짐 (°)"),
+            Map.entry("glue_gun.range","사거리 (블록)"),
+            Map.entry("glue_gun.poolRadius","글루 장판 반경 (블록)"),
+            Map.entry("glue_gun.poolSeconds","글루 장판 유지 시간 (초)"),
+            Map.entry("glue_gun.poolDamagePerSecond","장판 초당 피해"),
+            Map.entry("glue_gun.damageIntervalSeconds","장판 피해 간격 (초)"),
+            Map.entry("glue_gun.slowPercent","장판 이동 속도 감소 (%)"),
+            Map.entry("glue_gun.poolDropDistance","바닥 탐색 거리 (블록)"),
+            Map.entry("glue_gun.zoomFovMultiplier","줌 시야 배율"),
+            Map.entry("toe.initialLength","시작 가시 길이 (블록)"),Map.entry("toe.maximumLength","최대 가시 길이 (블록)"),
+            Map.entry("toe.criticalLength","끝 크리티컬 길이 (블록)"),Map.entry("toe.growthSeconds","1블록 성장 간격 (초)"),
+            Map.entry("toe.damagePerSecond","시작 길이 일반 가시 초당 피해"),Map.entry("toe.damagePerSecondPerLength","1블록당 초당 피해 증가"),
+            Map.entry("toe.criticalMultiplier","크리티컬 피해 배수"),Map.entry("toe.sprintLengthPerSecond","좌클릭 초당 길이 소모"),
+            Map.entry("toe.sprintMovementSpeed","좌클릭 이동 속도 (%)"),Map.entry("toe.sprintCooldownSeconds","좌클릭 쿨타임 (초)"),
+            Map.entry("toe.damageIntervalSeconds","피해 적용 간격 (초)"),Map.entry("toe.stationaryGraceSeconds","정지 후 자신 피해 유예 (초)"),
+            Map.entry("toe.jumpHeight","점프 높이 (블록)"),Map.entry("toe.spikeWidth","가시 폭 (블록)"),Map.entry("toe.spikeHeight","가시 높이 (블록)"),
+            Map.entry("hermes_boots.dashDistance", "돌진 거리 (블록)"), Map.entry("hermes_boots.dashSeconds", "돌진 시간 (초)"),
+            Map.entry("hermes_boots.maxCharges", "최대 충전 횟수"), Map.entry("hermes_boots.chargeSeconds", "1회 충전 시간 (초)"),
+            Map.entry("hermes_boots.trailSeconds", "글로우 잔상 유지 시간 (초)"),
+            Map.entry("perimeter_barrage.radius", "포격 범위 반경 (블록)"), Map.entry("perimeter_barrage.delaySeconds", "연막 후 포격 시작까지 (초)"),
+            Map.entry("perimeter_barrage.durationSeconds", "포격 지속 시간 (초)"), Map.entry("perimeter_barrage.volleySize", "1회 일제 사격 미사일 수"),
+            Map.entry("perimeter_barrage.volleyIntervalSeconds", "일제 사격 간격 (초)"), Map.entry("perimeter_barrage.damage", "미사일 1발 폭발 피해"),
+            Map.entry("perimeter_barrage.blastRadius", "미사일 폭발 반경 (블록)"), Map.entry("perimeter_barrage.flightSeconds", "미사일 낙하 시간 (초)"),
+            Map.entry("perimeter_barrage.range", "포격 지정 최대 거리 (블록)"),
+            Map.entry("acid_sprayer.magazine", "탄창 (최대 장탄)"), Map.entry("acid_sprayer.cloudRadius", "산성가스 반경 (블록)"),
+            Map.entry("acid_sprayer.cloudSeconds", "산성가스 유지 시간 (초)"), Map.entry("acid_sprayer.damage", "가스 접촉 피해 (1회)"),
+            Map.entry("acid_sprayer.damageIntervalSeconds", "가스 피해 간격 (초)"), Map.entry("acid_sprayer.lingerPoisonSeconds", "가스에서 나온 뒤 독 지속 (초)"),
+            Map.entry("acid_sprayer.pushAmmoCost", "우클릭 밀어내기 탄약 소모"), Map.entry("acid_sprayer.pushRange", "밀어내기 최대 거리 (블록)"),
+            Map.entry("acid_sprayer.pushSeconds", "밀어내기 이동 시간 (초)"), Map.entry("acid_sprayer.sprayDistance", "좌클릭 가스 생성 거리 (총구 앞, 블록)"),
+            Map.entry("acid_sprayer.regenDelaySeconds", "탄약 재생 대기 (미사용 시간, 초)"), Map.entry("acid_sprayer.regenIntervalSeconds", "탄약 1발 재생 간격 (초)"));
     private static String itemLabel(String item, String field) {
+        if(item.equals("dark_moon"))return switch(field){
+            case "baseAttackSpeedPercent" -> "기본 공격속도 (%, 100=기존 속도, 25~300)";
+            case "firstDamage" -> "1타 근접 피해";
+            case "secondDamage" -> "2타 근접 피해";
+            case "thirdDamage" -> "3타 근접 피해";
+            case "meleeRange" -> "1·2타 근접 사거리 (블록)";
+            case "thirdMeleeRange" -> "3타 근접 사거리 (블록)";
+            case "waveRange" -> "검기 사거리 (블록)";
+            case "waveDamage" -> "기본 검기 피해";
+            case "firstExtraDamage" -> "1차 추가 검기 피해";
+            case "secondExtraDamage" -> "2차 추가 검기 피해";
+            case "waveSpeed" -> "검기 속도 (블록/초)";
+            case "hitDurationSeconds" -> "검기당 획득 유지시간 (초)";
+            case "waveIntervalTicks" -> "추가 검기 간격 (틱)";
+            case "shadowDelayTicks" -> "그림자 검기 지연 (틱)";
+            case "darkDurationSeconds" -> "암월 시작 유지시간 (초)";
+            case "fullThresholdSeconds" -> "만월 전환에 필요한 남은 시간 (초)";
+            case "bloodThresholdSeconds" -> "적월 전환에 필요한 남은 시간 (초)";
+            case "bloodDurationSeconds" -> "적월 유지시간 (초)";
+            case "fullMovementPercent" -> "만월 이동속도 증가율 (%)";
+            case "bloodDamageTakenPercent" -> "적월 받는 피해 증가율 (%)";
+            case "bloodAttackSpeedPercent" -> "적월 공격속도 증가율 (%)";
+            case "bloodLifestealPercent" -> "적월 흡혈량 (실제 피해의 %)";
+            case "bloodMaxShield" -> "적월 최대 보호막";
+            case "bloodMovementPercent" -> "적월 이동속도 증가율 (%)";
+            case "emptyGuardSeconds" -> "비워내기 공격 무효화 대기시간 (초)";
+            default -> field;
+        };
         return ITEM_LABELS_OF.getOrDefault(item + "." + field, ITEM_LABELS.getOrDefault(field, field));
     }
     /** Item effect setting labels; anything not listed shows its field name. */
@@ -157,7 +225,7 @@ public final class WeaponPatch {
             Map.entry("respawnSeconds", "다시 생기는 시간 (초)"), Map.entry("soundVolume", "소리 크기"), Map.entry("soundIntervalTicks", "발소리 간격 (틱)"),
             Map.entry("poisonSeconds", "독 시간 (초)"), Map.entry("amplifier", "효과 단계 (0=I)"), Map.entry("height", "높이 (블록)"),
             Map.entry("particlesPerSecond", "초당 입자 수"),
-            Map.entry("windRange", "좌클릭 송풍 사거리 (블록)"), Map.entry("cannonAmmoCost", "공기대포 탄약 소모"), Map.entry("cannonDamage", "공기대포 피해"),
+            Map.entry("windRange", "좌클릭 송풍 사거리 (블록)"), Map.entry("windConeAngle", "좌클릭 바람 원뿔 각도 (°)"), Map.entry("windMaxSpeed", "좌클릭 바람 최대 속도 (블록/틱)"), Map.entry("cannonAmmoCost", "공기대포 탄약 소모"), Map.entry("cannonDamage", "공기대포 피해"),
             Map.entry("cannonKnockbackMultiplier", "공기대포 넉백 배수"), Map.entry("cannonSelfKnockback", "공기대포 사용자 반동 (블록/틱)"),
             Map.entry("cannonRange", "공기대포 사거리 (블록)"), Map.entry("cannonRadius", "공기대포 범위 반경 (블록)"), Map.entry("cannonCooldownSeconds", "공기대포 쿨타임 (초)"), Map.entry("damageIntervalTicks", "피해 간격 (틱)"),
             Map.entry("ammoPerThrow", "1회 투척 탄약 소모"), Map.entry("reloadSeconds", "재장전 시간 (초)"), Map.entry("spreadDegrees", "탄퍼짐 (°)"),
@@ -207,6 +275,7 @@ public final class WeaponPatch {
             kind = kindOf(request.kind());
             switch (action) {
                 case "open" -> send(player, kind, id, "", "");
+                case "toggle" -> send(player, kind, id, toggle(player, kind, id, request.changes()), "");
                 case "apply" -> {
                     long now = System.currentTimeMillis(), last = LAST_APPLY.getOrDefault(player.getUUID(), 0L);
                     if (now - last < COOLDOWN_MS) throw new IllegalStateException("잠시 후 다시 적용하세요.");
@@ -222,6 +291,20 @@ public final class WeaponPatch {
             try { send(player, kind, id, "", message); }
             catch (Exception again) { player.sendSystemMessage(Component.literal("무기 패치 실패: " + message)); }
         }
+    }
+    /** Switches the selected primary / secondary on or off for the lobby (lobby only; selections are re-checked). */
+    private static String toggle(ServerPlayer player, String kind, String id, Map<String, String> changes) throws Exception {
+        if (!kind.equals(PRIMARY) && !kind.equals(SECONDARY)) throw new IllegalArgumentException("주무기와 보조무기만 사용 여부를 바꿀 수 있습니다.");
+        String value = changes == null ? null : changes.get("enabled");
+        if (!"true".equals(value) && !"false".equals(value)) throw new IllegalArgumentException("잘못된 요청입니다.");
+        if (!LobbyManager.phase().equals("LOBBY")) throw new IllegalStateException("경기 준비/진행 중에는 무기 사용 여부를 바꿀 수 없습니다.");
+        boolean primary = kind.equals(PRIMARY), enabled = Boolean.parseBoolean(value);
+        var loadouts = Loadouts.load();
+        var weapon = weapon(primary ? loadouts.primary() : loadouts.secondary(), id).orElseThrow(() -> new IllegalArgumentException("해당 무기가 없습니다: " + id));
+        WeaponToggles.set(primary, id, enabled, primary ? loadouts.primary() : loadouts.secondary());
+        LobbyManager.refreshModifiedSettings();
+        LogUtils.getLogger().info("GunGang weapon {} by {}: {} {}", enabled ? "enabled" : "disabled", player.getGameProfile().getName(), kind, id);
+        return (primary ? "주무기 " : "보조무기 ") + weapon.name() + (enabled ? " 사용 설정 · 무기 선택 목록에 표시됩니다." : " 사용 안 함 · 무기 선택·랜덤·프리셋에서 제외됩니다.");
     }
     private static void requireAdmin(ServerPlayer player) {
         if (!player.hasPermissions(2)) throw new IllegalStateException("무기 패치는 OP 2 이상만 사용할 수 있습니다.");
@@ -247,8 +330,8 @@ public final class WeaponPatch {
     private static void send(ServerPlayer player, String kind, String requested, String message, String error) throws Exception {
         var loadouts = Loadouts.load();
         var entries = new ArrayList<Entry>();
-        for (var w : loadouts.primary()) entries.add(new Entry(w.id(), w.name(), w.category(), weight(w), w.movementSpeed(), PRIMARY));
-        for (var w : loadouts.secondary()) entries.add(new Entry(w.id(), w.name(), w.category(), weight(w), w.movementSpeed(), SECONDARY));
+        for (var w : loadouts.primary()) entries.add(new Entry(w.id(), w.name(), w.category(), weight(w), w.movementSpeed(), PRIMARY, WeaponToggles.disabled(true, w.id())));
+        for (var w : loadouts.secondary()) entries.add(new Entry(w.id(), w.name(), w.category(), weight(w), w.movementSpeed(), SECONDARY, WeaponToggles.disabled(false, w.id())));
         for (var setting : new TreeMap<>(GENERAL_SETTINGS).entrySet()) entries.add(new Entry(setting.getKey(), setting.getValue(), GENERAL_CATEGORY, null, 100, GENERAL));
         for (var setting : BLOCK_SETTINGS.entrySet()) entries.add(new Entry(setting.getKey(), setting.getValue(), GENERAL_CATEGORY, null, 100, GENERAL));
         var maps = ConfigModify.maps();
@@ -324,7 +407,8 @@ public final class WeaponPatch {
         speedFirst(rows);
         String setting = itemSetting(weapon);
         rows.replaceAll(row -> row.withHelp(PatchHelp.of(row.key(), setting)));
-        var view = new View(entries, id, weapon.name(), gun, file, rows, message, error, LobbyManager.phase(), weightMultiplier(), kind, falloff);
+        var view = new View(entries, id, weapon.name(), gun, file, rows, message, error, LobbyManager.phase(), weightMultiplier(), kind, falloff,
+                !WeaponToggles.disabled(kind.equals(PRIMARY), id));
         GungangNetwork.send(player, new GungangNetwork.WeaponPatchView(ServerFiles.GSON.toJson(view)));
     }
     /** Rows that set how fast the weapon attacks: TaCZ fire rate, melee pack cooldowns, GunGang item attack intervals. */
@@ -354,6 +438,7 @@ public final class WeaponPatch {
             if (Fallout.is(stack)) return "fallout";
             if (ArcThrower.is(stack)) return "arc_thrower";
             if (WindBlower.is(stack)) return "wind_blower";
+            if (AcidSprayer.is(stack)) return "acid_sprayer";
             var key = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(weapon.stack().getItem());
             return key != null && key.getNamespace().equals("gungang") && ConfigModify.exists("item", key.getPath()) ? key.getPath() : null;
         } catch (Exception invalid) { return null; }

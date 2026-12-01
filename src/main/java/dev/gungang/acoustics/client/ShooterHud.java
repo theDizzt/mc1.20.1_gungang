@@ -129,6 +129,9 @@ public final class ShooterHud {
             HudText.healthNumber(graphics, value, barX + 3, barY + 1, healthTextWidth, HEALTH_HEIGHT - 2, 0xFF111820, 1f);
             graphics.disableScissor();
         }
+        // Status effects (buffs, debuffs, other vanilla effects) right-aligned inside the bar, clear of the number and air %.
+        StatusIcons.render(graphics, player, barX + 3 + Math.round(HudText.healthDrawnWidth(value, HEALTH_HEIGHT - 2)) + 4,
+                barX + barWidth - 2 - airSpace, barY + 1, HEALTH_HEIGHT - 2, partialTick);
         if (airSpace > 4) {
             float airScale = Math.min(1f, (airSpace - 4f) / Math.max(1, mc.font.width(airLabel)));
             graphics.pose().pushPose();
@@ -183,6 +186,27 @@ public final class ShooterHud {
         return camera instanceof net.minecraft.world.entity.LivingEntity living && camera != mc.player && living.isAlive()
                 && (camera instanceof net.minecraft.world.entity.player.Player || camera instanceof dev.gungang.acoustics.server.BotEntity) ? living : mc.player;
     }
+    /**
+     * The part of a {@code width}×{@code height} box still waiting: a sector from 12 o'clock covering {@code fraction}
+     * of the turn, ending back at 12 o'clock, so the cleared part grows clockwise. Drawn as a fan of triangles whose
+     * outer points lie on the box edges (corners included), so it fills the box exactly.
+     */
+    static void clockShade(GuiGraphics graphics, float x, float y, float width, float height, float fraction, int color) {
+        if (fraction <= 0) return;
+        var angles = ClockWipe.angles(Math.min(1, fraction), width, height);
+        float cx = x + width / 2, cy = y + height / 2;
+        int a = color >>> 24, r = color >> 16 & 255, g = color >> 8 & 255, b = color & 255;
+        var matrix = graphics.pose().last().pose();
+        var vertices = graphics.bufferSource().getBuffer(net.minecraft.client.renderer.RenderType.gui());
+        for (int i = 0; i + 1 < angles.length; i++) {
+            float[] p = ClockWipe.edge(angles[i], width, height), q = ClockWipe.edge(angles[i + 1], width, height);
+            // A quad with its last corner repeated is the triangle centre → p → q (gui() draws quads).
+            vertices.vertex(matrix, cx, cy, 0).color(r, g, b, a).endVertex();
+            vertices.vertex(matrix, cx + q[0], cy + q[1], 0).color(r, g, b, a).endVertex();
+            vertices.vertex(matrix, cx + p[0], cy + p[1], 0).color(r, g, b, a).endVertex();
+            vertices.vertex(matrix, cx + p[0], cy + p[1], 0).color(r, g, b, a).endVertex();
+        }
+    }
     private static void slot(GuiGraphics graphics, ItemStack stack, int x, int y, boolean selected, int team, float partial) {
         Minecraft mc = Minecraft.getInstance();
         if (selected) {
@@ -194,26 +218,32 @@ public final class ShooterHud {
             graphics.pose().translate(x + 5, y + 4, 0);
             graphics.pose().scale(1.5f, 1.5f, 1);
             graphics.renderItem(stack, 0, 0);
-            graphics.renderItemDecorations(mc.font, stack, 0, 0);
+            dev.gungang.acoustics.server.SecondaryRuntime.hideCooldownOverlay = true;
+            try { graphics.renderItemDecorations(mc.font, stack, 0, 0); }
+            finally { dev.gungang.acoustics.server.SecondaryRuntime.hideCooldownOverlay = false; }
             graphics.pose().popPose();
             long cooldown=dev.gungang.acoustics.server.SecondaryRuntime.remaining(mc.player,stack);
+            int total=cooldown>0?stack.getTag().getInt("GunGangCooldownTicks"):0;
+            // 39 toe: its left-click sprint cooldown, in the same clock wipe.
+            if(cooldown<=0&&dev.gungang.acoustics.server.ToeItem.is(stack)){
+                cooldown=dev.gungang.acoustics.server.ToeItem.cooldown(mc.level,stack);total=dev.gungang.acoustics.server.ToeItem.cooldownTotal(stack);
+            }
+            // Other items on vanilla's cooldown (rapier dash and the like): the clock wipe only, without seconds.
+            float vanilla=cooldown>0?0:mc.player.getCooldowns().getCooldownPercent(stack.getItem(),partial);
             float ready=CooldownCue.flash(stack,partial);
-            if(cooldown>0||ready>0) {
+            if(cooldown>0||vanilla>0||ready>0) {
                 graphics.flush();
                 graphics.pose().pushPose();
                 // Item models and decorations write depth up to z=200; keep both overlay layers above them.
                 graphics.pose().translate(0,0,300);
                 if(cooldown>0){
-                    int total=Math.max(1,stack.getTag().getInt("GunGangCooldownTicks"));
+                    total=Math.max(1,total);
                     float left=Math.max(0,cooldown-partial),fraction=Math.min(1,left/total);
                     // The shade shrinks every frame, not per tick, and fades in over the first few ticks of the cooldown.
                     float fadeIn=Math.min(1,(total-left)/FADE_IN);
-                    int alpha=Math.round(0xAA*(fadeIn*fadeIn*(3-2*fadeIn)));
-                    graphics.pose().pushPose();
-                    // Anchored at the bottom: the top edge sits at 30*fraction above it (a positive scale keeps the quad's winding).
-                    graphics.pose().translate(x+1,y+31-30*fraction,0);graphics.pose().scale(1,fraction,1);
-                    graphics.fill(0,0,32,30,alpha<<24|0x101820);
-                    graphics.pose().popPose();
+                    int alpha=Math.round(0x70*(fadeIn*fadeIn*(3-2*fadeIn)));
+                    // Clock wipe: a translucent white shade (dark ones vanished on dark items) clears clockwise from 12 o'clock.
+                    clockShade(graphics,x+1,y+1,32,30,fraction,alpha<<24|0xFFFFFF);
                     // Seconds in the GunGang font with a black shadow.
                     var seconds=HudText.gungang(String.format(java.util.Locale.ROOT,"%.1f",left/20.0));
                     float textScale=Math.min(1f,30f/Math.max(1,mc.font.width(seconds)));
@@ -225,6 +255,7 @@ public final class ShooterHud {
                     graphics.drawString(mc.font,seconds,textX,0,0xFFFFFFFF,false);
                     graphics.pose().popPose();
                 }
+                else if(vanilla>0)clockShade(graphics,x+1,y+1,32,30,vanilla,0x70FFFFFF);
                 // The moment it is ready: a white glow over the slot that fades out.
                 if(ready>0&&cooldown==0)graphics.fill(x+1,y+1,x+33,y+31,Math.round(0x90*ready*ready)<<24|0xFFFFFF);
                 graphics.flush();

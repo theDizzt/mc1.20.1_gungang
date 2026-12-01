@@ -34,6 +34,10 @@ final class BotGadgets {
     private long lastHurt;
     private boolean lifeActive,disabled;
     private Vec3 jetDirection,jetPrevious;
+    /** A fixed-step dash in progress (Hermes' Boots, rapier): steps left and the move per step. */
+    private int dashSteps;private Vec3 dashStep=Vec3.ZERO;
+    /** Hermes' Boots charges and when the next one comes back; the rapier's next dash. */
+    private int hermesCharges;private long hermesRecharge,rapierReady;
     private DamageSource lifeSource;
 
     /** Gadget kind for an item, "use" for any other usable item, or "" for items the bot holds as weapons. */
@@ -45,14 +49,18 @@ final class BotGadgets {
 
     void equip(BotEntity bot,Loadouts.Weapon weapon,ItemStack item,boolean held) {
         reset(bot);
+        // Quiet time starts with this loadout/life, not with the world's creation.
+        lastSeen=bot.level().getGameTime();
         kind=weapon==null?"":kind(item,held);id=weapon==null?"":weapon.id();stack=item;disabled=false;
         if(id.equals(Defibrillator.ID))kind="mercy";
+        if(kind.equals("hermes_boots")){hermesCharges=ExtraGadgetConfig.hermes.maxCharges();hermesRecharge=0;}
         if(kind.isEmpty())return;
         cooldown=switch(kind) {
             case "turret"->ExtraGadgetConfig.ticks(Turrets.config.cooldownSeconds());
             case "molotov"->ExtraGadgetConfig.ticks(ExtraGadgetConfig.molotov.cooldownSeconds());
             case "arrow_grenade"->ExtraGadgetConfig.ticks(ExtraGadgetConfig.arrowGrenade.cooldownSeconds());
             case "orbital_strike"->ExtraGadgetConfig.ticks(ExtraGadgetConfig.orbital.cooldownSeconds());
+            case "perimeter_barrage"->ExtraGadgetConfig.ticks(ExtraGadgetConfig.barrage.cooldownSeconds());
             case "life_support"->ExtraGadgetConfig.ticks(ExtraGadgetConfig.life.cooldownSeconds());
             case "jetpack"->ExtraGadgetConfig.ticks(ExtraGadgetConfig.jet.cooldownSeconds());
             case "infrared_scanner"->ExtraGadgetConfig.ticks(ExtraGadgetConfig.scanner.cooldownSeconds());
@@ -60,7 +68,7 @@ final class BotGadgets {
         };
         long now=bot.level().getGameTime();
         // Like players, an orbital strike waits a full cooldown after it is first equipped (not in 랜덤 무기).
-        if(kind.equals("orbital_strike")&&!LobbyManager.randomWeaponMatch())deadlines.putIfAbsent(id,now+cooldown);
+        if((kind.equals("orbital_strike")||kind.equals("perimeter_barrage"))&&!LobbyManager.randomWeaponMatch())deadlines.putIfAbsent(id,now+cooldown);
         shieldHealth=(float)ExtraGadgetConfig.shield.capacity();
         // Carried in the off hand so other players can see what the bot brought.
         bot.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND,item.copy());
@@ -74,7 +82,7 @@ final class BotGadgets {
             if(lifeActive)bot.setAbsorptionAmount(0);
             if(healEnd>bot.level().getGameTime())HealCue.interrupted(bot);
         }
-        healEnd=boostEnd=jetEnd=lifeEnd=raisedUntil=shieldRepair=0;lifeActive=false;jetDirection=null;lifeSource=null;
+        healEnd=boostEnd=jetEnd=lifeEnd=raisedUntil=shieldRepair=0;lifeActive=false;jetDirection=null;lifeSource=null;dashSteps=0;
     }
     /** Recovery potion health still to come. */
     float pendingHeal(long now) {return now<healEnd?(healEnd-now)*healPerTick:0;}
@@ -88,6 +96,57 @@ final class BotGadgets {
     }
 
     boolean jetting() {return jetDirection!=null;}
+    boolean dashing() {return dashSteps>0;}
+    /** The dash this bot can make now: "hermes" (secondary boots), "rapier" (held rapier), or "". */
+    String mobility(BotEntity bot) {
+        long now=bot.level().getGameTime();
+        if(kind.equals("hermes_boots")&&hermesCharges>0&&!disabled)return "hermes";
+        if(bot.getMainHandItem().getItem() instanceof RapierItem&&now>=rapierReady)return "rapier";
+        return "";
+    }
+    int hermesCharges() {return hermesCharges;}
+    /**
+     * Starts a dash toward {@code yaw}, as a player's: Hermes' Boots spend a charge, the rapier its dash energy
+     * (cost over regeneration as a cooldown). Shortened to the last safe ground on the way (no drops, death zones or
+     * known hazards); refused when less than 2 blocks remain.
+     */
+    boolean dash(BotEntity bot,ArenaMap arena,String type,float yaw,double wanted) {
+        if(dashing()||jetting()||!bot.onGround()||bot.isPassenger())return false;
+        boolean rapier=type.equals("rapier");
+        double distance=Math.min(wanted,rapier?ExtraGadgetConfig.rapier.dashDistance():ExtraGadgetConfig.hermes.dashDistance());
+        int ticks=rapier?RapierItem.DASH_TICKS:ExtraGadgetConfig.hermes.dashTicks();
+        var direction=Vec3.directionFromRotation(0,yaw);var from=bot.position();double safe=0;
+        for(double d=1;d<=distance+1e-6;d+=1){
+            if(!BotMovement.safeSegment(bot,arena,from.add(direction.scale(d-1)),from.add(direction.scale(d))))break;
+            safe=d;
+        }
+        if(safe<2)return false;
+        var level=(ServerLevel)bot.level();long now=level.getGameTime();
+        ticks=Math.max(1,(int)Math.round(ticks*safe/distance));
+        dashSteps=ticks;dashStep=direction.scale(safe/ticks);
+        bot.getNavigation().stop();bot.setDeltaMovement(Vec3.ZERO);bot.fallDistance=0;
+        if(rapier){
+            var config=ExtraGadgetConfig.rapier;
+            rapierReady=now+Math.max(20,Math.round(config.energyCost()/Math.max(.1,config.energyRegenPerSecond())*20));
+            level.playSound(null,bot.blockPosition(),SoundEvents.PLAYER_ATTACK_SWEEP,SoundSource.PLAYERS,.8f,1.4f);
+        }else{
+            if(hermesCharges==ExtraGadgetConfig.hermes.maxCharges())hermesRecharge=now+ExtraGadgetConfig.ticks(ExtraGadgetConfig.hermes.chargeSeconds());
+            hermesCharges--;
+            level.playSound(null,bot.blockPosition(),SoundEvents.PHANTOM_FLAP,SoundSource.PLAYERS,.8f,1.6f);
+            level.playSound(null,bot.blockPosition(),SoundEvents.AMETHYST_BLOCK_CHIME,SoundSource.PLAYERS,.6f,1.8f);
+        }
+        BotLearning.event(bot,"dash:"+type);
+        return true;
+    }
+    /** One dash step a tick; a wall ends it where the bot stands. */
+    private void dashStep(BotEntity bot) {
+        if(dashSteps<=0)return;
+        bot.setDeltaMovement(Vec3.ZERO);
+        bot.move(net.minecraft.world.entity.MoverType.SELF,RapierDash.groundHug(dashStep));
+        bot.fallDistance=0;
+        dashSteps=bot.horizontalCollision?0:dashSteps-1;
+        bot.setDeltaMovement(Vec3.ZERO);
+    }
     boolean shielding(long now) {return kind.equals("shield")&&now<raisedUntil&&shieldHealth>0;}
     /** Players cannot fire while flying a jetpack or holding a raised shield; neither can the bot. */
     boolean blocksAttack(long now) {return jetting()||shielding(now);}
@@ -121,14 +180,15 @@ final class BotGadgets {
         lastScore=BotGadgetScore.score(kind,situation);
         // A little noise so the same situation does not always fire on the same tick.
         if(lastScore+bot.getRandom().nextFloat()*.15f<BotGadgetScore.THRESHOLD)return;
-        if(Set.of("molotov","arrow_grenade","landmine","bear_trap","turret","orbital_strike").contains(kind)&&!BotLearning.allowSecondary(bot,bot.getServer().getTickCount()))return;
+        if(Set.of("molotov","arrow_grenade","landmine","bear_trap","turret","orbital_strike","perimeter_barrage").contains(kind)&&!BotLearning.allowSecondary(bot,bot.getServer().getTickCount()))return;
         try {
             boolean used=switch(kind) {
                 case "turret"->placeTurret(bot,level,target);
                 case "molotov","arrow_grenade"->throwGrenade(bot,target,kind.equals("arrow_grenade"));
-                case "landmine","bear_trap"->bot.onGround()&&placeTrap(bot,level,kind.equals("bear_trap"));
+                case "landmine","bear_trap"->bot.onGround()&&placeTrap(bot,level,arena,kind.equals("bear_trap"));
                 case "barrier"->placeBarrier(bot,level,target);
                 case "orbital_strike"->strike(bot,level,team,target);
+                case "perimeter_barrage"->barrage(bot,level,target);
                 case "recovery_potion"->{
                     if(now<healEnd)yield false;
                     int ticks=Math.max(1,(int)Math.round(GadgetConfig.recovery.durationSeconds()*20));
@@ -162,6 +222,10 @@ final class BotGadgets {
     }
 
     private void effects(BotEntity bot,ServerLevel level,long now) {
+        dashStep(bot);
+        if(kind.equals("hermes_boots")&&hermesCharges<ExtraGadgetConfig.hermes.maxCharges()&&now>=hermesRecharge){
+            hermesCharges++;hermesRecharge=now+ExtraGadgetConfig.ticks(ExtraGadgetConfig.hermes.chargeSeconds());
+        }
         if(now<healEnd) {HealCue.potion(bot,(int)(now-healStart),(int)(healEnd-now));bot.heal(healPerTick);}
         if(now<boostEnd)GadgetAura.stim(bot,now);
         if(boostEnd!=0&&now>=boostEnd) {var speed=bot.getAttribute(Attributes.MOVEMENT_SPEED);if(speed!=null)speed.removeModifier(SPEED);boostEnd=0;}
@@ -174,9 +238,13 @@ final class BotGadgets {
         if(lifeActive) {
             if(now>=lifeDrain) {bot.setAbsorptionAmount(SurvivalRules.drain(bot.getAbsorptionAmount()));lifeDrain=now+ExtraGadgetConfig.ticks(ExtraGadgetConfig.life.drainIntervalSeconds());}
             if(now>=lifeEnd||bot.getAbsorptionAmount()<=0) {
+                float rest=bot.getAbsorptionAmount();
                 bot.setAbsorptionAmount(0);
                 // Stay active while die() runs so the same device cannot revive twice.
-                if(!SurvivalRules.recovered(bot.getHealth())) {bot.setHealth(0);bot.die(lifeSource==null?bot.damageSources().generic():lifeSource);}
+                if(!SurvivalRules.recovered(bot.getHealth())) {
+                    if(rest>0)bot.setHealth(rest);
+                    else {bot.setHealth(0);bot.die(lifeSource==null?bot.damageSources().generic():lifeSource);}
+                }
                 lifeActive=false;
             }
         }
@@ -221,7 +289,8 @@ final class BotGadgets {
         bot.level().playSound(null,bot.blockPosition(),SoundEvents.SPLASH_POTION_THROW,SoundSource.PLAYERS,.7f,1);
         bot.swing(InteractionHand.OFF_HAND);return true;
     }
-    private static boolean placeTrap(BotEntity bot,ServerLevel level,boolean bear) {
+    private static boolean placeTrap(BotEntity bot,ServerLevel level,ArenaMap arena,boolean bear) {
+        if(!clearOfTrapSpawns(bot,level,arena))return false;
         var pos=BlockPos.containing(bot.getX(),Math.ceil(bot.getY()-1e-6),bot.getZ());
         if(!PlacementSurface.supports(level,pos,PlacementSurface.height(level,pos)))return false;
         if(SafeZones.contains(level,pos.getX()+.5,pos.getY(),pos.getZ()+.5))return false;
@@ -237,6 +306,20 @@ final class BotGadgets {
         }
         if(DeployableLedger.get(level.getServer()).count(bot.getUUID(),false)>=GadgetConfig.mine.maxPlaced())return false;
         return deploy(bot,level,pos,false,false);
+    }
+    private static boolean clearOfTrapSpawns(BotEntity bot,ServerLevel level,ArenaMap arena) {
+        if(MatchManager.freeForAll()!=null)return true;
+        // Read current spawn regions every time: escort/Normandy stages can move them.
+        if(LobbyManager.inEitherSpawn(level,bot.getBoundingBox().inflate(4)))return false;
+        var alpha=BotMovement.homeSpawn(arena,"ALPHA");
+        var bravo=BotMovement.homeSpawn(arena,"BRAVO");
+        var attack=MatchManager.attackSpawn();
+        if(attack!=null)bravo=attack;
+        // Keep useful space on small maps while avoiding the opening deployment cluster.
+        double separation=Math.hypot(alpha.x()-bravo.x(),alpha.z()-bravo.z());
+        double radius=Math.min(16,Math.max(8,separation*.25));
+        return Math.hypot(bot.getX()-alpha.x(),bot.getZ()-alpha.z())>=radius
+                &&Math.hypot(bot.getX()-bravo.x(),bot.getZ()-bravo.z())>=radius;
     }
     private static boolean placeBarrier(BotEntity bot,ServerLevel level,net.minecraft.world.entity.LivingEntity target) {
         if(DeployableLedger.get(level.getServer()).count(bot.getUUID(),true)>=GadgetConfig.barrier.maxPlaced())return false;
@@ -255,6 +338,17 @@ final class BotGadgets {
         entity.setPos(pos.getX()+.5,PlacementSurface.height(level,pos),pos.getZ()+.5);entity.setup(bot,wall,east);
         if(!level.addFreshEntity(entity)) {entity.discard();return false;}
         GadgetManager.track(entity);return true;
+    }
+    /** 경계 감시 포격 onto a seen enemy, only when neither the bot nor a teammate stands inside the barrage area. */
+    private static boolean barrage(BotEntity bot,ServerLevel level,net.minecraft.world.entity.LivingEntity target) {
+        double radius=ExtraGadgetConfig.barrage.radius();
+        if(bot.distanceTo(target)<=radius+4||bot.distanceTo(target)>ExtraGadgetConfig.barrage.range())return false;
+        String side=bot.getTeam()==null?"":bot.getTeam().getName();
+        for(var p:level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,target.getBoundingBox().inflate(radius),BotEntity::participant))
+            if(p!=bot&&p.getTeam()!=null&&p.getTeam().getName().equals(side)&&p.distanceTo(target)<=radius)return false;
+        var call=GadgetItems.BARRAGE.get().create(level);if(call==null)return false;
+        call.setPos(target.getX(),target.getY(),target.getZ());call.setup(bot);
+        return level.addFreshEntity(call);
     }
     private static boolean strike(BotEntity bot,ServerLevel level,String team,net.minecraft.world.entity.LivingEntity target) {
         var config=ExtraGadgetConfig.orbital;double radius=config.radius();

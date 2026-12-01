@@ -6,8 +6,17 @@ run/
 run-server/
 .idea/
 *.iml
+export-paths.json
 .vscode/
 logs/
 server_resource/
 maps/
 !docs/server-examples/config/gungang/server/maps/
+
+# Local sound synthesis encoder dependency
+/.tools/audio/
+
+# Local build output and Python caches
+/*.log
+__pycache__/
+*.pyc

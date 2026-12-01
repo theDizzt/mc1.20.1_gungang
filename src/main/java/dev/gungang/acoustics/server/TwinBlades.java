@@ -101,6 +101,7 @@ public final class TwinBlades {
         }
         // Gimmicks in reach (gas barrels, UXOs, cracked walls) take the blow too.
         if(wall.getType()==HitResult.Type.BLOCK)GimmickEntity.hit(level,wall.getBlockPos(),damage);
+        BladeSwings.send(owner,motion);
         level.playSound(null,owner.blockPosition(),struck?net.minecraft.sounds.SoundEvents.PLAYER_ATTACK_STRONG:net.minecraft.sounds.SoundEvents.PLAYER_ATTACK_SWEEP,
                 net.minecraft.sounds.SoundSource.PLAYERS,.8f,motion==6?.9f:1.15f);
     }

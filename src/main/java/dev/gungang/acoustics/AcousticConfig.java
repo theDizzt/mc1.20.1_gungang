@@ -18,11 +18,13 @@ public final class AcousticConfig {
     public static final ForgeConfigSpec.ConfigValue<String> HUD_LANGUAGE;
     /** cooldown_ready when a secondary's cooldown ends: on/off and its volume in percent. */
     public static final ForgeConfigSpec.BooleanValue COOLDOWN_SOUND;
-    public static final ForgeConfigSpec.IntValue COOLDOWN_SOUND_VOLUME;
+    public static final ForgeConfigSpec.IntValue COOLDOWN_SOUND_VOLUME, DARK_MOON_MUSIC_VOLUME;
     /** Volume of every sound GunGang adds (gungang: sound events), on the vanilla Music & Sounds screen. */
     public static final ForgeConfigSpec.DoubleValue GUNGANG_SOUND_VOLUME;
     public static final ForgeConfigSpec.IntValue HUD_TEXT_SIZE;
-    public static final ForgeConfigSpec.BooleanValue TEAM_HUD, LEGACY_TEAM_HUD, TEAM_WEAPON_NUMBERS, COMBO_HUD, KILL_LOG, TEAM_SILHOUETTES, COMPASS, AUTO_SPRINT;
+    /** 74 Hermes' Boots dash input: false double-taps a movement key (W/A/S/D), true uses the offhand use macro key (H). */
+    public static final ForgeConfigSpec.BooleanValue HERMES_MACRO_KEY;
+    public static final ForgeConfigSpec.BooleanValue TEAM_HUD, LEGACY_TEAM_HUD, TEAM_WEAPON_NUMBERS, COMBO_HUD, KILL_LOG, TEAM_SILHOUETTES, COMPASS, AUTO_SPRINT, STATUS_HEALTH_BAR, TEAM_NUMBER_MARKERS;
     public static final ForgeConfigSpec.BooleanValue ENABLED, DIFFRACTION, LOW_PASS, SHOOTER_HUD;
     public static final ForgeConfigSpec.DoubleValue REFERENCE_DISTANCE, ROLLOFF, WALL_STRENGTH, SMOOTHING;
     public static final ForgeConfigSpec.IntValue UPDATE_BUDGET, MAX_TRACE_DISTANCE, DIFFRACTION_RADIUS, HUD_OFFSET_X, HUD_OFFSET_Y, MIN_EFFECT_VOLUME;
@@ -56,6 +58,7 @@ public final class AcousticConfig {
                 .defineInRange("fontOffsetY", 1.0, -8.0, 8.0);
         COOLDOWN_SOUND = b.comment("Play a chime when a secondary weapon's cooldown is over (and when a charge of a charged secondary refills).")
                 .define("cooldownReadySound", true);
+        DARK_MOON_MUSIC_VOLUME = b.comment("Full Moon Descent music volume percent. 0=mute, changes apply during playback.").defineInRange("darkMoonMusicVolume", 50, 0, 100);
         COOLDOWN_SOUND_VOLUME = b.comment("Cooldown chime volume percent, 0..100.").defineInRange("cooldownReadyVolume", 80, 0, 100);
         GUNGANG_SOUND_VOLUME = b.comment("Volume of all GunGang sound effects (gungang: sounds), 0..1. Set on the Music & Sounds screen; master volume still applies.")
                 .defineInRange("gungangSoundVolume", 1.0, 0.0, 1.0);
@@ -65,7 +68,11 @@ public final class AcousticConfig {
         WHEEL_FIRE_SELECT_DELAY = b.comment("Minimum seconds between mouse wheel fire mode changes.").defineInRange("wheelFireSelectDelay", .5, 0, 10);
         WHEEL_FIRE_SELECT = b.comment("Switch weapon fire mode with the mouse wheel. Variable scope zoom takes priority.").define("wheelFireSelect", true);
         AUTO_SPRINT = b.comment("Sprint automatically while moving forward; fire and aim input stop the sprint so guns stay usable.").define("autoSprint", true);
+        HERMES_MACRO_KEY = b.comment("Hermes' Boots dash input: false = double-tap a movement key (W/A/S/D), true = the offhand use macro key (default H). Set in the loadout screen's effect colour editor.")
+                .define("hermesMacroKey", false);
         TEAM_HUD = b.define("teamHud", true);
+        TEAM_NUMBER_MARKERS = b.comment("Show allied roster numbers overhead, occluded by blocks.").define("teamNumberMarkers", true);
+        STATUS_HEALTH_BAR = b.comment("Show status-effect colours, pending damage and shock inversion on health bars. Absorption and healing remain visible when disabled.").define("statusHealthBar", true);
         LEGACY_TEAM_HUD = b.comment("Draw teammates in the older wide layout (name, long health bar, item slot) instead of the compact one.").define("legacyTeamLayout", false);
         TEAM_WEAPON_NUMBERS = b.comment("Show each teammate's chosen primary (white) and secondary (yellow) weapon numbers beside their held item. Prop hunt block numbers always show.").define("teamWeaponNumbers", true);
         COMBO_HUD = b.comment("Right of the health bar: hit combo (x99) and the damage it dealt (3942.6). A combo ends 3 seconds after the last hit. Replaces the game mode label.").define("comboHud", true);

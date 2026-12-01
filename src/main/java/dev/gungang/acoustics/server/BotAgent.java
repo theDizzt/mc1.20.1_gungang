@@ -68,8 +68,9 @@ final class BotAgent {
     void activate(Loadouts loadouts)throws Exception{
         movement.routeMemory.clear();rotationLocked=false;
         weapon=BotManager.selectWeapon(loadouts);secondary=BotManager.selectSecondary(loadouts);
-        primaryChoices=loadouts.primary().stream().filter(BotManager::supportedPrimary).toList();
-        secondaryChoices=loadouts.secondary().stream().filter(BotManager::supportedSecondary).toList();
+        // 히든 weapons reach bots only through 랜덤 무기 rotations (rotate), like players.
+        primaryChoices=loadouts.primary().stream().filter(BotManager::supportedPrimary).filter(w->!w.hidden()).toList();
+        secondaryChoices=loadouts.secondary().stream().filter(BotManager::supportedSecondary).filter(w->!w.hidden()).toList();
         chooseOnSpawn=true;respawnAt=BotManager.server().getTickCount();
         MatchManager.botParticipant(id,name(),team);
         spawn();
@@ -99,7 +100,7 @@ final class BotAgent {
         level.getChunk(net.minecraft.core.BlockPos.containing(spawn.x(),spawn.y(),spawn.z()));
         bot.moveTo(spawn.x(),spawn.y(),spawn.z(),spawn.yaw(),spawn.pitch());
         // Free-for-all hides every name tag; the bot's must not give it away either.
-        bot.setCustomName(Component.literal(name()).withStyle(LobbyManager.options().formatting(team)));bot.setCustomNameVisible(ffa==null);
+        bot.setCustomName(Component.literal(name()).withStyle(LobbyManager.options().formatting(team)).append(PlayerTag.component(BotManager.tag(slot))));bot.setCustomNameVisible(ffa==null);
         bot.skin(BotManager.skin(slot));
         bot.getAttribute(Attributes.MAX_HEALTH).setBaseValue(LoadoutAttributes.maxHealth(weapon.maxHealth(),LobbyManager.healthScale(team)));
         usingSecondary=false;secondarySupplied=false;nextSwitch=switchedAt=0;health.reset();movement.reset();
@@ -126,7 +127,7 @@ final class BotAgent {
         bornAt=server.getTickCount();lifeDamage=0;encounterDistance=0;
         // Each bot thinks and paths on its own offset, so several bots never pile their work onto the same tick.
         int now=server.getTickCount();target=null;nextShot=now;
-        nextThink=now+slot*settings.thinkTicks()/BotManager.MAX;nextPath=now+slot*settings.pathTicks()/BotManager.MAX;
+        nextThink=now+slot*settings.thinkTicks()/BotManager.PROFILES;nextPath=now+slot*settings.pathTicks()/BotManager.PROFILES;
     }
     /**
      * 숨바꼭질: hiders start at the ALPHA spawn as a block with nothing in hand, seekers in their waiting room with the
@@ -142,7 +143,7 @@ final class BotAgent {
         var spawn=hider?arena.alphaSpawn():arena.bravoSpawn();
         level.getChunk(net.minecraft.core.BlockPos.containing(spawn.x(),spawn.y(),spawn.z()));
         bot.moveTo(spawn.x(),spawn.y(),spawn.z(),spawn.yaw(),spawn.pitch());
-        bot.setCustomName(Component.literal(name()).withStyle(LobbyManager.options().formatting(team)));bot.setCustomNameVisible(!hider);
+        bot.setCustomName(Component.literal(name()).withStyle(LobbyManager.options().formatting(team)).append(PlayerTag.component(BotManager.tag(slot))));bot.setCustomNameVisible(!hider);
         bot.skin(BotManager.skin(slot));
         secondary=null;secondaryStack=ItemStack.EMPTY;usingSecondary=false;secondarySupplied=false;nextSwitch=switchedAt=0;
         primaryStack=hider?ItemStack.EMPTY:hunt.seekerShotgun();
@@ -156,7 +157,7 @@ final class BotAgent {
         hunt.botSpawned(bot);updateSpeed();
         gun=hider||!BotGun.supports(primaryStack)?null:new BotGun(bot);
         bornAt=server.getTickCount();lifeDamage=0;encounterDistance=0;target=null;nextShot=server.getTickCount();
-        nextThink=server.getTickCount()+slot*settings.thinkTicks()/BotManager.MAX;
+        nextThink=server.getTickCount()+slot*settings.thinkTicks()/BotManager.PROFILES;
         propHunt.reset(this,hunt);
     }
     /** 숨바꼭질 tick: the match handles the disguise and waiting room; the bot only decides where to go and what to do. */
@@ -242,7 +243,7 @@ final class BotAgent {
         else if(bot!=null&&weapon!=null)bot.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(
                 Math.sqrt(PLAYER_SPRINT*(usingSecondary?secondary:weapon).movementSpeed()/100*BotManager.settings().movementSpeed()));
     }
-    private boolean heldSecondary(){return secondary!=null&&!secondary.id().equals(Defibrillator.ID)&&secondaryStack!=null&&!secondaryStack.isEmpty()&&BotManager.held(secondaryStack);}
+    private boolean heldSecondary(){return !MagicBookItem.is(primaryStack)&&!ToeItem.blocksSecondary(bot,secondaryStack)&&secondary!=null&&!secondary.id().equals(Defibrillator.ID)&&secondaryStack!=null&&!secondaryStack.isEmpty()&&BotManager.held(secondaryStack);}
     private void equip(boolean useSecondary,int now)throws ReflectiveOperationException{
         if(useSecondary==usingSecondary||useSecondary&&!heldSecondary()||now<nextSwitch)return;
         if(gun!=null)gun.unequip();
@@ -253,6 +254,7 @@ final class BotAgent {
         updateSpeed();switchedAt=now;nextSwitch=now+60;nextShot=now+4;nextPath=0;
     }
     void died(UUID killer){
+        if(bot!=null)ToeWeapon.reset(bot);
         BotLearning.end(this,true);
         var server=BotManager.server();
         lastLife=new BotLoadoutChoice.Outcome(killer!=null||lifeDamage>0||encounterDistance>0,lifeDamage,
@@ -305,6 +307,8 @@ final class BotAgent {
             MatchManager.botDeath(id,null);return;
         }
         int now=server.getTickCount();
+        AcidSprayer.regenerateBot(bot,primaryStack);
+        if(MagicBookItem.is(primaryStack))primaryStack.getItem().inventoryTick(primaryStack,bot.level(),bot,0,true);
         if(bot.parkour.active()){aim.idle(bot);return;}
         if(bot.isInWater())bot.getJumpControl().jump();
         boolean thought=now>=nextThink;
@@ -319,10 +323,12 @@ final class BotAgent {
         boolean seen=!shielded&&target!=null&&visible(target);
         var action=tactics.action();
         boolean traveling=Set.of(BotTactics.Action.PATROL,BotTactics.Action.INVESTIGATE,BotTactics.Action.REGROUP,BotTactics.Action.SUPPORT).contains(action);
-        gadgets.tick(bot,arena,team,target,seen,movement,thought,traveling);
+        if(!MagicBookItem.is(primaryStack))gadgets.tick(bot,arena,team,target,seen,movement,thought,traveling);
         if(bot==null||bot.isRemoved())return;
         long time=bot.level().getGameTime();
+        if(thought&&!gadgets.jetting())dash(now,seen,arena,traveling);
         if(gadgets.jetting()){aim.idle(bot);return;} // The jetpack steers the body.
+        if(gadgets.dashing()){aim.idle(bot);return;} // A dash steers the body for its few ticks.
         // A known spawn exit outranks wandering toward sounds or regrouping, but never an immediate threat.
         boolean bombObjective=bombMatch!=null&&bombMatch.objective(team,slot)!=null;
         if(bombObjective)movement.followObjectiveFromSpawn();
@@ -371,6 +377,7 @@ final class BotAgent {
         ctx.shielding=gadgets.shielding(time);ctx.reloading=reloading;ctx.target=seen?target:null;
         ctx.ammo=gun==null?1:gun.ammo(bot.getMainHandItem());ctx.reloadRequested=false;
         ctx.profile=BotCombatProfile.of(gun==null?"":gun.type(),(usingSecondary?secondary:weapon).category());
+        if(AcidSprayer.is(bot.getMainHandItem()))ctx.profile=new BotCombatProfile(6,11,ExtraGadgetConfig.acidSprayer.pushRange(),.5f,24);
         movement.profile(ctx.profile);
         ctx.perception=perception;ctx.movement=movement;ctx.health=health;ctx.aim=aim;
         ctx.teamPoint=point==null?null:new Vec3(point.x(),point.y(),point.z());
@@ -388,6 +395,7 @@ final class BotAgent {
             var contact=perception.contact(target.getUUID());
             boolean bow=BotRanged.supports(bot.getMainHandItem());
             var flight=bow?BotRanged.data(bot.getMainHandItem()):gun==null?BotWeaponData.UNKNOWN:gun.ballistics();
+            if(MagicBookItem.is(bot.getMainHandItem()))flight=new BotWeaponData("magic",bot.distanceTo(target)<=ExtraGadgetConfig.magicBook.fireballRange()?1.2:4,0,1,0,0,0,0);
             aim.track(bot,target,contact==null?null:contact.velocity,settings,now,melee?0:flight.speed(),flight.gravity(),flight.drag());
             if(ctx.allowFire&&(melee||BotLearning.allowFire(this,now))&&(melee||bot.distanceTo(target)<=ctx.profile.engage())&&now>=nextShot&&(gun==null||!gun.reloading())&&!gadgets.blocksAttack(time)&&aim.ready(bot,target,now,melee)){
                 nextShot=now+1;
@@ -415,6 +423,9 @@ final class BotAgent {
     private boolean enemy(LivingEntity e){
         if(e==null||e==bot||!e.isAlive()||e.isSpectator()||e.level()!=bot.level())return false;
         if(e instanceof ServerPlayer p&&(p.isCreative()||LobbyManager.respawning(p.getUUID())))return false;
+        // An enemy turret can be shot down like any enemy (allied and own turrets cannot).
+        if(e instanceof TurretEntity turret){String own=bot.getTeam()==null?"":bot.getTeam().getName();
+            return !bot.getUUID().equals(turret.owner())&&(own.isEmpty()||!own.equals(turret.teamName()));}
         if(!(e instanceof ServerPlayer)&&!(e instanceof BotEntity))return false;
         String side=BotManager.side(e);
         var ffa=MatchManager.freeForAll();
@@ -432,13 +443,56 @@ final class BotAgent {
             if(target!=previous)nextPath=0;
         }else if(gun!=null)gun.stop();
     }
+    /**
+     * Movement abilities, as a player uses them: out of acid, fire or a turret's reach first; a melee weapon closes the
+     * gap to a visible enemy; Hermes' Boots side-step while under fire in a gunfight, and cover ground when traveling
+     * with both charges full.
+     */
+    private void dash(int now,boolean seen,ArenaMap arena,boolean traveling){
+        String type=gadgets.mobility(bot);if(type.isEmpty()||SafeZones.contains(bot))return;
+        var random=bot.getRandom();
+        var hazard=perception.danger(bot.position());
+        if(hazard!=null){
+            var away=bot.position().subtract(hazard.center());
+            float yaw=away.horizontalDistanceSqr()<1e-4?random.nextFloat()*360:yaw(away);
+            gadgets.dash(bot,arena,type,yaw,hazard.radius()+2-Math.sqrt(away.horizontalDistanceSqr()));
+            return;
+        }
+        if(seen&&target!=null){
+            double distance=bot.distanceTo(target);var toward=target.position().subtract(bot.position());
+            if(BotManager.melee(bot.getMainHandItem())){
+                if(distance>3.5&&distance<12&&Math.abs(target.getY()-bot.getY())<1.5)gadgets.dash(bot,arena,type,yaw(toward),distance-1.5);
+                return;
+            }
+            if(type.equals("hermes")&&perception.underFire(now)&&distance>5&&random.nextFloat()<.35f)
+                gadgets.dash(bot,arena,type,yaw(toward)+(random.nextBoolean()?90:-90),4+random.nextDouble()*2);
+            return;
+        }
+        var goal=movement.goal();
+        if(type.equals("hermes")&&traveling&&goal!=null&&gadgets.hermesCharges()==ExtraGadgetConfig.hermes.maxCharges()&&!perception.underFire(now)){
+            var toward=goal.subtract(bot.position());
+            // Only a straight run: the next path node ahead lies the same way as the goal.
+            var next=bot.getNavigation().getPath()==null||bot.getNavigation().getPath().isDone()?null:bot.getNavigation().getPath().getNextEntityPos(bot);
+            if(toward.horizontalDistance()>16&&next!=null&&Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw(next.subtract(bot.position()))-yaw(toward)))<20
+                    &&random.nextFloat()<.3f)gadgets.dash(bot,arena,type,yaw(toward),toward.horizontalDistance()-4);
+        }
+    }
+    private static float yaw(Vec3 direction){return (float)(Math.atan2(direction.z,direction.x)*180/Math.PI)-90;}
     /** Fires along the bot's current aim (spread, tremor and lead included), not straight at the target. */
     private void shoot(LivingEntity enemy)throws ReflectiveOperationException{
         var server=BotManager.server();
         float yaw=aim.yaw(),pitch=aim.pitch();
         bot.setYRot(yaw);bot.setYHeadRot(yaw);bot.setXRot(pitch);
+        if(AcidSprayer.is(bot.getMainHandItem())){
+            var c=ExtraGadgetConfig.acidSprayer;
+            if(bot.distanceTo(enemy)>c.sprayDistance()+c.cloudRadius())AcidSprayer.push(bot);else AcidSprayer.spray(bot);
+            nextShot=server.getTickCount()+AcidSprayer.SPRAY_INTERVAL;
+            return;
+        }
+        if(MagicBookItem.is(bot.getMainHandItem())){MagicBook.botCast(bot,enemy);return;}
         if(gun!=null){
             String result=gun.fire(pitch,yaw);
+            if(result.equals("SUCCESS"))aim.kick(bot,gun.recoil());
             BotManager.heard(bot);
             if(result.equals("NO_AMMO")&&!usingSecondary&&heldSecondary()
                     &&(!BotManager.melee(secondaryStack)||bot.distanceToSqr(enemy)<9))equip(true,server.getTickCount());
@@ -463,6 +517,13 @@ final class BotAgent {
         if(MatchManager.realPropHunt()!=null){if(bot!=null)propHunt.hurt(this,event.getSource());return;}
         gadgets.hurt(bot,event);
         // Shot by someone: remember roughly where from and re-think now; unseen attackers get investigated (turned toward).
+        if(event.getAmount()>0&&bot!=null)aim.flinch(bot,event.getAmount(),BotManager.settings());
+        // A turret's shots name its owner as the attacker: fight the turret itself, or get out of its reach when the
+        // bot cannot (melee weapon, low health, no line of fire).
+        if(event.getAmount()>0&&bot!=null&&event.getSource().getDirectEntity() instanceof TurretEntity turret&&enemy(turret)){
+            boolean flee=BotManager.melee(bot.getMainHandItem())||bot.getHealth()-event.getAmount()<bot.getMaxHealth()*.4f||!bot.hasLineOfSight(turret);
+            perception.turretHit(turret,now,flee);perception.hit(bot,turret,now,event.getAmount());movement.hit(bot,event.getAmount(),now);nextThink=now;nextPath=now;return;
+        }
         if(event.getAmount()>0&&event.getSource().getEntity() instanceof LivingEntity attacker&&enemy(attacker)){
             movement.hit(bot,event.getAmount(),now);nextPath=now;
             perception.hit(bot,attacker,now,event.getAmount());nextThink=now;

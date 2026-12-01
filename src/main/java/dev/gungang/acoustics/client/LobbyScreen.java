@@ -46,6 +46,9 @@ final class LobbyScreen extends ArenaScreen {
     private LobbySnapshot.Member member(String id){return state.members().stream().filter(m->m.id().equals(id)).findFirst().orElse(null);}
     private LobbySnapshot.MapView map(String id){return state.maps().stream().filter(m->m.id().equals(id)).findFirst().orElse(null);}
     private boolean admin(){return state.administrator()&&"LOBBY".equals(state.phase());}
+    LobbySnapshot state(){return state;}
+    /** Selects a member that is about to appear (a bot given another profile gets that profile's id). */
+    void pick(String id){target=id;}
     private int maxMemberScroll(String zone){return zone.equals("SPECTATOR")?Math.max(0,(neutral().size()+1)/2-neutralRows()):Math.max(0,team(zone).size()-capacity());}
     private int offset(String zone){return Math.max(0,Math.min(maxMemberScroll(zone),memberScroll.getOrDefault(zone,0)));}
     private Box zoneBox(String zone){return zone.equals("ALPHA")?alpha():zone.equals("BRAVO")?bravo():spectators();}
@@ -77,7 +80,7 @@ final class LobbyScreen extends ArenaScreen {
         for(String zone:List.of("ALPHA","BRAVO","SPECTATOR"))memberScroll.put(zone,offset(zone));
         for(var row:rows()){
             var m=row.member();int color=m.team().equals("ALPHA")?LobbyClient.options.color("ALPHA"):m.team().equals("BRAVO")?LobbyClient.options.color("BRAVO"):MUTED;
-            var label=Component.literal(m.name());
+            var label=ClientNames.tagged(m.id(),m.name()).copy();
             if(m.id().equals(state.you()))label.append(Component.literal(Lang.tr(" 나")).withStyle(s->s.withColor(ACCENT&0xFFFFFF)));
             listButton(label,row.x,row.y,row.w,17,admin()||m.id().equals(state.you()),m.id().equals(target)?color:MUTED,NAME,font.width(status(m))+14,()->{target=m.id();rebuildWidgets();});
         }
@@ -235,7 +238,11 @@ final class LobbyScreen extends ArenaScreen {
         if(button==0&&draggingScroll!=null){draggingScroll=null;return true;}
         if(button==0&&dragId!=null){
             var moved=member(dragId);
-            if(!draggingMember)target=dragId;
+            if(!draggingMember){
+                target=dragId;
+                // Clicking a bot lets an administrator give it another of the stored bot profiles.
+                if(moved!=null&&moved.bot()&&admin()){dragId=null;setDragging(false);minecraft.setScreen(new BotProfileScreen(this,moved.id()));return true;}
+            }
             else if(moved!=null){var drop=drop(moved,x,y);if(drop!=null)drop.run();}
             dragId=null;draggingMember=false;setDragging(false);rebuildWidgets();return true;
         }
