@@ -72,6 +72,8 @@ public final class RapierAnimation implements IClientItemExtensions {
     }
     public static void poseArm(net.minecraft.client.model.HumanoidModel<?> model,net.minecraft.world.entity.LivingEntity entity){
         if(!(entity.getMainHandItem().getItem() instanceof dev.gungang.acoustics.server.RapierItem))return;
+        // Players get the full-body Player Animator motion instead (RapierBodyAnimation); this stays for other models.
+        if(RapierBodyAnimation.drives(entity))return;
         boolean right=entity.getMainArm()==HumanoidArm.RIGHT;
         float sweep=sweepProgress(entity.getMainHandItem(),entity,net.minecraft.client.Minecraft.getInstance().getFrameTime());
         // The off-hand item is hidden while the rapier is wielded (RapierOffhandLayerMixin), so that hand always balances.
@@ -136,7 +138,7 @@ public final class RapierAnimation implements IClientItemExtensions {
         pose.mulPose(Axis.XP.rotationDegrees(run*14-low*3-pitch*.18f));
         pose.mulPose(Axis.ZP.rotationDegrees(side*(-run*12+breath*.45f)+yaw*.14f));
     }
-    private static float sweepProgress(ItemStack stack,net.minecraft.world.entity.LivingEntity entity,float partial){
+    static float sweepProgress(ItemStack stack,net.minecraft.world.entity.LivingEntity entity,float partial){
         var tag=stack.getTag();
         if(tag==null||!tag.contains(dev.gungang.acoustics.server.RapierItem.SWEEP_ANIMATION))return -1;
         float elapsed=entity.level().getGameTime()-tag.getLong(dev.gungang.acoustics.server.RapierItem.SWEEP_ANIMATION)+partial;

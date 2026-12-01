@@ -123,6 +123,7 @@ public final class ClientSetup {
     }
     @SubscribeEvent
     public static void setup(FMLClientSetupEvent event) {
+        RapierBodyAnimation.register();
         dev.gungang.acoustics.server.PropDimensions.clientProp=PropHuntClient::prop;
         dev.gungang.acoustics.server.PropEntity.clientBook=PropBook::read;
         dev.gungang.acoustics.server.ToyBlocks.Easel.clientPaint=(pos,pixels)->EaselRenderer.paint(pixels,value->dev.gungang.acoustics.server.GungangNetwork.CHANNEL.sendToServer(new dev.gungang.acoustics.server.GungangNetwork.EaselPaint(pos,value)));
