@@ -40,8 +40,11 @@ public final class TaczAmmoHud {
         g.fill(left,l.barTop(),l.right(),l.barTop()+BAR_H,0x803A3B32);
         g.fill(left,l.barTop(),left+fill,l.barTop()+BAR_H,color);
     }
-    /** Guns without a real magazine (LAS-5's capacity is Integer.MAX_VALUE): the count shows heat in percent instead. */
-    private static final java.util.Set<String> HEAT_GAUGE=java.util.Set.of("zeta:las_5");
+    /**
+     * Guns without a real magazine (capacity Integer.MAX_VALUE) whose pack defines heat: the count shows heat in
+     * percent instead. LAS-5 (27) and LAS-16 'Trident' (36, gun id las13).
+     */
+    private static final java.util.Set<String> HEAT_GAUGE=java.util.Set.of("zeta:las_5",dev.gungang.acoustics.server.Trident.GUN);
     private static Api api;
     /** Same fixed-pixel position and number styling as ammo; independent of TaCZ being installed. */
     public static void rapier(net.minecraftforge.client.gui.overlay.ForgeGui gui,GuiGraphics g,float partial,int screenWidth,int screenHeight){
@@ -409,19 +412,21 @@ public final class TaczAmmoHud {
         int iconW=Math.round(ICON_W*ICON_SCALE),iconH=Math.round(ICON_H*ICON_SCALE);
         // Total rounds left (magazine + reserve, counting down with every shot) small between the silhouette and the
         // count, in the GUNGANG font, for guns that carry their reserve on the stack (기지방어's bought ammunition).
-        net.minecraft.network.chat.Component mags=null;boolean empty=false;
-        if(infinite)mags=HudText.gungang("∞");
-        else if(heatData==null&&stack.hasTag()&&stack.getTag().contains("DummyAmmo")){
+        net.minecraft.network.chat.Component mags=null;boolean empty=false,magsInfinite=infinite;
+        if(!infinite&&heatData==null&&stack.hasTag()&&stack.getTag().contains("DummyAmmo")){
             int reserve=stack.getTag().getInt("DummyAmmo");
             empty=ammo+reserve<=0;
-            mags=HudText.gungang(reserve>=9999?"∞":String.valueOf(Math.max(0,ammo)+reserve));
+            if(reserve>=9999)magsInfinite=true;else mags=HudText.gungang(String.valueOf(Math.max(0,ammo)+reserve));
         }
-        float magScale=1.4f;int magW=mags==null?0:Math.round(font.width(mags)*magScale)+6;
+        float magScale=1.4f;
+        int magW=magsInfinite?Math.round(INFINITY_W*magScale)+6:mags==null?0:Math.round(font.width(mags)*magScale)+6;
         g.pose().pushPose();g.pose().scale(scale,scale,1);
-        if(mags!=null){
+        if(mags!=null||magsInfinite){
             float mx=right-countW-6-magW+3,my=rowTop+Math.max(0,(Math.round(ICON_H*ICON_SCALE)-Math.round(8*magScale))/2f);
             g.pose().pushPose();g.pose().translate(mx,my,0);g.pose().scale(magScale,magScale,1);
-            g.drawString(font,mags,1,1,SHADOW,false);g.drawString(font,mags,0,0,empty?0xFFFF7A7A:0xFFD8D8D0,false);
+            int magColor=empty?0xFFFF7A7A:0xFFD8D8D0;
+            if(magsInfinite)infinity(g,0,1,magColor);
+            else{g.drawString(font,mags,1,1,SHADOW,false);g.drawString(font,mags,0,0,magColor,false);}
             g.pose().popPose();
         }
         if(texture!=null) {
@@ -470,10 +475,10 @@ public final class TaczAmmoHud {
         g.pose().pushPose();g.pose().translate(cx,cy-2.5f*kick,0);g.pose().scale(grow,grow,1);g.pose().translate(-cx,-cy,0);
         g.pose().translate(x0,countTop,0);g.pose().scale(AMMO_SCALE,AMMO_SCALE,1);
         if(infinite){
-            // One large "∞" centred in the count's three-digit box.
-            var sign=HudText.gungang("∞");float box=countW/AMMO_SCALE,size=1.4f;
-            g.pose().translate(box/2-font.width(sign)*size/2,-.5f,0);g.pose().scale(size,size,1);
-            g.drawString(font,sign,1,1,SHADOW,false);g.drawString(font,sign,0,0,digitColor,false);
+            // One large pixel-drawn infinity sign centred in the count's three-digit box (the HUD fonts have no ∞ glyph).
+            float box=countW/AMMO_SCALE,size=1.4f;
+            g.pose().translate(box/2-INFINITY_W*size/2,0,0);g.pose().scale(size,size,1);
+            infinity(g,0,0,digitColor);
         }else{
             // An empty magazine shows a solid red "000" instead of dimmed padding.
             digits(g,font,padding,0,alert?color:ArenaScreen.blend(0xFF1A2230,color,.35f));
@@ -501,6 +506,21 @@ public final class TaczAmmoHud {
     private static String animatedGun;
     private static int lastAmmo;
     private static double shotAt=-10,reloadAt=-10;
+    /** An "8" lying on its side: two loops touching in the middle, drawn in pixels since no HUD font has "∞". */
+    private static final String[] INFINITY={
+        ".###...###.",
+        "#...#.#...#",
+        "#....#....#",
+        "#...#.#...#",
+        ".###...###."};
+    private static final int INFINITY_W=INFINITY[0].length();
+    private static void infinity(GuiGraphics g,int x,int y,int color){
+        for(int pass=0;pass<2;pass++){
+            int c=pass==0?SHADOW:color,o=pass==0?1:0;
+            for(int row=0;row<INFINITY.length;row++)for(int col=0;col<INFINITY_W;col++)
+                if(INFINITY[row].charAt(col)=='#')g.fill(x+col+o,y+row+o,x+col+o+1,y+row+o+1,c);
+        }
+    }
     /** 1 at the start of an effect lasting {@code seconds}, easing out to 0. */
     private static float pulse(double elapsed,double seconds){
         if(elapsed<0||elapsed>=seconds)return 0;float t=(float)(elapsed/seconds);return (1-t)*(1-t);

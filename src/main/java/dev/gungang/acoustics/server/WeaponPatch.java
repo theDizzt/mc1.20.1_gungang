@@ -483,6 +483,7 @@ public final class WeaponPatch {
             data = TaczGunFile.find(gunId(weapon));
             patched = tacz.isEmpty() ? data.source() : data.patched(tacz); // throws before anything is saved
             if (falloff != null) patched = withFalloff(data, patched, falloff);
+            else patched = followBase(data, patched);
         }
         TaczGunFile meleeData = null;
         String meleePatched = null;
@@ -678,6 +679,7 @@ public final class WeaponPatch {
             data = TaczGunFile.find(gunId(weapon));
             patched = tacz.isEmpty() ? data.source() : data.patched(tacz); // throws before anything is saved
             if (falloff != null) patched = withFalloff(data, patched, falloff);
+            else patched = followBase(data, patched);
         }
         TaczGunFile meleeData = null;
         String meleePatched = null;
@@ -719,6 +721,21 @@ public final class WeaponPatch {
         String base = edited.current("bullet.damage");
         if (base == null || !new TaczGunFile.Value("", base, 0, 0).number()) throw new IllegalArgumentException("기본 피해(bullet.damage)가 없는 총기입니다.");
         return edited.withFalloff(curve.bands(Double.parseDouble(base)));
+    }
+    /**
+     * A gun whose damage_adjust list leaves every distance at the base damage has falloff turned off ("사용 안 함").
+     * When an edit changes its base damage, the list is rewritten at the new damage so it stays off; TaCZ would
+     * otherwise keep dealing the old damage at every distance.
+     */
+    private static String followBase(TaczGunFile data, String patched) {
+        String before = data.current("bullet.damage");
+        var bands = data.falloff();
+        if (before == null || bands.isEmpty() || !new TaczGunFile.Value("", before, 0, 0).number()) return patched;
+        if (!DamageFalloff.flat(bands, Double.parseDouble(before))) return patched;
+        var edited = TaczGunFile.parse(data.path(), patched);
+        String after = edited.current("bullet.damage");
+        if (after == null || after.equals(before) || !new TaczGunFile.Value("", after, 0, 0).number()) return patched;
+        return edited.withFalloff(DamageFalloff.off().bands(Double.parseDouble(after)));
     }
     /** Backs the original pack file up once, writes the patch, and has TaCZ re-read (and re-sync) its packs. */
     private static void writeTacz(ServerPlayer player, TaczGunFile data, String patched) throws Exception {

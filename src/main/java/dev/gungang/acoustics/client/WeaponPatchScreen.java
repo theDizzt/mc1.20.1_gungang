@@ -97,8 +97,11 @@ public final class WeaponPatchScreen extends ArenaScreen {
         curveInput.put("start", round(start)); curveInput.put("startValue", round(vs));
         curveInput.put("end", round(end)); curveInput.put("endValue", round(ve));
         curveInput.put("k", "4"); curveInput.put("expression", "vs+(ve-vs)*t");
+        // No list, or one that deals the base damage everywhere: falloff is off for this gun.
+        if (DamageFalloff.flat(bands, base)) curveIndex = DamageFalloff.CURVES.indexOf(DamageFalloff.NONE);
     }
     private String curve() { return DamageFalloff.CURVES.get(curveIndex); }
+    private boolean curveOff() { return curve().equals(DamageFalloff.NONE); }
     private double input(String key) {
         try { return Double.parseDouble(curveInput.getOrDefault(key, "").strip()); }
         catch (NumberFormatException e) { throw new IllegalArgumentException(Lang.tr("숫자를 입력하세요: ") + switch (key) { case "start" -> Lang.tr("시작 거리"); case "end" -> Lang.tr("끝 거리"); case "startValue" -> Lang.tr("시작 값"); case "endValue" -> Lang.tr("임계 값"); default -> Lang.tr("강도 k"); }); }
@@ -106,6 +109,7 @@ public final class WeaponPatchScreen extends ArenaScreen {
     /** The typed falloff, validated; throws with the reason. */
     private DamageFalloff spec() {
         String curve = curve();
+        if (curveOff()) return DamageFalloff.off();
         double k = curve.equals("linear") || curve.equals("z") || curve.equals("custom") ? 1 : input("k");
         var spec = new DamageFalloff(curve, curveMode, input("start"), input("startValue"), input("end"), input("endValue"), k, curveInput.getOrDefault("expression", ""));
         spec.validate();
@@ -142,23 +146,25 @@ public final class WeaponPatchScreen extends ArenaScreen {
     private void curveWidgets(Object line, int x, int y, int w) {
         if (line == CURVE_TYPE) {
             button(Lang.tr("곡선: ") + DamageFalloff.CURVE_NAMES.get(curve()) + " ▸", x + 7, y, 120, 18, !waiting, ACCENT, () -> { curveIndex = (curveIndex + 1) % DamageFalloff.CURVES.size(); curveNote = ""; rebuildWidgets(); });
-            button(curveMode.equals(DamageFalloff.DAMAGE) ? Lang.tr("값: 피해량 ▸") : Lang.tr("값: 감소율 % ▸"), x + 131, y, 100, 18, !waiting, ACCENT, () -> { toggleMode(); rebuildWidgets(); });
+            if (!curveOff()) button(curveMode.equals(DamageFalloff.DAMAGE) ? Lang.tr("값: 피해량 ▸") : Lang.tr("값: 감소율 % ▸"), x + 131, y, 100, 18, !waiting, ACCENT, () -> { toggleMode(); rebuildWidgets(); });
             button(Lang.tr("현재값 불러오기"), x + w - 96, y, 96, 18, !waiting, MUTED, () -> { resetCurve(); pendingFalloff = null; rebuildWidgets(); });
         } else if (line == CURVE_RANGE) {
+            if (curveOff()) return;
             int seg = (w - 7) / 4, box = Math.min(48, seg - 8);
             String[] keys = {"start", "startValue", "end", "endValue"};
             for (int i = 0; i < 4; i++) curveBox(keys[i], x + 7 + seg * (i + 1) - box - 4, y, box, true, "");
         } else if (line == CURVE_SHAPE) {
             int fill = 64, room = w - 7 - fill - 8 - (pendingFalloff != null ? 48 : 0);
             if (curve().equals("custom")) curveBox("expression", x + 50, y, room - 43, false, "d t base vs ve k start end");
-            else if (!curve().equals("linear") && !curve().equals("z")) curveBox("k", x + 50, y, 48, true, "4");
+            else if (!curve().equals("linear") && !curve().equals("z") && !curveOff()) curveBox("k", x + 50, y, 48, true, "4");
             if (pendingFalloff != null) button(Lang.tr("해제"), x + w - fill - 52, y, 48, 18, !waiting, MUTED, () -> { pendingFalloff = null; curveNote = ""; rebuildWidgets(); });
             button(Lang.tr("채우기"), x + w - fill, y, fill, 18, !waiting, ACCENT, () -> {
                 try {
                     var spec = spec();
                     int bands = spec.bands(base()).size();
                     pendingFalloff = ServerFiles.GSON.toJson(spec);
-                    curveNote = Lang.tr("채움 대기 · ") + bands + Lang.tr("개 구간 · 적용을 누르면 TaCZ 데이터에 저장");
+                    curveNote = curveOff() ? Lang.tr("사용 안 함 대기 · 적용을 누르면 거리별 피해 감소를 끕니다")
+                            : Lang.tr("채움 대기 · ") + bands + Lang.tr("개 구간 · 적용을 누르면 TaCZ 데이터에 저장");
                 } catch (IllegalArgumentException invalid) { pendingFalloff = null; curveNote = "! " + invalid.getMessage(); }
                 rebuildWidgets();
             });
@@ -166,16 +172,19 @@ public final class WeaponPatchScreen extends ArenaScreen {
     }
     /** Labels of one panel line; the graph itself is drawn by {@link #drawGraph}. */
     private void curveLabels(GuiGraphics g, Object line, int x, int y, int w) {
-        if (line == CURVE_RANGE) {
+        if (line == CURVE_RANGE && curveOff()) {
+            Marquee.draw(g,font,Lang.tr("거리와 상관없이 기본 피해 그대로 · 기본 피해를 바꾸면 자동으로 따라갑니다"),x + 7,y + 5,w - 14,MUTED,false);
+        } else if (line == CURVE_RANGE) {
             int seg = (w - 7) / 4;
             boolean reduction = curveMode.equals(DamageFalloff.REDUCTION);
             String[] labels = {Lang.tr("시작 거리"), reduction ? Lang.tr("시작 감소%") : Lang.tr("시작 피해"), Lang.tr("끝 거리"), reduction ? Lang.tr("임계 감소%") : Lang.tr("임계 피해")};
             for (int i = 0; i < 4; i++) g.drawString(font, labels[i], x + 7 + seg * i, y + 5, MUTED, false);
         } else if (line == CURVE_SHAPE) {
-            String label = curve().equals("custom") ? "f(d) =" : curve().equals("linear") || curve().equals("z") ? "" : Lang.tr("강도 k");
+            boolean plain = curve().equals("linear") || curve().equals("z") || curveOff();
+            String label = curve().equals("custom") ? "f(d) =" : plain ? "" : Lang.tr("강도 k");
             g.drawString(font, label, x + 7, y + 5, MUTED, false);
-            String note = !curveNote.isEmpty() ? curveNote : curve().equals("custom") ? "" : curve().equals("linear") || curve().equals("z") ? Lang.tr("강도 없음 · 채우기로 1블록 단위 구간 생성") : "";
-            int noteX = curve().equals("custom") ? x + w - 64 - (pendingFalloff != null ? 56 : 8) - font.width(note) : x + (curve().equals("linear") || curve().equals("z") ? 7 : 104);
+            String note = !curveNote.isEmpty() ? curveNote : curve().equals("custom") ? "" : curveOff() ? Lang.tr("채우기 후 적용하면 이 무기의 거리별 피해 감소를 끕니다") : plain ? Lang.tr("강도 없음 · 채우기로 1블록 단위 구간 생성") : "";
+            int noteX = curve().equals("custom") ? x + w - 64 - (pendingFalloff != null ? 56 : 8) - font.width(note) : x + (plain ? 7 : 104);
             if (!note.isEmpty() && !curve().equals("custom")) Marquee.draw(g,font,note,noteX,y + 5,x + w - 64 - (pendingFalloff != null ? 56 : 8) - noteX,note.startsWith("!") ? 0xFFFF6666 : pendingFalloff != null ? READY : DIM,false);
         }
     }
@@ -200,7 +209,7 @@ public final class WeaponPatchScreen extends ArenaScreen {
             String label = number(Math.round(top * i / 4));
             g.drawString(font, label, gx - 4 - font.width(label), ly - 4, DIM, false);
         }
-        for (double mark : new double[]{startD, endD}) if (spec != null) {
+        for (double mark : new double[]{startD, endD}) if (spec != null && !spec.disabled()) {
             int px = gx + (int) Math.round(mark / blocks * gw);
             g.fill(px, gy, px + 1, gy + gh, 0x40FFFFFF);
         }

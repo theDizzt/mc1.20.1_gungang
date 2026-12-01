@@ -8,10 +8,23 @@ import java.util.*;
  * {@code startValue} to {@code endValue} along {@code curve}; beyond {@code end} it stays at {@code endValue} (the
  * threshold). Values are damage, or with mode "reduction" a percentage cut from the base damage. TaCZ applies the
  * list in steps, so the curve is written (and previewed) one block at a time: block d uses the curve at d.
+ * Curve {@link #NONE} turns falloff off: one open-ended band at the base damage, whatever the distance.
  */
 public record DamageFalloff(String curve, String mode, double start, double startValue, double end, double endValue, double strength, String expression) {
-    public static final List<String> CURVES = List.of("linear", "exponential", "log", "sigmoid", "z", "custom");
-    public static final Map<String, String> CURVE_NAMES = Map.of("linear", "선형", "exponential", "지수", "log", "로그", "sigmoid", "시그모이드", "z", "Z곡선", "custom", "자유 방정식");
+    public static final String NONE = "none";
+    public static final List<String> CURVES = List.of("linear", "exponential", "log", "sigmoid", "z", "custom", NONE);
+    public static final Map<String, String> CURVE_NAMES = Map.of("linear", "선형", "exponential", "지수", "log", "로그", "sigmoid", "시그모이드", "z", "Z곡선", "custom", "자유 방정식", NONE, "사용 안 함");
+    /** A falloff that leaves every distance at the base damage. */
+    public static DamageFalloff off() { return new DamageFalloff(NONE, DAMAGE, 0, 0, 1, 0, 1, ""); }
+    public boolean disabled() { return NONE.equals(curve); }
+    /**
+     * Whether a gun's damage_adjust bands change nothing: empty, or every band deals {@code base}. Such a gun has
+     * falloff turned off, and its list should follow later base damage edits.
+     */
+    public static boolean flat(List<double[]> bands, double base) {
+        for (var band : bands) if (Math.abs(band[1] - base) > 1e-6) return false;
+        return true;
+    }
     public static final String DAMAGE = "damage", REDUCTION = "reduction";
     /** Largest distance (blocks) and span the generator writes. */
     public static final int MAX_DISTANCE = 512, MAX_SPAN = 256;
@@ -19,6 +32,7 @@ public record DamageFalloff(String curve, String mode, double start, double star
     /** Throws with a readable message when the settings cannot produce a curve. */
     public void validate() {
         if (!CURVES.contains(curve)) throw new IllegalArgumentException("알 수 없는 곡선: " + curve);
+        if (disabled()) return;
         if (!DAMAGE.equals(mode) && !REDUCTION.equals(mode)) throw new IllegalArgumentException("알 수 없는 값 종류: " + mode);
         if (!Double.isFinite(start) || !Double.isFinite(end) || start < 0 || end > MAX_DISTANCE || end <= start)
             throw new IllegalArgumentException("거리: 0 ≤ 시작 거리 < 끝 거리 ≤ " + MAX_DISTANCE + " 블록으로 입력하세요.");
@@ -52,7 +66,7 @@ public record DamageFalloff(String curve, String mode, double start, double star
     public java.util.function.DoubleBinaryOperator evaluator() {
         var node = curve.equals("custom") ? node() : null;
         return (d, base) -> {
-            if (d < start) return base;
+            if (disabled() || d < start) return base;
             double vs = damage(startValue, base), ve = damage(endValue, base);
             if (d >= end) return round(ve);
             double t = (d - start) / (end - start), value;
@@ -71,6 +85,7 @@ public record DamageFalloff(String curve, String mode, double start, double star
      */
     public List<double[]> bands(double base) {
         validate();
+        if (disabled()) return List.of(new double[]{Double.POSITIVE_INFINITY, round(base)});
         var at = evaluator();
         var out = new ArrayList<double[]>();
         if (start > 0) out.add(new double[]{start, round(base)});
