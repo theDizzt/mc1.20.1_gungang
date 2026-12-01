@@ -117,7 +117,9 @@ final class HudHealthBars {
         boolean styled=dev.gungang.acoustics.AcousticConfig.STATUS_HEALTH_BAR.get();
         var composed=compose(health, healthAnimation.trail(seconds), ratio, trailRatio,
                 styled ? Math.max(0, health - edges.statusStart) : 0, Math.max(0, edges.healEnd - health));
-        int effects=styled?StatusDamageClient.effects(entity):0;
+        int synced=StatusDamageClient.effects(entity);
+        // 빙결 shows on every bar, styled or not; the other statuses only colour styled bars.
+        int effects=styled?synced:synced&dev.gungang.acoustics.server.StatusBarEffects.FROZEN;
         double gameSeconds=(entity.level().getGameTime()+partialTick)/20.0;
         boolean inverted=styled&&(effects&dev.gungang.acoustics.server.StatusBarEffects.SHOCK)!=0&&((long)Math.floor(gameSeconds*6)&1)==0;
         var result=new Layers(composed.health(),composed.healthTrail(),composed.absorptionEnd(),composed.absorptionTrailEnd(),
@@ -162,6 +164,41 @@ final class HudHealthBars {
     }
 
     static void render(GuiGraphics g, int x, int y, int width, int height, Layers layers, int healthColor) {
+        renderLayers(g, x, y, width, height, layers, healthColor);
+        if ((layers.effects() & dev.gungang.acoustics.server.StatusBarEffects.FROZEN) != 0) frost(g, x, y, width, height);
+    }
+    /**
+     * 빙결: the bar sealed in ice. A pale blue glaze, a frosted rim, fixed hairline cracks, and a bright glint that
+     * sweeps across now and then.
+     */
+    static void frost(GuiGraphics g, int x, int y, int width, int height) {
+        if (width <= 2 || height <= 1) return;
+        double seconds = clock();
+        g.fill(x, y, x + width, y + height, 0x6690DCFF);
+        g.fill(x, y, x + width, y + 1, 0xB0EAF8FF);
+        g.fill(x, y + height - 1, x + width, y + height, 0x80B8E6FF);
+        // Cracks: short zigzags seeded by the bar's width so they stay put frame to frame.
+        long seed = width * 31L + height;
+        for (int i = 0; i < Math.max(2, width / 18); i++) {
+            seed = seed * 6364136223846793005L + 1442695040888963407L;
+            int cx = x + 2 + (int) Math.floorMod(seed >>> 33, (long) Math.max(1, width - 4)), cy = y;
+            for (int step = 0; step < height; step++) {
+                g.fill(cx, cy + step, cx + 1, cy + step + 1, 0xC8F4FCFF);
+                cx += ((seed >>> (step + 5)) & 1) == 0 ? 1 : -1;
+                if (cx < x || cx >= x + width) break;
+            }
+        }
+        // The glint crosses the bar in 0.6 s, once every 2.2 s.
+        double phase = seconds % 2.2 / .6;
+        if (phase < 1) {
+            int glint = x + (int) Math.round((width + height * 2) * phase) - height * 2;
+            for (int row = 0; row < height; row++) {
+                int a = Math.max(x, glint + row), b = Math.min(x + width, glint + row + 3);
+                if (b > a) g.fill(a, y + row, b, y + row + 1, 0x90FFFFFF);
+            }
+        }
+    }
+    private static void renderLayers(GuiGraphics g, int x, int y, int width, int height, Layers layers, int healthColor) {
         float[] edges = layers.boundaries();
         for (int i = 1; i < edges.length; i++) {
             float start = edges[i - 1], end = edges[i];

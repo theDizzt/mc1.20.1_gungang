@@ -166,6 +166,7 @@ public record Loadouts(List<Weapon> primary, List<Weapon> secondary, Weapon slot
         // After the retirements: the 38 magic book used to hold 37.
         DefaultWeapons.ensure(directory.resolve("weapons"),"37","37_glue-gun.json");
         DefaultWeapons.ensure(directory.resolve("weapons"),"41","41_moon-staff.json");
+        DefaultWeapons.ensure(directory.resolve("weapons"),"42","42_z150-cryogenic-beam.json");
         Loadouts result = new Loadouts(readCategory(directory.resolve("weapons")), readCategory(directory.resolve("sub_weapons")),
                 Files.exists(slot9) ? ServerFiles.GSON.fromJson(read(slot9, 65536), Weapon.class) : null);
         validate(result);

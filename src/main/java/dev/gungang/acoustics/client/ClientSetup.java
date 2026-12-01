@@ -115,6 +115,9 @@ public final class ClientSetup {
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "shuriken_ammo", TaczAmmoHud::shuriken);
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "magic_book_mana", TaczAmmoHud::magicBook);
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "moon_staff_target", TaczAmmoHud::moonStaff);
+        // 빙결: the frozen player looks out through ice, beneath every HUD element.
+        CryoClient.init();
+        event.registerBelowAll("cryo_frozen_screen", CryoClient::screen);
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "toe_length", TaczAmmoHud::toe);
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "glue_gun_ammo", TaczAmmoHud::glueGun);
     }

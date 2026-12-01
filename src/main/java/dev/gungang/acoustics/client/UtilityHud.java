@@ -75,6 +75,17 @@ public final class UtilityHud {
                 continue;
             }
             if(gauge.kind().equals("m95_observed")||gauge.kind().startsWith("status_"))continue;
+            // 냉기: the body's own % (or its 빙결 countdown), and the % of whoever this player chilled last.
+            if(gauge.kind().equals("cryo_frozen")){
+                float remaining=Math.max(0,gauge.remaining()-(mc.level.getGameTime()-received+partial));
+                AuxBar.draw(g,center,y,width,height,AuxBar.Kind.COLD,remaining,gauge.maximum(),AuxBar.seconds(remaining),Lang.tr("빙결"),partial);
+                y-=height+4;continue;
+            }
+            if(gauge.kind().equals("cryo_cold")||gauge.kind().equals("cryo_target")){
+                AuxBar.draw(g,center,y,width,height,AuxBar.Kind.COLD,gauge.remaining(),100,Math.round(gauge.remaining())+"%",
+                        gauge.kind().equals("cryo_cold")?Lang.tr("냉기"):Lang.tr("대상 냉기"),partial);
+                y-=height+4;continue;
+            }
             if(gauge.kind().equals("m95_scope")){
                 float remaining=Math.max(0,gauge.remaining()-(mc.level.getGameTime()-received+partial));
                 AuxBar.draw(g,center,y,width,height,AuxBar.Kind.COOLDOWN,gauge.maximum()-remaining,gauge.maximum(),

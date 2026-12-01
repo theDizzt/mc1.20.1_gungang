@@ -363,8 +363,16 @@ public final class LobbyManager {
     private static int run(net.minecraft.commands.CommandSourceStack source, Work work) {
         try { work.run(); return 1; } catch (Exception error) { source.sendFailure(Component.literal(String.valueOf(error.getMessage()))); return 0; }
     }
+    /** Weapon and gadget keys a frozen (빙결) player cannot use. */
+    private static final Set<String> FROZEN_ACTIONS=Set.of("m95Mode","turretReload","gimmickAttack","airCannon","acidPush","acidSpray","bookInput","bookMode","staffInput","glueFire","glueReload","shurikenThrow");
     public static void action(ServerPlayer sender, GungangNetwork.Action action) {
         if (server == null) return;
+        // 빙결: weapon keys do nothing until the ice breaks (held-key weapons are told nothing is held).
+        if(Cryo.frozen(sender)&&FROZEN_ACTIONS.contains(action.action())){
+            if(action.action().equals("bookInput"))MagicBook.input(sender,"00");
+            if(action.action().equals("staffInput"))MoonStaff.input(sender,"00");
+            return;
+        }
         if(action.action().equals("m95Mode")){M95.cycle(sender);return;}
         if(action.action().equals("turretReload")){Turrets.key(sender,action.value());return;}
         if(action.action().equals("gimmickAttack")){GimmickEvents.request(sender);return;}

@@ -191,6 +191,16 @@ public final class ExtraGadgetConfig {
     public static final MoonStaff MOON_STAFF_DEFAULTS=new MoonStaff(32,3,.5,1,32,10,true);
     public static MoonStaff moonStaff=MOON_STAFF_DEFAULTS;
     /**
+     * 42 Z-150 Cryogenic Beam and 냉기 ({@link Cryo}): each hit deals damage (no knockback) and slows by slowPercent
+     * for slowSeconds. Hits no further apart than contactGraceSeconds are contact; freezeContactSeconds of contact
+     * freezes the body for freezeSeconds. Without contact for decayDelaySeconds, 냉기 falls by decayPercentPerSecond;
+     * burning speeds that and the thaw by fireMultiplier.
+     */
+    public record CryoBeam(double damage,double slowPercent,double slowSeconds,double freezeContactSeconds,double contactGraceSeconds,
+                           double freezeSeconds,double decayDelaySeconds,double decayPercentPerSecond,double fireMultiplier){}
+    public static final CryoBeam CRYO_BEAM_DEFAULTS=new CryoBeam(1,15,.5,3,.25,5,3,20,1.5);
+    public static CryoBeam cryoBeam=CRYO_BEAM_DEFAULTS;
+    /**
      * 37 glue gun ({@link GlueGunItem}): roundsPerMinute while the attack key is held (whole ticks: 1200 / RPM); each shot spends one of the magazine's rounds and fires a white glue round
      * (projectileSpeed blocks/tick, falling by projectileGravity per tick, gone without a pool after range blocks). A direct hit deals
      * directDamage to an enemy
@@ -364,6 +374,11 @@ public final class ExtraGadgetConfig {
         GadgetConfig.bounded(ms.beamRange(),1,256);GadgetConfig.bounded(ms.regenMultiplier(),0,1000);GadgetConfig.bounded(ms.healIntervalSeconds(),.05,10);
         GadgetConfig.bounded(ms.beamCooldownSeconds(),0,3600);GadgetConfig.bounded(ms.cureRange(),1,256);GadgetConfig.bounded(ms.cureCooldownSeconds(),0,86400);
         if(apply)moonStaff=ms;
+        var cryo=GadgetConfig.read("cryo_beam",CryoBeam.class,CRYO_BEAM_DEFAULTS,overrides,apply);
+        GadgetConfig.bounded(cryo.damage(),0,10000);GadgetConfig.bounded(cryo.slowPercent(),0,100);GadgetConfig.bounded(cryo.slowSeconds(),0,60);
+        GadgetConfig.bounded(cryo.freezeContactSeconds(),.05,60);GadgetConfig.bounded(cryo.contactGraceSeconds(),.05,5);GadgetConfig.bounded(cryo.freezeSeconds(),.05,60);
+        GadgetConfig.bounded(cryo.decayDelaySeconds(),0,60);GadgetConfig.bounded(cryo.decayPercentPerSecond(),0,1000);GadgetConfig.bounded(cryo.fireMultiplier(),.1,100);
+        if(apply)cryoBeam=cryo;
         GadgetConfig.bounded(mb.manaCapacity(),1,10000);GadgetConfig.bounded(mb.manaRegenSeconds(),.05,60);GadgetConfig.bounded(mb.lightningCount(),1,200);
         GadgetConfig.bounded(mb.fireballIntervalSeconds(),.05,10);GadgetConfig.bounded(mb.lightIntervalSeconds(),.05,10);GadgetConfig.bounded(mb.flightSpeed(),.1,4);
         for(double d:new double[]{mb.slamRange(),mb.quakeRadius(),mb.holyRange(),mb.dropRange(),mb.fireballRange(),mb.flameRange(),mb.lightRange(),mb.ruinRange()})GadgetConfig.bounded(d,1,512);

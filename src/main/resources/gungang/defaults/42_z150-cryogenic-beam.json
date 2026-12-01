@@ -1,0 +1,19 @@
+{
+  "id": "42",
+  "category": "히든",
+  "itemNbt": "{Count:1b,id:\"tacz:modern_kinetic_gun\",tag:{GunCurrentAmmoCount:120,GunFireMode:\"AUTO\",GunId:\"halor6:sentinel_beam_h5\",HasBulletInBarrel:1b}}",
+  "name": "Z-150: Cryogenic Beam",
+  "nameEn": "Z-150: Cryogenic Beam",
+  "releaseDate": "2027-01-01",
+  "maxHealth": 135,
+  "movementSpeed": 100,
+  "description": "푸른빛이 도는 흰색 냉각 광선. 발당 피해 1, 넉백 없이 냉기 피해와 감속 15%를 줍니다.\n냉기: 3초간 계속 맞으면 냉기가 100%가 되어 5초간 얼음에 갇혀 움직이거나 행동할 수 없습니다 (공중이면 바닥으로 떨어집니다).\n3초간 맞지 않으면 냉기가 초당 20%씩 줄어듭니다. 얼기 전이라면 생명력 팩으로 0%가 됩니다 (회복약·제세동기 제외).\n불에 타는 동안(화염방사기·칵테일 등) 냉기 감소와 빙결 해제가 1.5배 빨라집니다.",
+  "usage": "좌클릭 유지: 냉각 광선 연사\n냉기 %는 맞는 사람과 쏘는 사람의 보조 체력바에 푸른색으로 표시됩니다. 빙결 남은 시간은 얼어붙은 사람에게만 보입니다.",
+  "specs": {"damage":"발당 1 + 냉기","accuracy":"광선","stability":"넉백 없음","range":"광선","fireRate":"1000 RPM"},
+  "stats": [
+    {"name":"냉기","value":"3초 접촉 시 100% / 5초 빙결"},
+    {"name":"감속","value":"15%"},
+    {"name":"냉기 감소","value":"3초간 접촉 없으면 초당 20%"},
+    {"name":"해제","value":"생명력 팩 (빙결 전) / 화상 시 1.5배 빠르게 감소"}
+  ]
+}

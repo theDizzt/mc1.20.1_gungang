@@ -10,7 +10,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -27,7 +26,7 @@ import net.minecraftforge.fml.common.Mod;
  * <li>Right: the nearest ally within cureRange loses their status effects (harmful effects, burning, bleeding,
  * neurotoxin) in a burst of particles; cureCooldownSeconds, spent only when something was cured.</li>
  * </ul>
- * Allies are teammates (players and bots) during a match; without a team, any other player.
+ * Allies are teammates (players and bots) during a match; without a team, any other player or bot.
  */
 @Mod.EventBusSubscriber(modid=GungangAcoustics.ID)
 public final class MoonStaff {
@@ -55,13 +54,13 @@ public final class MoonStaff {
     }
     private static boolean usable(ServerPlayer p){
         return MoonStaffItem.is(p.getMainHandItem())&&p.isAlive()&&!p.isSpectator()&&!LobbyManager.respawning(p.getUUID())
-                &&!FreeForAllMatch.blocked(p)&&!SafeZones.contains(p);
+                &&!FreeForAllMatch.blocked(p)&&!SafeZones.contains(p)&&!Cryo.frozen(p);
     }
-    /** Teammates (players and bots) in a match; without a team (lobby, testing) any other player. */
+    /** Teammates (players and bots) in a match; without a team (lobby, testing) any other player or bot. */
     static boolean ally(ServerPlayer p,LivingEntity e){
         if(e==p||!e.isAlive()||e.isSpectator()||e.isRemoved()||LobbyManager.respawning(e.getUUID()))return false;
         if(e instanceof BotEntity bot&&bot.disguised())return false;
-        if(p.getTeam()==null)return e instanceof Player;
+        if(p.getTeam()==null)return BotEntity.participant(e);
         return Defibrillator.ally(p,e);
     }
     /** The ally closest to the caster within {@code range} (in sight when the config asks for it), or null. */

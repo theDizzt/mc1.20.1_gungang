@@ -34,6 +34,8 @@ public abstract class TaczWindDisplayMixin {
     @Inject(method="getTracerColor",at=@At("RETURN"),cancellable=true,require=0)
     private void gungang$windTracer(CallbackInfoReturnable<float[]> cir) {
         if(dev.gungang.acoustics.server.Trident.display(displayId)){cir.setReturnValue(new float[]{0,1,1});return;}
+        // 42 Z-150: the pack's orange-red beam becomes a cold, bluish white.
+        if(dev.gungang.acoustics.server.Cryo.display(displayId)){cir.setReturnValue(new float[]{.84f,.95f,1f});return;}
         if(WindBlowerVisuals.blower(displayId))cir.setReturnValue(WindBlowerVisuals.tracer());
     }
 }

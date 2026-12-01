@@ -20,7 +20,7 @@ import net.minecraft.world.entity.LivingEntity;
  */
 public final class StatusIcons {
     public enum Icon {
-        HEAL, FLAG, REDUCTION, SWIFT, INVISIBLE, BURN, POISON, SHOCK, BLEED, EXPOSURE, NAUSEA;
+        HEAL, FLAG, REDUCTION, SWIFT, INVISIBLE, BURN, POISON, SHOCK, BLEED, EXPOSURE, NAUSEA, FROZEN;
         final ResourceLocation texture = new ResourceLocation("gungang", "textures/gui/effect/" + name().toLowerCase(java.util.Locale.ROOT) + ".png");
     }
     /** One icon: GunGang's ({@code icon}) or a vanilla effect's ({@code effect}); {@code ticks} left, -1 for no end. */
@@ -76,6 +76,8 @@ public final class StatusIcons {
         if (reducing(entity)) list.add(new Entry(Icon.REDUCTION, null, -1));
         add(list, entity, Icon.SWIFT, MobEffects.MOVEMENT_SPEED);
         add(list, entity, Icon.INVISIBLE, MobEffects.INVISIBILITY);
+        // 빙결 (42 Z-150's 냉기 at 100 %), for every body the server reports frozen.
+        if ((StatusDamageClient.effects(entity) & dev.gungang.acoustics.server.StatusBarEffects.FROZEN) != 0) list.add(new Entry(Icon.FROZEN, null, -1));
         if (entity.isOnFire()) list.add(new Entry(Icon.BURN, null, -1));
         int poison = Math.max(ticks(entity, MobEffects.POISON), ticks(entity, GimmickBlocks.ACID_POISON.get()));
         if (poison != Integer.MIN_VALUE) list.add(new Entry(Icon.POISON, null, poison));

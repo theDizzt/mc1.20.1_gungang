@@ -176,6 +176,7 @@ public final class CombatGadgets {
         if(holdingShield(p))gauges.add(new Gauge("shield",shield(p).health,(float)ExtraGadgetConfig.shield.capacity(),false));
         var scan=SCANS.get(p.getUUID());if(scan!=null&&scan.end()>now)gauges.add(new Gauge("infrared_scanner",scan.end()-now,ExtraGadgetConfig.ticks(ExtraGadgetConfig.scanner.durationSeconds()),true));
         var root=BearTraps.rootGauge(p);if(root!=null)gauges.add(root);
+        Cryo.gauges(p,gauges);
         if(p.isUsingItem()&&is(p.getUseItem(),"bear_trap")&&BearTraps.recallable(p)) {
             int recall=ExtraGadgetConfig.ticks(GadgetConfig.bearTrap.recallSeconds());
             gauges.add(new Gauge("bear_trap_recall",Math.max(0,recall-p.getTicksUsingItem()),recall,true));

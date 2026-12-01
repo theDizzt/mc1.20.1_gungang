@@ -25,6 +25,11 @@ public final class MoonStaffInput {
         if(mc.player==null||!MoonStaffItem.is(mc.player.getMainHandItem())||!(event.isAttack()||event.isUseItem()))return;
         event.setCanceled(true);event.setSwingHand(false);
     }
+    /** First person: the staff is held alone; the off-hand item is not drawn (third person: RapierOffhandLayerMixin). */
+    @SubscribeEvent(priority=EventPriority.HIGHEST) public static void offhand(net.minecraftforge.client.event.RenderHandEvent event){
+        var player=Minecraft.getInstance().player;
+        if(event.getHand()==net.minecraft.world.InteractionHand.OFF_HAND&&player!=null&&MoonStaffItem.is(player.getMainHandItem()))event.setCanceled(true);
+    }
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
         if(event.phase!=TickEvent.Phase.END)return;
         var mc=Minecraft.getInstance();var player=mc.player;

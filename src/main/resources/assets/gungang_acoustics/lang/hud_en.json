@@ -778,5 +778,8 @@
   "GUNGANG / BOT DATA": "GUNGANG / BOT DATA",
   "사용 안 함 대기 · 적용을 누르면 거리별 피해 감소를 끕니다": "Off queued · Apply turns damage falloff off",
   "거리와 상관없이 기본 피해 그대로 · 기본 피해를 바꾸면 자동으로 따라갑니다": "Base damage at every distance · follows base damage edits automatically",
-  "채우기 후 적용하면 이 무기의 거리별 피해 감소를 끕니다": "Fill, then Apply, to turn this weapon's damage falloff off"
+  "채우기 후 적용하면 이 무기의 거리별 피해 감소를 끕니다": "Fill, then Apply, to turn this weapon's damage falloff off",
+  "빙결": "Frozen",
+  "냉기": "Cold",
+  "대상 냉기": "Target cold"
 }

@@ -334,6 +334,8 @@ final class BotAgent {
         var server=BotManager.server();var arena=BotManager.arena();var settings=BotManager.settings();
         // Keep countdown spawns loaded too, and move the ticket immediately at chunk boundaries.
         if(bot!=null&&!bot.isRemoved())keepTicking();
+        // 빙결: the bot stands in its ice (Cryo holds it still) and does nothing until it thaws.
+        if(bot!=null&&!bot.isRemoved()&&Cryo.frozen(bot)){bot.getNavigation().stop();return;}
         // 폭탄전 between rounds counts as not running (preparation, round end); a fresh round respawns benched bots.
         var bombMatch=MatchManager.bomb();
         boolean between=bombMatch!=null&&!bombMatch.activePlay();
