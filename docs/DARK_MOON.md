@@ -147,3 +147,5 @@ scripts/check_dark_moon_motion.py는 모든 프레임의 양손 그립, 팔 길�
 - Jump hit correction: melee and wave combat bounds now allow 1.1 blocks vertically without expanding horizontal reach or changing the visible wave. Melee visibility/reach checks clamp the contact back onto the real victim bounds so the tolerance cannot create a line of sight through walls. Added airborne-attacker/target and outside-range regression checks.
 
 - Added baseAttackSpeedPercent (25..300, default 100) to modify UI attack-speed group. Base rate multiplies the Blood state speed bonus and drives both client animation and server contact/emission/cooldown timing. This field alone can be saved live. Slow attack clips retain a usable combo window beyond their longer cooldown. Existing configs inherit 100%.
+
+- Dark Moon melee and all wave damage now run inside CombatRules.quietly: cancels vanilla knockback and prevents the deferred knockback repair from queuing a replacement push. Existing damage, immunity bypass, and unrelated attacks retain their behavior.

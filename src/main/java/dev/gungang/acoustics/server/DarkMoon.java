@@ -349,7 +349,12 @@ public final class DarkMoon {
         int immunity=target.invulnerableTime;target.invulnerableTime=0;boolean hurt=false;
         UUID previous=WAVE_OWNER.get();
         if(wave)WAVE_OWNER.set(p.getUUID());else WAVE_OWNER.remove();
-        try{hurt=target.hurt(p.damageSources().playerAttack(p),amount);}
+        try{
+            // Suppress both vanilla knockback and CombatRules' deferred knockback repair.
+            boolean[] result={false};
+            CombatRules.quietly(()->result[0]=target.hurt(p.damageSources().playerAttack(p),amount));
+            hurt=result[0];
+        }
         finally{
             if(previous==null)WAVE_OWNER.remove();else WAVE_OWNER.set(previous);
             target.invulnerableTime=hurt?0:immunity;
