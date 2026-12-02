@@ -22,3 +22,17 @@ mandatory=true
 versionRange="[1.20.1,1.20.2)"
 ordering="NONE"
 side="BOTH"
+
+[[dependencies.gungang_acoustics]]
+modId="geckolib"
+mandatory=true
+versionRange="[4.8.4,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.gungang_acoustics]]
+modId="playeranimator"
+mandatory=true
+versionRange="[1.0.2-rc1+1.20,)"
+ordering="AFTER"
+side="CLIENT"

@@ -309,7 +309,7 @@ public final class BotManager {
     static void openingDeath(UUID bot){var a=agent(bot);if(a!=null)a.openingDeath();}
     /** 폭탄전: a killed bot stays out until {@link #bombRound}. */
     static void bench(UUID bot){var a=agent(bot);if(a!=null)a.respawnAt=Integer.MAX_VALUE;}
-    static void revive(UUID bot){var a=agent(bot);if(a!=null&&a.bot!=null){a.bot.setHealth(a.bot.getMaxHealth());a.bot.clearFire();}}
+    static void revive(UUID bot){var a=agent(bot);if(a!=null&&a.bot!=null){a.bot.setHealth(a.bot.getMaxHealth());a.bot.clearFire();Neurotoxin.cure(a.bot);Cryo.clear(a.bot);}}
     /** 폭탄전 round start: every bot, alive or not, starts fresh at its side's spawn (sides swap between rounds). */
     static void bombRound(){for(var a:agents)a.nextRound();}
     // ---- 숨바꼭질 ----

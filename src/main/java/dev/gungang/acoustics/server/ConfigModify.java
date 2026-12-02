@@ -48,14 +48,15 @@ public final class ConfigModify {
     private static Map<String,Object> settings(String kind){
         var result=new TreeMap<String,Object>();
         if(kind.equals("item")){
-            result.put("m95",ExtraGadgetConfig.m95);
+            result.put("m95",ExtraGadgetConfig.m95);result.put("trident",ExtraGadgetConfig.trident);
+            result.put("dark_moon",DarkMoonConfig.values);
             result.put("air_assault",ExtraGadgetConfig.airAssault);
             result.put("void_anchor",ExtraGadgetConfig.voidAnchor);
             result.put("command_flag",ExtraGadgetConfig.commandFlag);
             result.put("arrow_grenade",ExtraGadgetConfig.arrowGrenade);
             result.put("turret",Turrets.config);
             result.put("landmine",GadgetConfig.mine);result.put("recovery_potion",GadgetConfig.recovery);result.put("adrenaline",GadgetConfig.adrenaline);result.put("barrier",GadgetConfig.barrier);result.put("bear_trap",GadgetConfig.bearTrap);
-            result.put("molotov",ExtraGadgetConfig.molotov);result.put("orbital_strike",ExtraGadgetConfig.orbital);result.put("perimeter_barrage",ExtraGadgetConfig.barrage);result.put("acid_sprayer",ExtraGadgetConfig.acidSprayer);result.put("life_support",ExtraGadgetConfig.life);result.put("jetpack",ExtraGadgetConfig.jet);result.put("hermes_boots",ExtraGadgetConfig.hermes);result.put("infrared_scanner",ExtraGadgetConfig.scanner);result.put("shield",ExtraGadgetConfig.shield);result.put("hand_axe",ExtraGadgetConfig.handAxe);result.put("rapier",ExtraGadgetConfig.rapier);result.put("katana",ExtraGadgetConfig.katana);result.put("health_regeneration",ExtraGadgetConfig.regeneration);result.put("combat",ExtraGadgetConfig.combat);result.put("fallout",ExtraGadgetConfig.fallout);result.put("twin_blades",ExtraGadgetConfig.twinBlades);result.put("arc_thrower",ExtraGadgetConfig.arcThrower);result.put("wind_blower",ExtraGadgetConfig.windBlower);result.put("shuriken",ExtraGadgetConfig.shuriken);result.put("magic_book",ExtraGadgetConfig.magicBook);result.put("toe",ExtraGadgetConfig.toe);result.put("glue_gun",ExtraGadgetConfig.glueGun);
+            result.put("molotov",ExtraGadgetConfig.molotov);result.put("orbital_strike",ExtraGadgetConfig.orbital);result.put("perimeter_barrage",ExtraGadgetConfig.barrage);result.put("acid_sprayer",ExtraGadgetConfig.acidSprayer);result.put("life_support",ExtraGadgetConfig.life);result.put("jetpack",ExtraGadgetConfig.jet);result.put("hermes_boots",ExtraGadgetConfig.hermes);result.put("infrared_scanner",ExtraGadgetConfig.scanner);result.put("shield",ExtraGadgetConfig.shield);result.put("hand_axe",ExtraGadgetConfig.handAxe);result.put("rapier",ExtraGadgetConfig.rapier);result.put("katana",ExtraGadgetConfig.katana);result.put("health_regeneration",ExtraGadgetConfig.regeneration);result.put("combat",ExtraGadgetConfig.combat);result.put("fallout",ExtraGadgetConfig.fallout);result.put("twin_blades",ExtraGadgetConfig.twinBlades);result.put("arc_thrower",ExtraGadgetConfig.arcThrower);result.put("wind_blower",ExtraGadgetConfig.windBlower);result.put("shuriken",ExtraGadgetConfig.shuriken);result.put("magic_book",ExtraGadgetConfig.magicBook);result.put("toe",ExtraGadgetConfig.toe);result.put("glue_gun",ExtraGadgetConfig.glueGun);result.put("moon_staff",ExtraGadgetConfig.moonStaff);result.put("cryo_beam",ExtraGadgetConfig.cryoBeam);
         }else if(kind.equals("block")){
             result.put("small_health_pack",GadgetConfig.smallHealthPack);result.put("large_health_pack",GadgetConfig.largeHealthPack);
             result.put("uxo",GimmickConfig.uxo);result.put("gas_barrel",GimmickConfig.gas);result.put("puddle",GimmickConfig.puddle);result.put("acid",GimmickConfig.acid);result.put("nozzle",GimmickConfig.nozzle);result.put("acid_nozzle",GimmickConfig.acidNozzle);result.putAll(GimmickConfig.walls);
@@ -179,7 +180,7 @@ public final class ConfigModify {
      * during a match; every other kind keeps the lobby-only full reload. The file is restored when the refresh fails.
      */
     /** Item settings that only time attacks (rapier thrust interval, turret fire interval): saved live, even mid-match. */
-    static final Set<String> ATTACK_SPEED_ITEM_FIELDS=Set.of("attackIntervalSeconds","fireIntervalTicks");
+    static final Set<String> ATTACK_SPEED_ITEM_FIELDS=Set.of("attackIntervalSeconds","fireIntervalTicks","baseAttackSpeedPercent");
     static boolean attackSpeedOnly(String kind,Map<String,String> changes){
         return kind.equals("item")&&!changes.isEmpty()&&ATTACK_SPEED_ITEM_FIELDS.containsAll(changes.keySet());
     }

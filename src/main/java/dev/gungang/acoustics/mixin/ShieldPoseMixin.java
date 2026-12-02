@@ -17,6 +17,7 @@ public abstract class ShieldPoseMixin {
         dev.gungang.acoustics.client.HandAxeAnimation.poseArm((HumanoidModel<?>)(Object)this,entity);
         dev.gungang.acoustics.client.RapierAnimation.poseArm((HumanoidModel<?>)(Object)this,entity);
         dev.gungang.acoustics.client.EmoteClient.pose((HumanoidModel<?>)(Object)this,entity);
+        dev.gungang.acoustics.client.DarkMoonMotion.body((HumanoidModel<?>)(Object)this,entity);
         if(entity instanceof Player player&&CombatGadgets.holdingShield(player))
             ShieldRendering.poseArms((HumanoidModel<?>)(Object)this);
     }

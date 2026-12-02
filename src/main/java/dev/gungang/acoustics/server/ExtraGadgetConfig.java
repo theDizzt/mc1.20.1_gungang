@@ -63,6 +63,9 @@ public final class ExtraGadgetConfig {
                               int pushAmmoCost,double pushRange,double pushSeconds,double sprayDistance,double regenDelaySeconds,double regenIntervalSeconds) { }
     public static final AcidSprayer ACID_SPRAYER_DEFAULTS=new AcidSprayer(60,3,3,3,.2,1,3,16,.6,2,3,.2);
     public static AcidSprayer acidSprayer=ACID_SPRAYER_DEFAULTS;
+    public record Trident(double directDamage,double toxinInitialDamage,double toxinDamageStep,double toxinIntervalSeconds,double range,double beamSeconds,int beamColor){}
+    public static final Trident TRIDENT_DEFAULTS=new Trident(5,1,1,1,24,.15,0x00FFFF);
+    public static Trident trident=TRIDENT_DEFAULTS;
     public static Barrage barrage=BARRAGE_DEFAULTS;
     public record Life(double absorption,double durationSeconds,double drainAmount,double drainIntervalSeconds,double cooldownSeconds) { }
     public record Jet(double speed,double durationSeconds,double collisionDamage,double knockback,int burnSeconds,double trailSeconds,double cooldownSeconds,boolean verticalFlight,double burnDamage) {
@@ -178,6 +181,26 @@ public final class ExtraGadgetConfig {
     public static final Toe TOE_DEFAULTS=new Toe(8,100,3,3,16,.25,3,.25,.5,3,.8,1.5,1,150,5);
     public static Toe toe=TOE_DEFAULTS;
     /**
+     * 41 silver moon staff ({@link MoonStaff}): holding left beams the nearest ally within beamRange (in sight when
+     * lineOfSight), who regenerates regenMultiplier × health_regeneration percentPerSecond, in combat too, every
+     * healIntervalSeconds. Releasing or switching targets rests the beam for beamCooldownSeconds. Right click clears the
+     * nearest ally's status effects within cureRange, then waits cureCooldownSeconds.
+     */
+    public record MoonStaff(double beamRange,double regenMultiplier,double healIntervalSeconds,double beamCooldownSeconds,
+                            double cureRange,double cureCooldownSeconds,boolean lineOfSight){}
+    public static final MoonStaff MOON_STAFF_DEFAULTS=new MoonStaff(32,3,.5,1,32,10,true);
+    public static MoonStaff moonStaff=MOON_STAFF_DEFAULTS;
+    /**
+     * 42 Z-150 Cryogenic Beam and 냉기 ({@link Cryo}): each hit deals damage (no knockback) and slows by slowPercent
+     * for slowSeconds. Hits no further apart than contactGraceSeconds are contact; freezeContactSeconds of contact
+     * freezes the body for freezeSeconds. Without contact for decayDelaySeconds, 냉기 falls by decayPercentPerSecond;
+     * burning speeds that and the thaw by fireMultiplier.
+     */
+    public record CryoBeam(double damage,double slowPercent,double slowSeconds,double freezeContactSeconds,double contactGraceSeconds,
+                           double freezeSeconds,double decayDelaySeconds,double decayPercentPerSecond,double fireMultiplier){}
+    public static final CryoBeam CRYO_BEAM_DEFAULTS=new CryoBeam(1,15,.5,3,.25,5,3,20,1.5);
+    public static CryoBeam cryoBeam=CRYO_BEAM_DEFAULTS;
+    /**
      * 37 glue gun ({@link GlueGunItem}): roundsPerMinute while the attack key is held (whole ticks: 1200 / RPM); each shot spends one of the magazine's rounds and fires a white glue round
      * (projectileSpeed blocks/tick, falling by projectileGravity per tick, gone without a pool after range blocks). A direct hit deals
      * directDamage to an enemy
@@ -228,6 +251,9 @@ public final class ExtraGadgetConfig {
         GadgetConfig.bounded(ag.projectileSpeed(),.5,4);GadgetConfig.bounded(ag.throwSpeed(),.1,3);
         var m=GadgetConfig.read("molotov",Molotov.class,new Molotov(5,8,3,36),overrides,apply);
         var o=GadgetConfig.read("orbital_strike",Orbital.class,new Orbital(24,256,84,5,64,240),overrides,apply);
+        var tr=GadgetConfig.read("trident",Trident.class,TRIDENT_DEFAULTS,overrides,apply);
+        GadgetConfig.bounded(tr.directDamage(),0,10000);GadgetConfig.bounded(tr.toxinInitialDamage(),0,10000);GadgetConfig.bounded(tr.toxinDamageStep(),0,10000);
+        GadgetConfig.bounded(tr.toxinIntervalSeconds(),.05,60);GadgetConfig.bounded(tr.range(),1,256);GadgetConfig.bounded(tr.beamSeconds(),.05,2);GadgetConfig.bounded(tr.beamColor(),0,0xFFFFFF);
         var as=GadgetConfig.read("acid_sprayer",AcidSprayer.class,ACID_SPRAYER_DEFAULTS,overrides,apply);
         GadgetConfig.bounded(as.magazine(),1,9999);GadgetConfig.bounded(as.cloudRadius(),.5,16);GadgetConfig.bounded(as.cloudSeconds(),.05,60);
         GadgetConfig.bounded(as.damage(),0,10000);GadgetConfig.bounded(as.damageIntervalSeconds(),.05,10);GadgetConfig.bounded(as.lingerPoisonSeconds(),0,60);
@@ -344,6 +370,15 @@ public final class ExtraGadgetConfig {
         GadgetConfig.bounded(gg.poolSeconds(),.05,300);GadgetConfig.bounded(gg.poolDamagePerSecond(),0,10000);GadgetConfig.bounded(gg.damageIntervalSeconds(),.05,5);
         GadgetConfig.bounded(gg.slowPercent(),0,100);GadgetConfig.bounded(gg.poolDropDistance(),0,64);GadgetConfig.bounded(gg.zoomFovMultiplier(),.05,1);
         if(apply)glueGun=gg;
+        var ms=GadgetConfig.read("moon_staff",MoonStaff.class,MOON_STAFF_DEFAULTS,overrides,apply);
+        GadgetConfig.bounded(ms.beamRange(),1,256);GadgetConfig.bounded(ms.regenMultiplier(),0,1000);GadgetConfig.bounded(ms.healIntervalSeconds(),.05,10);
+        GadgetConfig.bounded(ms.beamCooldownSeconds(),0,3600);GadgetConfig.bounded(ms.cureRange(),1,256);GadgetConfig.bounded(ms.cureCooldownSeconds(),0,86400);
+        if(apply)moonStaff=ms;
+        var cryo=GadgetConfig.read("cryo_beam",CryoBeam.class,CRYO_BEAM_DEFAULTS,overrides,apply);
+        GadgetConfig.bounded(cryo.damage(),0,10000);GadgetConfig.bounded(cryo.slowPercent(),0,100);GadgetConfig.bounded(cryo.slowSeconds(),0,60);
+        GadgetConfig.bounded(cryo.freezeContactSeconds(),.05,60);GadgetConfig.bounded(cryo.contactGraceSeconds(),.05,5);GadgetConfig.bounded(cryo.freezeSeconds(),.05,60);
+        GadgetConfig.bounded(cryo.decayDelaySeconds(),0,60);GadgetConfig.bounded(cryo.decayPercentPerSecond(),0,1000);GadgetConfig.bounded(cryo.fireMultiplier(),.1,100);
+        if(apply)cryoBeam=cryo;
         GadgetConfig.bounded(mb.manaCapacity(),1,10000);GadgetConfig.bounded(mb.manaRegenSeconds(),.05,60);GadgetConfig.bounded(mb.lightningCount(),1,200);
         GadgetConfig.bounded(mb.fireballIntervalSeconds(),.05,10);GadgetConfig.bounded(mb.lightIntervalSeconds(),.05,10);GadgetConfig.bounded(mb.flightSpeed(),.1,4);
         for(double d:new double[]{mb.slamRange(),mb.quakeRadius(),mb.holyRange(),mb.dropRange(),mb.fireballRange(),mb.flameRange(),mb.lightRange(),mb.ruinRange()})GadgetConfig.bounded(d,1,512);
@@ -365,7 +400,7 @@ public final class ExtraGadgetConfig {
         GadgetConfig.bounded(s.durationSeconds(),.05,300);GadgetConfig.bounded(h.capacity(),1,10000);GadgetConfig.bounded(h.repairSeconds(),0,86400);
         GadgetConfig.bounded(h.movementPenaltyPercent(),0,99);GadgetConfig.bounded(h.regenDelaySeconds(),0,300);GadgetConfig.bounded(h.regenPerSecond(),0,10000);GadgetConfig.bounded(h.meleeReductionPercent(),0,100);
         for(double c:new double[]{m.cooldownSeconds(),o.cooldownSeconds(),l.cooldownSeconds(),j.cooldownSeconds(),s.cooldownSeconds(),x.cooldownSeconds()})GadgetConfig.bounded(c,0,86400);
-        if(apply){acidSprayer=as;barrage=pb;molotov=m;orbital=o;life=l;jet=j;hermes=hb;scanner=s;shield=h;handAxe=x;arrowGrenade=ag;rapier=r;katana=k;regeneration=rg;combat=cb;fallout=fo;twinBlades=tb;arcThrower=ac;windBlower=wb;shuriken=sh;magicBook=mb;}
+        if(apply){trident=tr;acidSprayer=as;barrage=pb;molotov=m;orbital=o;life=l;jet=j;hermes=hb;scanner=s;shield=h;handAxe=x;arrowGrenade=ag;rapier=r;katana=k;regeneration=rg;combat=cb;fallout=fo;twinBlades=tb;arcThrower=ac;windBlower=wb;shuriken=sh;magicBook=mb;}
     }
     private ExtraGadgetConfig() { }
 }

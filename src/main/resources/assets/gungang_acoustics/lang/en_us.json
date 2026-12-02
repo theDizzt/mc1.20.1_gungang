@@ -234,5 +234,7 @@
     "block.gungang.hanbi_doll":  "Doll Holding Hanbi's Soul",
     "block.gungang.prettiest_block":  "The Prettiest Block in the World",
     "block.gungang.death_zone":  "Death Zone Marker",
-    "block.gungang.snow_carpet":  "Everlasting Snow"
+    "block.gungang.snow_carpet":  "Everlasting Snow",
+  "gungang.options.darkMoonMusicVolume": "Full Moon Descent music volume (%)",
+  "gungang.options.darkMoonMusicVolume.tip": "Music heard inside the domain. 0 mutes; changes apply during playback."
 }

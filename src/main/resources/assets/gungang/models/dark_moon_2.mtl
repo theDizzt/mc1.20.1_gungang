@@ -1,0 +1,4 @@
+newmtl dark_moon
+Kd .35 .48 1
+d 1
+map_Kd gungang:item/dark_moon

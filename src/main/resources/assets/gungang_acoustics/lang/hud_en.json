@@ -457,6 +457,7 @@
   "숨어 있는 블록을 모두 찾아내라": "Find every hidden block",
   "숨은 시간": "Time hidden",
   "숫자 키 1~": "Number keys 1-",
+  "또는 Alt+클릭": "or Alt+click",
   "숫자 형식이 올바르지 않은 칸이 있습니다.": "Some fields are not valid numbers.",
   "숫자를 입력하세요:": "Enter a number:",
   "스캐너": "Scanner",
@@ -775,5 +776,11 @@
   "플레이할 봇 데이터를 선택하세요": "Choose the bot profile to play as",
   "봇 데이터를 불러오는 중...": "Loading bot profiles...",
   "%d전 %d승 · K/D %.2f": "%d played %d won · K/D %.2f",
-  "GUNGANG / BOT DATA": "GUNGANG / BOT DATA"
+  "GUNGANG / BOT DATA": "GUNGANG / BOT DATA",
+  "사용 안 함 대기 · 적용을 누르면 거리별 피해 감소를 끕니다": "Off queued · Apply turns damage falloff off",
+  "거리와 상관없이 기본 피해 그대로 · 기본 피해를 바꾸면 자동으로 따라갑니다": "Base damage at every distance · follows base damage edits automatically",
+  "채우기 후 적용하면 이 무기의 거리별 피해 감소를 끕니다": "Fill, then Apply, to turn this weapon's damage falloff off",
+  "빙결": "Frozen",
+  "냉기": "Cold",
+  "대상 냉기": "Target cold"
 }

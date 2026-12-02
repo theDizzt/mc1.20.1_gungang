@@ -274,12 +274,21 @@ public final class MatchManager {
         MapEnvironment.restore();
         GimmickEpoch.reset(server);
         var result=snapshot(true,winner,0); var ended=ZonedDateTime.now();
+        // A match stopped part-way (ABORTED) leaves no player/bot statistics, match history or bot-learning data.
+        boolean aborted=aborted(winner);
         BotLearning.matchEnd(winner,alphaScore(),bravoScore());
         BotManager.close();
-        BotManager.finish(result,baseDefense==null?null:baseDefense.experience());
-        ProgressionService.finish(server,result,baseDefense==null?null:baseDefense.experience());
+        if(aborted)BotManager.broadcastProfiles();
+        else{
+            BotManager.finish(result,baseDefense==null?null:baseDefense.experience());
+            ProgressionService.finish(server,result,baseDefense==null?null:baseDefense.experience());
+        }
         LogUtils.getLogger().info("[GunGang] MATCH END date={} started={} map={} ({}) dimension={} winner={} score={}:{} playTime={}",ended,started,map.name(),map.id(),map.dimension(),winner,alphaScore(),bravoScore(),format(ticks/20));
-        try {
+        if(aborted){
+            LogUtils.getLogger().info("[GunGang] Aborted match: result, statistics and learning data not recorded");
+            for(var p:server.getPlayerList().getPlayers())if(result.players().stream().anyMatch(r->r.id().equals(p.getUUID().toString())))
+                p.sendSystemMessage(net.minecraft.network.chat.Component.literal("[GunGang] 중단된 경기는 전적에 기록되지 않습니다."));
+        } else try {
             Path file=MatchReport.save(ServerFiles.root().resolve("result"),map,result,started,ended);
             LogUtils.getLogger().info("[GunGang] Result saved: {}",file.toAbsolutePath());
         } catch(Exception error) { LogUtils.getLogger().error("[GunGang] Could not save match result",error); }
@@ -288,6 +297,9 @@ public final class MatchManager {
         if(freeForAll!=null)freeForAll.close();freeForAll=null;
         bots=false;floor.reset();NormandyBeacon.get(server).restore(server);presence.clear(); send(result);if(bomb!=null)bomb.close();bomb=null;if(escort!=null)escort.close();escort=null;EscortTracks.showMarkers(); map=null; running=false;
     }
+    /** The winner a match stopped part-way ends with (lobby reset, admin stop, base defense spawn failure). */
+    static final String ABORTED="ABORTED";
+    static boolean aborted(String winner){return ABORTED.equals(winner);}
     public static String format(int seconds) { return MatchReport.time(seconds); }
     /**
      * A push (blower, knockback shotgun) into a death zone or the void kills without a damage event; the health the

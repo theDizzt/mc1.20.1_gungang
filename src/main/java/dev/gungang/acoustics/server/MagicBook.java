@@ -98,7 +98,7 @@ public final class MagicBook {
     }
     private static boolean usable(LivingEntity p){
         return MagicBookItem.is(p.getMainHandItem())&&p.isAlive()&&!p.isSpectator()&&!LobbyManager.respawning(p.getUUID())
-                &&!FreeForAllMatch.blocked(p)&&!SafeZones.contains(p);
+                &&!FreeForAllMatch.blocked(p)&&!SafeZones.contains(p)&&!Cryo.frozen(p);
     }
 
     // ---- tick ----

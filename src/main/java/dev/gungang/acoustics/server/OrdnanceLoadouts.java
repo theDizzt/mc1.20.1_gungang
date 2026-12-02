@@ -12,8 +12,12 @@ final class OrdnanceLoadouts {
     static final List<Loadouts.Stat> BARRAGE_STATS=List.of(new Loadouts.Stat("미사일 피해","32 (1발)"),new Loadouts.Stat("미사일 폭발 반경","4블록"),
             new Loadouts.Stat("포격 범위","반경 32블록"),new Loadouts.Stat("포격","3초 후 8초간 · 초당 3발 · 총 24발"),new Loadouts.Stat("지정 사거리","64블록"));
     private static final String ARROW_USAGE="왼손 아이템 우클릭 후 복귀 매크로 키(기본 H)로 투척합니다. 주손에 든 경우 우클릭으로 던질 수 있습니다.";
+    static final String ARMOR_DESCRIPTION="보조무기로 장착하면 최대 체력이 25% 늘어납니다. 소수점은 올림합니다 (예: 150 → 188).\n주무기를 바꿔도 그 무기의 최대 체력 기준으로 다시 계산됩니다. 기지방어에서는 상점의 방탄복(임시 체력)이 따로 쓰입니다.";
+    static final String ARMOR_USAGE="보조 손에 장착하면 자동으로 적용됩니다. 사용 키로 발동하는 기능은 없습니다.";
     static List<Loadouts.Weapon> defaults() {
         return List.of(
+                new Loadouts.Weapon("60","{id:'gungang:body_armor',Count:1b}","방탄복",ARMOR_DESCRIPTION,null,ARMOR_USAGE,"지원·방어",100d,100d,0d,"",false,"2026-12-01",
+                        List.of(new Loadouts.Stat("최대 체력","+25% (소수점 올림)"),new Loadouts.Stat("예시","150 → 188"))),
                 new Loadouts.Weapon("75","{id:'gungang:command_flag',Count:1b}","지휘 깃발",
                         "체력 100의 깃발을 블록·반블록 위에 설치합니다. 양 팀 스폰 구역에는 설치할 수 없습니다. 10블록 내 아군을 초당 1 회복합니다. 20초 후 초당 5 회복·범위 20블록, 60초 후 받는 피해 15% 감소·범위 40블록, 180초 후 모든 아군에게 적용됩니다. 파괴되면 효과가 사라지며 여러 깃발의 효과는 중첩되지 않습니다.",null,
                         "우클릭으로 위치를 선택하고 설치합니다. 쿨타임 75초.","설치형",100d,100d,75d),

@@ -22,6 +22,8 @@ public final class BaseDefenseSoldier extends PathfinderMob {
     private long nextAttack;
     private double damage=16,scale=1;
     private int fuse=-1;
+    private long aimUntil;
+    private static final int AIM_HOLD=20;
     @Override protected void defineSynchedData(){super.defineSynchedData();entityData.define(KIND,0);entityData.define(STAGE,0);entityData.define(MAX_HP,70f);entityData.define(GOLDEN,false);}
     public boolean golden(){return entityData.get(GOLDEN);}
     public void setupGolden(double roundFactor,int players){
@@ -104,6 +106,7 @@ public final class BaseDefenseSoldier extends PathfinderMob {
         super.tick();
         if(level().isClientSide)return;
         if(kind()==Kind.PHANTOM)setNoGravity(true);
+        if(isAggressive()&&level().getGameTime()>aimUntil)setAggressive(false);
         if(kind()==Kind.MAGMA&&tickCount%10==0)((net.minecraft.server.level.ServerLevel)level()).sendParticles(net.minecraft.core.particles.ParticleTypes.FLAME,getX(),getY()+2,getZ(),8,.7,1.5,.7,0);
         if(kind()==Kind.SLIME&&onGround()&&tickCount%20==0)setDeltaMovement(getDeltaMovement().add(0,.42,0));
         if(golden()&&tickCount%10==0)((net.minecraft.server.level.ServerLevel)level()).sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,getX(),getY()+.4,getZ(),3,.3,.3,.3,.01);
@@ -114,6 +117,10 @@ public final class BaseDefenseSoldier extends PathfinderMob {
         if(golden())return;
         if(target==null||!target.isAlive()||!hasLineOfSight(target))return;
         if(kind().creeper()){if(distanceToSqr(target)<=9)ignite();return;}
+        if(kind().archer()&&distanceToSqr(target)<=32*32){
+            // Vanilla skeleton model raises the bow while the mob is aggressive.
+            setAggressive(true);aimUntil=level().getGameTime()+AIM_HOLD;getLookControl().setLookAt(target,30,30);
+        }
         if(level().getGameTime()<nextAttack)return;
         if(kind().archer()){
             if(distanceToSqr(target)>32*32)return;

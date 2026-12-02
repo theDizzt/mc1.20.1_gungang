@@ -15,8 +15,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(targets="com.tacz.guns.client.resource.GunDisplayInstance",remap=false)
 public abstract class TaczWindDisplayMixin {
     @Shadow @Final private ResourceLocation displayId;
+    @Inject(method="getGunModel",at=@At("RETURN"),require=0)
+    private void gungang$tridentModel(CallbackInfoReturnable<Object> cir){
+        if(dev.gungang.acoustics.server.Trident.display(displayId))dev.gungang.acoustics.client.TridentVisuals.prepare(cir.getReturnValue());
+        // 42 Z-150: the pack's orange view-model beam goes; Cryo broadcasts a white-blue beam for both views.
+        if(dev.gungang.acoustics.server.Cryo.display(displayId))dev.gungang.acoustics.client.TridentVisuals.prepare(cir.getReturnValue(),"beam_illuminated");
+    }
     @Inject(method="getMuzzleFlash",at=@At("RETURN"),cancellable=true,require=0)
     private void gungang$windFlash(CallbackInfoReturnable<Object> cir) {
+        if(dev.gungang.acoustics.server.Trident.display(displayId)){cir.setReturnValue(null);return;}
         if(displayId!=null&&displayId.getNamespace().equals("hlm")&&displayId.getPath().equals("dis_display")){
             cir.setReturnValue(null);return;
         }
@@ -28,6 +35,9 @@ public abstract class TaczWindDisplayMixin {
     }
     @Inject(method="getTracerColor",at=@At("RETURN"),cancellable=true,require=0)
     private void gungang$windTracer(CallbackInfoReturnable<float[]> cir) {
+        if(dev.gungang.acoustics.server.Trident.display(displayId)){cir.setReturnValue(new float[]{0,1,1});return;}
+        // 42 Z-150: the pack's orange-red beam becomes a cold, bluish white.
+        if(dev.gungang.acoustics.server.Cryo.display(displayId)){cir.setReturnValue(new float[]{.84f,.95f,1f});return;}
         if(WindBlowerVisuals.blower(displayId))cir.setReturnValue(WindBlowerVisuals.tracer());
     }
 }

@@ -40,8 +40,11 @@ public final class TaczAmmoHud {
         g.fill(left,l.barTop(),l.right(),l.barTop()+BAR_H,0x803A3B32);
         g.fill(left,l.barTop(),left+fill,l.barTop()+BAR_H,color);
     }
-    /** Guns without a real magazine (LAS-5's capacity is Integer.MAX_VALUE): the count shows heat in percent instead. */
-    private static final java.util.Set<String> HEAT_GAUGE=java.util.Set.of("zeta:las_5");
+    /**
+     * Guns without a real magazine (capacity Integer.MAX_VALUE) whose pack defines heat: the count shows heat in
+     * percent instead. LAS-5 (27) and LAS-16 'Trident' (36, gun id las13).
+     */
+    private static final java.util.Set<String> HEAT_GAUGE=java.util.Set.of("zeta:las_5",dev.gungang.acoustics.server.Trident.GUN);
     private static Api api;
     /** Same fixed-pixel position and number styling as ammo; independent of TaCZ being installed. */
     public static void rapier(net.minecraftforge.client.gui.overlay.ForgeGui gui,GuiGraphics g,float partial,int screenWidth,int screenHeight){
@@ -203,6 +206,38 @@ public final class TaczAmmoHud {
         long now=mc.level.getGameTime();
         String cooldowns="L "+seconds(dev.gungang.acoustics.server.MagicBookItem.cooldown(stack,current,false)-now)
                 +"  R "+seconds(dev.gungang.acoustics.server.MagicBookItem.cooldown(stack,current,true)-now);
+        text(g,font,cooldowns,right-font.width(cooldowns),l.rowTop()-22,0xFFB8C2D0);
+        String name=stack.getHoverName().getString();int room=Math.max(1,mc.getWindow().getWidth()/4-MARGIN-(right-x+8));
+        textMarquee(g,font,name,x-8-Math.min(room,font.width(name)),l.rowTop()-11,room,0xFFE2E8F0);
+        g.pose().popPose();
+    }
+    /**
+     * 41 moon staff: the beamed ally's health as the count (000 with no target) and as the bar, their name where a gun
+     * shows its fire modes, and the left (beam) / right (cure) cooldowns above.
+     */
+    public static void moonStaff(net.minecraftforge.client.gui.overlay.ForgeGui gui,GuiGraphics g,float partial,int screenWidth,int screenHeight){
+        var mc=Minecraft.getInstance();if(mc.player==null||mc.options.hideGui||mc.player.isSpectator()||mc.level==null||PropHuntClient.hider())return;
+        var stack=mc.player.getMainHandItem();if(!dev.gungang.acoustics.server.MoonStaffItem.is(stack))return;
+        int id=dev.gungang.acoustics.server.MoonStaffItem.target(stack);
+        var target=id<0?null:mc.level.getEntity(id) instanceof net.minecraft.world.entity.LivingEntity living&&living.isAlive()?living:null;
+        int health=target==null?0:(int)Math.ceil(target.getHealth());float max=target==null?1:Math.max(1,target.getMaxHealth());
+        var font=mc.font;String count=String.valueOf(health);int places=Math.max(3,count.length());
+        String padding="0".repeat(places-count.length());
+        var l=layout(places);int right=l.right(),w=l.countW(),x0=right-w;
+        float scale=(float)(2.0/mc.getWindow().getGuiScale());g.pose().pushPose();g.pose().scale(scale,scale,1);
+        var colors=dev.gungang.acoustics.server.EffectColors.client(mc.player.getUUID(),"moon_staff");
+        int beam=0xFF000000|dev.gungang.acoustics.server.EffectColors.pulse(colors,mc.level.getGameTime()/20.0);
+        int color=target==null?0xFF5A6474:health<=max*.3f?0xFFFF5555:0xFF7CF0A0;
+        int fill=target==null?0:Math.round(w*Math.max(0,Math.min(1,target.getHealth()/max))),barTop=l.barTop();
+        g.fill(x0+1,barTop+1,right+1,barTop+BAR_H+1,SHADOW);
+        g.fill(x0,barTop,right,barTop+BAR_H,0x803A3B32);
+        g.fill(x0,barTop,x0+fill,barTop+BAR_H,color);
+        g.pose().pushPose();g.pose().translate(x0,l.countTop(),0);g.pose().scale(AMMO_SCALE,AMMO_SCALE,1);
+        digits(g,font,padding,0,ArenaScreen.blend(0xFF1A2230,color,.35f));digits(g,font,count,padding.length(),target==null?0xFF5A6474:0xFFFFFFFF);g.pose().popPose();
+        String who=target==null?"—":target.getName().getString();int x=right-font.width(who);
+        text(g,font,who,x,l.rowTop()-11,target==null?0xFF5A6474:beam);
+        long now=mc.level.getGameTime();
+        String cooldowns="L "+seconds(dev.gungang.acoustics.server.MoonStaffItem.beamReady(stack)-now)+"  R "+seconds(dev.gungang.acoustics.server.MoonStaffItem.cureReady(stack)-now);
         text(g,font,cooldowns,right-font.width(cooldowns),l.rowTop()-22,0xFFB8C2D0);
         String name=stack.getHoverName().getString();int room=Math.max(1,mc.getWindow().getWidth()/4-MARGIN-(right-x+8));
         textMarquee(g,font,name,x-8-Math.min(room,font.width(name)),l.rowTop()-11,room,0xFFE2E8F0);
@@ -409,19 +444,21 @@ public final class TaczAmmoHud {
         int iconW=Math.round(ICON_W*ICON_SCALE),iconH=Math.round(ICON_H*ICON_SCALE);
         // Total rounds left (magazine + reserve, counting down with every shot) small between the silhouette and the
         // count, in the GUNGANG font, for guns that carry their reserve on the stack (기지방어's bought ammunition).
-        net.minecraft.network.chat.Component mags=null;boolean empty=false;
-        if(infinite)mags=HudText.gungang("∞");
-        else if(heatData==null&&stack.hasTag()&&stack.getTag().contains("DummyAmmo")){
+        net.minecraft.network.chat.Component mags=null;boolean empty=false,magsInfinite=infinite;
+        if(!infinite&&heatData==null&&stack.hasTag()&&stack.getTag().contains("DummyAmmo")){
             int reserve=stack.getTag().getInt("DummyAmmo");
             empty=ammo+reserve<=0;
-            mags=HudText.gungang(reserve>=9999?"∞":String.valueOf(Math.max(0,ammo)+reserve));
+            if(reserve>=9999)magsInfinite=true;else mags=HudText.gungang(String.valueOf(Math.max(0,ammo)+reserve));
         }
-        float magScale=1.4f;int magW=mags==null?0:Math.round(font.width(mags)*magScale)+6;
+        float magScale=1.4f;
+        int magW=magsInfinite?Math.round(INFINITY_W*magScale)+6:mags==null?0:Math.round(font.width(mags)*magScale)+6;
         g.pose().pushPose();g.pose().scale(scale,scale,1);
-        if(mags!=null){
+        if(mags!=null||magsInfinite){
             float mx=right-countW-6-magW+3,my=rowTop+Math.max(0,(Math.round(ICON_H*ICON_SCALE)-Math.round(8*magScale))/2f);
             g.pose().pushPose();g.pose().translate(mx,my,0);g.pose().scale(magScale,magScale,1);
-            g.drawString(font,mags,1,1,SHADOW,false);g.drawString(font,mags,0,0,empty?0xFFFF7A7A:0xFFD8D8D0,false);
+            int magColor=empty?0xFFFF7A7A:0xFFD8D8D0;
+            if(magsInfinite)infinity(g,0,1,magColor);
+            else{g.drawString(font,mags,1,1,SHADOW,false);g.drawString(font,mags,0,0,magColor,false);}
             g.pose().popPose();
         }
         if(texture!=null) {
@@ -470,10 +507,10 @@ public final class TaczAmmoHud {
         g.pose().pushPose();g.pose().translate(cx,cy-2.5f*kick,0);g.pose().scale(grow,grow,1);g.pose().translate(-cx,-cy,0);
         g.pose().translate(x0,countTop,0);g.pose().scale(AMMO_SCALE,AMMO_SCALE,1);
         if(infinite){
-            // One large "∞" centred in the count's three-digit box.
-            var sign=HudText.gungang("∞");float box=countW/AMMO_SCALE,size=1.4f;
-            g.pose().translate(box/2-font.width(sign)*size/2,-.5f,0);g.pose().scale(size,size,1);
-            g.drawString(font,sign,1,1,SHADOW,false);g.drawString(font,sign,0,0,digitColor,false);
+            // One large pixel-drawn infinity sign centred in the count's three-digit box (the HUD fonts have no ∞ glyph).
+            float box=countW/AMMO_SCALE,size=1.4f;
+            g.pose().translate(box/2-INFINITY_W*size/2,0,0);g.pose().scale(size,size,1);
+            infinity(g,0,0,digitColor);
         }else{
             // An empty magazine shows a solid red "000" instead of dimmed padding.
             digits(g,font,padding,0,alert?color:ArenaScreen.blend(0xFF1A2230,color,.35f));
@@ -501,6 +538,21 @@ public final class TaczAmmoHud {
     private static String animatedGun;
     private static int lastAmmo;
     private static double shotAt=-10,reloadAt=-10;
+    /** An "8" lying on its side: two loops touching in the middle, drawn in pixels since no HUD font has "∞". */
+    private static final String[] INFINITY={
+        ".###...###.",
+        "#...#.#...#",
+        "#....#....#",
+        "#...#.#...#",
+        ".###...###."};
+    private static final int INFINITY_W=INFINITY[0].length();
+    private static void infinity(GuiGraphics g,int x,int y,int color){
+        for(int pass=0;pass<2;pass++){
+            int c=pass==0?SHADOW:color,o=pass==0?1:0;
+            for(int row=0;row<INFINITY.length;row++)for(int col=0;col<INFINITY_W;col++)
+                if(INFINITY[row].charAt(col)=='#')g.fill(x+col+o,y+row+o,x+col+o+1,y+row+o+1,c);
+        }
+    }
     /** 1 at the start of an effect lasting {@code seconds}, easing out to 0. */
     private static float pulse(double elapsed,double seconds){
         if(elapsed<0||elapsed>=seconds)return 0;float t=(float)(elapsed/seconds);return (1-t)*(1-t);

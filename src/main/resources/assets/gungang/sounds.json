@@ -25,5 +25,11 @@
   "stim_start": {"subtitle": "subtitles.gungang.stim", "sounds": ["gungang:stim_start"]},
   "cooldown_ready": {"sounds": ["gungang:cooldown_ready"]},
   "scan": {"subtitle": "subtitles.gungang.scan", "sounds": ["gungang:scan"]},
-  "shuriken_hit": {"sounds": ["gungang:shuriken_hit"]}
+  "shuriken_hit": {"sounds": ["gungang:shuriken_hit"]},
+  "dark_moon_wave": {"replace": true, "subtitle": "subtitles.gungang.dark_moon_wave", "sounds": ["gungang:dark_moon_white"]},
+  "dark_moon_domain_music": {"sounds": [{"name": "gungang:nameless_song", "stream": true}]},
+  "dark_moon_white": {"replace": true, "subtitle": "subtitles.gungang.dark_moon_wave", "sounds": [{"name": "gungang:dark_moon_white", "volume": 1, "pitch": 1, "attenuation_distance": 24}]},
+  "dark_moon_void": {"replace": true, "subtitle": "subtitles.gungang.dark_moon_wave", "sounds": [{"name": "gungang:dark_moon_void", "volume": 1, "pitch": 1, "attenuation_distance": 24}]},
+  "dark_moon_nebula": {"replace": true, "subtitle": "subtitles.gungang.dark_moon_wave", "sounds": [{"name": "gungang:dark_moon_nebula", "volume": 1, "pitch": 1, "attenuation_distance": 24}]},
+  "dark_moon_crimson": {"replace": true, "subtitle": "subtitles.gungang.dark_moon_wave", "sounds": [{"name": "gungang:dark_moon_crimson", "volume": 1, "pitch": 1, "attenuation_distance": 24}]}
 }

@@ -73,6 +73,7 @@ public final class Defibrillator {
         return target(p,AIM_ANGLE);
     }
     static void grant(LivingEntity user,LivingEntity target){
+        Neurotoxin.cure(target);
         float before=target.getAbsorptionAmount();
         float bonus=Math.max(before,Math.min(BONUS,target.getMaxHealth()+BONUS-target.getHealth()));
         if(bonus>before){target.setAbsorptionAmount(bonus);BaseDefenseMatch.healCredit(user,target,bonus-before);}

@@ -135,6 +135,7 @@ public final class WeaponPatch {
             Map.entry("perimeter_barrage.volleyIntervalSeconds", "일제 사격 간격 (초)"), Map.entry("perimeter_barrage.damage", "미사일 1발 폭발 피해"),
             Map.entry("perimeter_barrage.blastRadius", "미사일 폭발 반경 (블록)"), Map.entry("perimeter_barrage.flightSeconds", "미사일 낙하 시간 (초)"),
             Map.entry("perimeter_barrage.range", "포격 지정 최대 거리 (블록)"),
+            Map.entry("trident.directDamage","직격 피해 (탄환 1개)"),Map.entry("trident.toxinInitialDamage","신경독 최초 피해"),Map.entry("trident.toxinDamageStep","신경독 매회 피해 증가량"),Map.entry("trident.toxinIntervalSeconds","신경독 피해 간격 (초)"),Map.entry("trident.range","최대 사거리 (블록 · 거리별 피해 감소 없음)"),Map.entry("trident.beamSeconds","광선 표시 시간 (초)"),Map.entry("trident.beamColor","광선 RGB 색상 (10진수 · 아쿠아 65535)"),
             Map.entry("acid_sprayer.magazine", "탄창 (최대 장탄)"), Map.entry("acid_sprayer.cloudRadius", "산성가스 반경 (블록)"),
             Map.entry("acid_sprayer.cloudSeconds", "산성가스 유지 시간 (초)"), Map.entry("acid_sprayer.damage", "가스 접촉 피해 (1회)"),
             Map.entry("acid_sprayer.damageIntervalSeconds", "가스 피해 간격 (초)"), Map.entry("acid_sprayer.lingerPoisonSeconds", "가스에서 나온 뒤 독 지속 (초)"),
@@ -142,6 +143,34 @@ public final class WeaponPatch {
             Map.entry("acid_sprayer.pushSeconds", "밀어내기 이동 시간 (초)"), Map.entry("acid_sprayer.sprayDistance", "좌클릭 가스 생성 거리 (총구 앞, 블록)"),
             Map.entry("acid_sprayer.regenDelaySeconds", "탄약 재생 대기 (미사용 시간, 초)"), Map.entry("acid_sprayer.regenIntervalSeconds", "탄약 1발 재생 간격 (초)"));
     private static String itemLabel(String item, String field) {
+        if(item.equals("dark_moon"))return switch(field){
+            case "baseAttackSpeedPercent" -> "기본 공격속도 (%, 100=기존 속도, 25~300)";
+            case "firstDamage" -> "1타 근접 피해";
+            case "secondDamage" -> "2타 근접 피해";
+            case "thirdDamage" -> "3타 근접 피해";
+            case "meleeRange" -> "1·2타 근접 사거리 (블록)";
+            case "thirdMeleeRange" -> "3타 근접 사거리 (블록)";
+            case "waveRange" -> "검기 사거리 (블록)";
+            case "waveDamage" -> "기본 검기 피해";
+            case "firstExtraDamage" -> "1차 추가 검기 피해";
+            case "secondExtraDamage" -> "2차 추가 검기 피해";
+            case "waveSpeed" -> "검기 속도 (블록/초)";
+            case "hitDurationSeconds" -> "검기당 획득 유지시간 (초)";
+            case "waveIntervalTicks" -> "추가 검기 간격 (틱)";
+            case "shadowDelayTicks" -> "그림자 검기 지연 (틱)";
+            case "darkDurationSeconds" -> "암월 시작 유지시간 (초)";
+            case "fullThresholdSeconds" -> "만월 전환에 필요한 남은 시간 (초)";
+            case "bloodThresholdSeconds" -> "적월 전환에 필요한 남은 시간 (초)";
+            case "bloodDurationSeconds" -> "적월 유지시간 (초)";
+            case "fullMovementPercent" -> "만월 이동속도 증가율 (%)";
+            case "bloodDamageTakenPercent" -> "적월 받는 피해 증가율 (%)";
+            case "bloodAttackSpeedPercent" -> "적월 공격속도 증가율 (%)";
+            case "bloodLifestealPercent" -> "적월 흡혈량 (실제 피해의 %)";
+            case "bloodMaxShield" -> "적월 최대 보호막";
+            case "bloodMovementPercent" -> "적월 이동속도 증가율 (%)";
+            case "emptyGuardSeconds" -> "비워내기 공격 무효화 대기시간 (초)";
+            default -> field;
+        };
         return ITEM_LABELS_OF.getOrDefault(item + "." + field, ITEM_LABELS.getOrDefault(field, field));
     }
     /** Item effect setting labels; anything not listed shows its field name. */
@@ -408,6 +437,8 @@ public final class WeaponPatch {
     static String itemSetting(Loadouts.Weapon weapon) {
         try {
             var stack = weapon.stack();
+            if (Trident.is(stack)) return "trident";
+            if (Cryo.is(stack)) return "cryo_beam";
             if (M95.is(stack)) return "m95";
             if (KatanaSpin.katana(stack)) return "katana";
             if (TwinBlades.is(stack)) return "twin_blades";
@@ -481,6 +512,7 @@ public final class WeaponPatch {
             data = TaczGunFile.find(gunId(weapon));
             patched = tacz.isEmpty() ? data.source() : data.patched(tacz); // throws before anything is saved
             if (falloff != null) patched = withFalloff(data, patched, falloff);
+            else patched = followBase(data, patched);
         }
         TaczGunFile meleeData = null;
         String meleePatched = null;
@@ -676,6 +708,7 @@ public final class WeaponPatch {
             data = TaczGunFile.find(gunId(weapon));
             patched = tacz.isEmpty() ? data.source() : data.patched(tacz); // throws before anything is saved
             if (falloff != null) patched = withFalloff(data, patched, falloff);
+            else patched = followBase(data, patched);
         }
         TaczGunFile meleeData = null;
         String meleePatched = null;
@@ -717,6 +750,21 @@ public final class WeaponPatch {
         String base = edited.current("bullet.damage");
         if (base == null || !new TaczGunFile.Value("", base, 0, 0).number()) throw new IllegalArgumentException("기본 피해(bullet.damage)가 없는 총기입니다.");
         return edited.withFalloff(curve.bands(Double.parseDouble(base)));
+    }
+    /**
+     * A gun whose damage_adjust list leaves every distance at the base damage has falloff turned off ("사용 안 함").
+     * When an edit changes its base damage, the list is rewritten at the new damage so it stays off; TaCZ would
+     * otherwise keep dealing the old damage at every distance.
+     */
+    private static String followBase(TaczGunFile data, String patched) {
+        String before = data.current("bullet.damage");
+        var bands = data.falloff();
+        if (before == null || bands.isEmpty() || !new TaczGunFile.Value("", before, 0, 0).number()) return patched;
+        if (!DamageFalloff.flat(bands, Double.parseDouble(before))) return patched;
+        var edited = TaczGunFile.parse(data.path(), patched);
+        String after = edited.current("bullet.damage");
+        if (after == null || after.equals(before) || !new TaczGunFile.Value("", after, 0, 0).number()) return patched;
+        return edited.withFalloff(DamageFalloff.off().bands(Double.parseDouble(after)));
     }
     /** Backs the original pack file up once, writes the patch, and has TaCZ re-read (and re-sync) its packs. */
     private static void writeTacz(ServerPlayer player, TaczGunFile data, String patched) throws Exception {

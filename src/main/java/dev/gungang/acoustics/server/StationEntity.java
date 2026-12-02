@@ -41,12 +41,12 @@ public final class StationEntity extends BlockEntity {
         var block=(StationBlock)getBlockState().getBlock();
         // The 38 magic book also takes a pack for its mana (small 30, large 50).
         int mana=MagicBook.packMana(entity,block.kind==StationBlock.Kind.SMALL);
-        if(entity.getHealth()>=entity.getMaxHealth()&&!StatusCure.ailing(entity)&&mana<=0)return;
+        if(entity.getHealth()>=entity.getMaxHealth()&&!StatusCure.ailing(entity)&&!Cryo.warmable(entity)&&mana<=0)return;
         var config=block.kind==StationBlock.Kind.SMALL?GadgetConfig.smallHealthPack:GadgetConfig.largeHealthPack;
         float before=entity.getHealth();
         if(entity.getHealth()<entity.getMaxHealth())HealCue.mark(entity,HealCue.GHOST_TICKS);
         entity.heal((float)config.heal());
-        boolean cured=StatusCure.cure(entity);
+        boolean cured=StatusCure.cure(entity);cured=Neurotoxin.cure(entity)||cured;cured=Cryo.warm(entity)||cured; // 냉기, unless already frozen
         if(mana>0&&entity instanceof net.minecraft.world.entity.player.Player player)MagicBook.addMana(player,mana);
         if(entity.getHealth()<=before&&!cured&&mana<=0)return;
         if(entity instanceof ServerPlayer)HealCue.received(entity);

@@ -363,8 +363,16 @@ public final class LobbyManager {
     private static int run(net.minecraft.commands.CommandSourceStack source, Work work) {
         try { work.run(); return 1; } catch (Exception error) { source.sendFailure(Component.literal(String.valueOf(error.getMessage()))); return 0; }
     }
+    /** Weapon and gadget keys a frozen (빙결) player cannot use. */
+    private static final Set<String> FROZEN_ACTIONS=Set.of("m95Mode","turretReload","gimmickAttack","airCannon","acidPush","acidSpray","bookInput","bookMode","staffInput","glueFire","glueReload","shurikenThrow");
     public static void action(ServerPlayer sender, GungangNetwork.Action action) {
         if (server == null) return;
+        // 빙결: weapon keys do nothing until the ice breaks (held-key weapons are told nothing is held).
+        if(Cryo.frozen(sender)&&FROZEN_ACTIONS.contains(action.action())){
+            if(action.action().equals("bookInput"))MagicBook.input(sender,"00");
+            if(action.action().equals("staffInput"))MoonStaff.input(sender,"00");
+            return;
+        }
         if(action.action().equals("m95Mode")){M95.cycle(sender);return;}
         if(action.action().equals("turretReload")){Turrets.key(sender,action.value());return;}
         if(action.action().equals("gimmickAttack")){GimmickEvents.request(sender);return;}
@@ -372,6 +380,7 @@ public final class LobbyManager {
         if(action.action().equals("acidPush")){AcidSprayer.push(sender);return;}
         if(action.action().equals("acidSpray")){AcidSprayer.spray(sender);return;}
         if(action.action().equals("bookInput")){MagicBook.input(sender,action.value());return;}
+        if(action.action().equals("staffInput")){MoonStaff.input(sender,action.value());return;}
         if(action.action().equals("bookMode")){MagicBook.cycle(sender,action.value().equals("-1"));return;}
         if(action.action().equals("glueFire")){GlueGunItem.fire(sender,action.value().equals("zoom"));return;}
         if(action.action().equals("glueReload")){GlueGunItem.reload(sender);return;}
@@ -383,6 +392,9 @@ public final class LobbyManager {
         if(action.action().equals("bladesReset")){TwinBlades.resetCombo(sender);return;}
         if(action.action().equals("defibTarget")){Defibrillator.choose(sender,action.value());return;}
         // Press and release must both arrive, so the toe's sprint bypasses the action rate limit below.
+        if(action.action().equals("moonAttack")){DarkMoon.attack(sender);return;}
+        if(action.action().equals("moonMode")){DarkMoon.mode(sender);return;}
+        if(action.action().equals("moonUse")){DarkMoon.use(sender);return;}
         if(action.action().equals("toeSprint")){ToeWeapon.sprint(sender,action.value().equals("down"));return;}
         if(action.action().equals("rapierAttack")){int aimed;try{aimed=action.value().isEmpty()?-1:Integer.parseInt(action.value());}catch(NumberFormatException e){aimed=-1;}RapierItem.thrust(sender,aimed);return;}
         // A double-tap dash must not be dropped by the rate limit below; charges and the running dash limit it instead.
@@ -867,7 +879,7 @@ public final class LobbyManager {
         RESPAWNING.clear();GadgetManager.clearAll(server);CombatGadgets.reset(server);GimmickEpoch.reset(server);
         for(var p:server.getPlayerList().getPlayers()){
             var e=PLAYERS.get(p.getUUID());if(e==null)continue;
-            p.stopUsingItem();p.setCamera(p);teleportSpawn(p,e);p.removeAllEffects();Bleeding.clear(p);p.clearFire();p.setAbsorptionAmount(0);p.setAirSupply(p.getMaxAirSupply());
+            p.stopUsingItem();p.setCamera(p);teleportSpawn(p,e);p.removeAllEffects();Bleeding.clear(p);Neurotoxin.cure(p);Cryo.clear(p);p.clearFire();p.setAbsorptionAmount(0);p.setAirSupply(p.getMaxAirSupply());
             p.getFoodData().setFoodLevel(SprintStamina.FOOD);p.getFoodData().setSaturation(0);SecondaryRuntime.clear(p);
             p.setGameMode(e.team.equals("ALPHA")||e.team.equals("BRAVO")?GameType.byName(activeMap.gameMode()):GameType.SPECTATOR);
             resetMatchEquipment(p,e);p.setHealth(p.getMaxHealth());equipment(p,false);
@@ -1097,6 +1109,8 @@ public final class LobbyManager {
     private static void grant(ServerPlayer p, Loadouts.Weapon weapon, int slot, boolean remember) {
         if(slot==40)GadgetManager.changingSecondary(p,weapon);
         Entry e = PLAYERS.get(p.getUUID());
+        // 60 방탄복: +25 % max health while it is the secondary (none when the head-count handicap bans secondaries).
+        if(slot==40)LoadoutAttributes.secondary(p,e!=null&&secondaryBanned(e.team)?null:weapon);
         if (remember) e.displaced.putIfAbsent(slot, p.getInventory().getItem(slot).copy());
         for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
             ItemStack old = p.getInventory().getItem(i);
@@ -1306,7 +1320,7 @@ public final class LobbyManager {
         return LoadoutRules.allowed(phase,p.isAlive(),team,inSpawn(p)||RESPAWNING.containsKey(p.getUUID())||nearArmory(p));
     }
     private static void grantFree(ServerPlayer p,Loadouts.Weapon weapon,int slot) {
-        if(slot==40)GadgetManager.changingSecondary(p,weapon);
+        if(slot==40){GadgetManager.changingSecondary(p,weapon);LoadoutAttributes.secondary(p,weapon);}
         String tag="GunGangFreeSlot";
         for(int i=0;i<p.getInventory().getContainerSize();i++) {
             var old=p.getInventory().getItem(i);
@@ -1422,7 +1436,8 @@ public final class LobbyManager {
         Vec3 spot=self?new Vec3(victim.getX(),Math.max(victim.getY(),victim.level().getMinBuildHeight()+2),victim.getZ()):null;
         RESPAWNING.put(victim.getUUID(),new Respawning(server.getTickCount()+duration,duration,killer==null?null:killer.getUUID(),victim.level().dimension(),spot));
         ToeWeapon.reset(victim);
-        victim.setHealth(victim.getMaxHealth()); victim.removeAllEffects();Bleeding.clear(victim); victim.clearFire(); victim.fallDistance=0;
+        DarkMoon.reset(victim);
+        victim.setHealth(victim.getMaxHealth()); victim.removeAllEffects();Bleeding.clear(victim);Neurotoxin.cure(victim);Cryo.clear(victim); victim.clearFire(); victim.fallDistance=0;
         victim.setGameMode(GameType.SPECTATOR);
         if(MatchManager.baseDefense()!=null)victim.sendSystemMessage(Component.literal("기지방어 · 현재 웨이브가 끝나면 선택한 팀 기지에서 부활합니다."));
         if(killer!=null&&killer!=victim&&killer.isAlive()&&!killer.isSpectator()&&killer.level()==victim.level()) victim.setCamera(killer);
@@ -1433,7 +1448,7 @@ public final class LobbyManager {
     static void reviveDefense(ServerPlayer p){
         var entry=PLAYERS.get(p.getUUID());if(entry==null||activeMap==null)return;
         RESPAWNING.remove(p.getUUID());p.setCamera(p);teleportSpawn(p,entry);
-        p.setHealth(p.getMaxHealth());p.removeAllEffects();Bleeding.clear(p);p.clearFire();p.fallDistance=0;
+        p.setHealth(p.getMaxHealth());p.removeAllEffects();Bleeding.clear(p);Neurotoxin.cure(p);Cryo.clear(p);p.clearFire();p.fallDistance=0;
         p.setGameMode(GameType.byName(activeMap.gameMode()));MatchManager.baseDefense().equip(p);equipment(p,false);
     }
     private static void tickRespawns(int now) {
@@ -1444,7 +1459,7 @@ public final class LobbyManager {
             if(now>=wait.deadline()) {
                 RESPAWNING.remove(id); p.setCamera(p); teleportSpawn(p,entry);
                 if(MatchManager.freeForAll()!=null)MatchManager.freeForAll().protect(p);
-                p.setHealth(p.getMaxHealth()); p.removeAllEffects();Bleeding.clear(p); p.clearFire(); p.setAirSupply(p.getMaxAirSupply());
+                p.setHealth(p.getMaxHealth()); p.removeAllEffects();Bleeding.clear(p);Neurotoxin.cure(p);Cryo.clear(p); p.clearFire(); p.setAirSupply(p.getMaxAirSupply());
                 p.getFoodData().setFoodLevel(SprintStamina.FOOD); p.getFoodData().setSaturation(0); p.setAbsorptionAmount(0);
                 p.setGameMode(GameType.byName(activeMap.gameMode()));
                 if(activeMap.normandy()!=null&&entry.team.equals("BRAVO"))
@@ -1483,7 +1498,7 @@ public final class LobbyManager {
     private static void resetPlayer(ServerPlayer p) {
         LoadoutAttributes.clear(p);GadgetManager.clear(p);SecondaryRuntime.clear(p);
         RESPAWNING.remove(p.getUUID());FREE_SELECTION.remove(p.getUUID());LAST_EQUIPMENT.remove(p.getUUID());
-        p.setCamera(p);p.stopRiding();p.removeAllEffects();Bleeding.clear(p);p.clearFire();p.fallDistance=0;
+        p.setCamera(p);p.stopRiding();p.removeAllEffects();Bleeding.clear(p);Neurotoxin.cure(p);Cryo.clear(p);p.clearFire();p.fallDistance=0;
         clearPlayerInventory(p);
         p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(100);
         p.setHealth(100);p.setAbsorptionAmount(0);p.setGameMode(GameType.ADVENTURE);

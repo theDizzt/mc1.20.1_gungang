@@ -54,7 +54,7 @@ public final class StatusForecast {
 
     public static float pending(LivingEntity body){
         if(!body.isAlive())return 0;
-        double total=Bleeding.pending(body);
+        double total=Bleeding.pending(body)+Neurotoxin.pending(body);
         int fire=body.getRemainingFireTicks();
         if(fire>0&&!body.fireImmune()){
             double per=AdrenalineDamage.burnDamage(body);
@@ -95,6 +95,8 @@ public final class StatusForecast {
             var effects=new ArrayList<Integer>();
             var bodies=new ArrayList<LivingEntity>(level.players());
             addBots(level,bodies);
+            // 빙결 ice is drawn around any frozen body (training dummies, mobs), so they are synced too.
+            for(var body:Cryo.frozenIn(level))if(!bodies.contains(body))bodies.add(body);
             for(var body:bodies){
                 float amount=Math.round(pending(body)*2)/2f,heal=Math.round(pendingHeal(body)*2)/2f;
                 int mask=StatusBarEffects.of(body);

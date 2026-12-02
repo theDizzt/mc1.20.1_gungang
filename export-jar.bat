@@ -13,20 +13,15 @@ if not defined BUILD_JAVA_HOME for /d %%J in ("%ProgramFiles%\Java\jdk-17*" "%Pr
 if not defined BUILD_JAVA_HOME goto :noJava
 
 set "JAVA_HOME=%BUILD_JAVA_HOME%"
-echo Using Java 17: "%JAVA_HOME%"
-echo Building and testing the mod. The first build needs internet access.
-echo.
-call "%~dp0gradlew.bat" exportJar --console=plain
+rem Banner, Gradle progress bar and mods-folder install all run in scripts\export-jar.ps1.
+rem Full Gradle output is written to build\export-jar.log.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\export-jar.ps1" -ConfigPath "%~dp0export-paths.json"
+if errorlevel 2 goto :installFailed
 if errorlevel 1 goto :buildFailed
 
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\install-exported-jar.ps1" -ConfigPath "%~dp0export-paths.json"
-if errorlevel 1 goto :installFailed
-
 set "RESULT=0"
-echo.
-echo SUCCESS: The installable JAR has been exported to:
-echo "%~dp0dist"
-echo Configured mods folders have been updated. Restart the server and client to load the new version.
+echo   Java 17: "%JAVA_HOME%"
+echo   Restart the server and client to load the new version.
 goto :finish
 
 :noJava

@@ -34,10 +34,12 @@ public final class GadgetItems {
     public static final RegistryObject<EntityType<TurretEntity>> TURRET_ENTITY=ENTITIES.register("turret",()->EntityType.Builder.<TurretEntity>of(TurretEntity::new,MobCategory.MISC).sized(2,2).clientTrackingRange(12).updateInterval(1).build("gungang_acoustics:turret"));
     public static final RegistryObject<Item> HAND_AXE=ITEMS.register("hand_axe",HandAxeItem::new);
     public static final RegistryObject<Item> DEFIBRILLATOR=ITEMS.register("defibrillator",DefibrillatorItem::new);
+    public static final RegistryObject<Item> DARK_MOON=ITEMS.register("dark_moon",DarkMoonItem::new);
     public static final RegistryObject<Item> RAPIER=ITEMS.register("rapier",RapierItem::new);
     public static final RegistryObject<Item> SHURIKEN=ITEMS.register("shuriken",ShurikenItem::new);
     public static final RegistryObject<Item> MAGIC_BOOK=ITEMS.register("magic_book",MagicBookItem::new);
     public static final RegistryObject<Item> TOE=ITEMS.register("toe",ToeItem::new);
+    public static final RegistryObject<Item> MOON_STAFF=ITEMS.register("moon_staff",MoonStaffItem::new);
     /** 37 glue gun, its rounds, its pools and the pools' glued effect. */
     public static final RegistryObject<Item> GLUE_GUN=ITEMS.register("glue_gun",GlueGunItem::new);
     public static final RegistryObject<EntityType<GlueShotEntity>> GLUE_SHOT=ENTITIES.register("glue_shot",()->EntityType.Builder.<GlueShotEntity>of(GlueShotEntity::new,MobCategory.MISC).sized(.25f,.25f).clientTrackingRange(10).updateInterval(1).build("gungang_acoustics:glue_shot"));
@@ -47,6 +49,8 @@ public final class GadgetItems {
     public static final RegistryObject<EntityType<ShurikenEntity>> SHURIKEN_PROJECTILE=ENTITIES.register("shuriken",()->EntityType.Builder.<ShurikenEntity>of(ShurikenEntity::new,MobCategory.MISC).sized(.35f,.35f).clientTrackingRange(10).updateInterval(1).build("gungang_acoustics:shuriken"));
     public static final RegistryObject<Item> JETPACK=ITEMS.register("jetpack",()->new GadgetItem("jetpack"));
     public static final RegistryObject<Item> HERMES_BOOTS=ITEMS.register("hermes_boots",()->new GadgetItem("hermes_boots"));
+    /** 60 방탄복 as a loadout secondary: passive, +25 % max health while it is the secondary ({@link LoadoutAttributes}). */
+    public static final RegistryObject<Item> BODY_ARMOR=ITEMS.register("body_armor",()->new GadgetItem("body_armor"));
     public static final RegistryObject<Item> AIR_ASSAULT=ITEMS.register("air_assault",()->new GadgetItem("air_assault"));
     public static final RegistryObject<Item> COMMAND_FLAG=ITEMS.register("command_flag",()->new GadgetItem("command_flag"));
     public static final RegistryObject<EntityType<CommandFlagEntity>> COMMAND_FLAG_ENTITY=ENTITIES.register("command_flag",()->EntityType.Builder.<CommandFlagEntity>of(CommandFlagEntity::new,MobCategory.MISC).sized(.7f,2.5f).clientTrackingRange(32).updateInterval(1).build("gungang_acoustics:command_flag"));

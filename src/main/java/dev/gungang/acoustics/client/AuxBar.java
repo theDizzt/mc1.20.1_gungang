@@ -12,13 +12,14 @@ import net.minecraft.network.chat.Component;
  * <li>{@link Kind#HEALTH} pastel green, green cross: health and shields; orange at 50 % or less, red at 25 % or less.</li>
  * <li>{@link Kind#AMMO} pastel yellow, bullet: magazines; the text turns orange at 50 % or less, red at 25 % or less.</li>
  * <li>{@link Kind#OTHER} pastel purple, star: everything else.</li>
+ * <li>{@link Kind#COLD} icy blue, snowflake: 냉기 and 빙결.</li>
  * </ul>
  * The icon sits in its own cell left of the bar. Inside, from the left: the value in the number font (a "100/125"
  * value draws "/125" smaller), then a small Korean caption.
  */
 public final class AuxBar {
     public enum Kind {
-        COOLDOWN(0xFF9CCBFF), HEALTH(0xFF9FE6A8), AMMO(0xFFF6E38C), OTHER(0xFFCBB2FF);
+        COOLDOWN(0xFF9CCBFF), HEALTH(0xFF9FE6A8), AMMO(0xFFF6E38C), OTHER(0xFFCBB2FF), COLD(0xFF7FD8FF);
         final int color;
         Kind(int color) { this.color = color; }
     }
@@ -134,8 +135,18 @@ public final class AuxBar {
             "..##.##..",
             ".##...##.",
             ".#.....#."};
+    private static final String[] SNOWFLAKE = {
+            "#...#...#",
+            ".#..#..#.",
+            "..#.#.#..",
+            "...###...",
+            "#########",
+            "...###...",
+            "..#.#.#..",
+            ".#..#..#.",
+            "#...#...#"};
     static String[] pattern(Kind kind) {
-        return switch (kind) { case COOLDOWN -> HOURGLASS; case HEALTH -> CROSS; case AMMO -> BULLET; case OTHER -> STAR; };
+        return switch (kind) { case COOLDOWN -> HOURGLASS; case HEALTH -> CROSS; case AMMO -> BULLET; case OTHER -> STAR; case COLD -> SNOWFLAKE; };
     }
     /** The kind's 9×9 pixel icon, scaled into a {@code size} square, with a one-pixel dark outline. */
     private static void icon(GuiGraphics g, Kind kind, int x, int y, int size, int color) {

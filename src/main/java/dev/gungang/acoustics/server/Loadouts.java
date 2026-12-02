@@ -119,11 +119,11 @@ public record Loadouts(List<Weapon> primary, List<Weapon> secondary, Weapon slot
         public Weapon view() { return new Weapon(id, "", name, description, specs, usage, category,maxHealth,movementSpeed,cooldownSeconds,"",false,releaseDate,stats,null,null,nameEn); }
     }
     /** 근접전 primaries, in this order; 88 karambit comes over from the secondaries. */
-    static final List<String> MELEE_PRIMARY=List.of("16","28","29"),MELEE_FROM_SECONDARY=List.of("88");
+    static final List<String> MELEE_PRIMARY=List.of("16","28","29","40"),MELEE_FROM_SECONDARY=List.of("88");
     /** Secondary category left out of 근접전 (e.g. 82 laser pistol). */
     static final String PISTOL_CATEGORY="권총";
     /**
-     * The catalog for 근접전: primaries 16 sledgehammer, 28 rapier, 29 katana and 88 karambit, which only here is a
+     * The catalog for 근접전: primaries 16 sledgehammer, 28 rapier, 29 katana, 40 dark moon and 88 karambit, which only here is a
      * primary (health 85, speed 135%) and so leaves the secondaries. Pistols ({@link #PISTOL_CATEGORY}) are not
      * offered as secondaries. Unchanged when none of the melee primaries is configured.
      */
@@ -159,11 +159,15 @@ public record Loadouts(List<Weapon> primary, List<Weapon> secondary, Weapon slot
         ensureOrdnance(directory.resolve("sub_weapons"));
         BombEquipment.load(directory.resolve("sub_weapons"));
         M95.ensureLoadout(directory.resolve("weapons"));
+        Trident.ensureLoadout(directory.resolve("weapons"));
         OrdnanceLoadouts.migrateBalanceDescriptions(directory.resolve("sub_weapons"));
         LoadoutRetirements.migrate(directory);
         ToeWeapon.ensureLoadout(directory.resolve("weapons"));
+        DarkMoonLoadout.ensure(directory.resolve("weapons"));
         // After the retirements: the 38 magic book used to hold 37.
         DefaultWeapons.ensure(directory.resolve("weapons"),"37","37_glue-gun.json");
+        DefaultWeapons.ensure(directory.resolve("weapons"),"41","41_moon-staff.json");
+        DefaultWeapons.ensure(directory.resolve("weapons"),"42","42_z150-cryogenic-beam.json");
         Loadouts result = new Loadouts(readCategory(directory.resolve("weapons")), readCategory(directory.resolve("sub_weapons")),
                 Files.exists(slot9) ? ServerFiles.GSON.fromJson(read(slot9, 65536), Weapon.class) : null);
         validate(result);
@@ -198,7 +202,7 @@ public record Loadouts(List<Weapon> primary, List<Weapon> secondary, Weapon slot
     private static void ensureOrdnance(Path directory)throws java.io.IOException {
         var existing=readCategory(directory);
         for(var weapon:OrdnanceLoadouts.defaults()) {
-            String item=switch(weapon.id()) {case "75"->"command_flag";case "76"->"void_anchor";case "77"->"air_assault";case "79"->"arrow_grenade";case "90"->"turret";case "81"->"molotov";case "87"->"orbital_strike";case "73"->"perimeter_barrage";case "89"->"bear_trap";case "80"->"hand_axe";case "92"->"life_support";case "74"->"hermes_boots";default->"jetpack";};
+            String item=switch(weapon.id()) {case "60"->"body_armor";case "75"->"command_flag";case "76"->"void_anchor";case "77"->"air_assault";case "79"->"arrow_grenade";case "90"->"turret";case "81"->"molotov";case "87"->"orbital_strike";case "73"->"perimeter_barrage";case "89"->"bear_trap";case "80"->"hand_axe";case "92"->"life_support";case "74"->"hermes_boots";default->"jetpack";};
             if(existing.stream().noneMatch(w->w.id().equals(weapon.id())||w.itemNbt().contains("gungang:"+item)))
                 ConfigLayout.writeNew(directory.resolve(weapon.id()+"_"+item+".json"),ServerFiles.GSON.toJson(weapon));
         }

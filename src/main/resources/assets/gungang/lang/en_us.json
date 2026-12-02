@@ -17,6 +17,7 @@
   "item.gungang.perimeter_barrage": "Perimeter Barrage",
   "item.gungang.life_support": "Life Support",
   "item.gungang.jetpack": "Jetpack",
+  "item.gungang.body_armor": "Body Armor",
   "item.gungang.hermes_boots": "Hermes' Boots",
   "item.gungang.air_assault": "Air Assault",
   "item.gungang.void_anchor": "Void Anchor",
@@ -25,6 +26,7 @@
   "item.gungang.rapier": "Rapier",
   "item.gungang.shuriken": "Shuriken",
   "item.gungang.magic_book": "Magic Book Vol. 69",
+  "item.gungang.moon_staff": "Silver Moon Staff",
   "item.gungang.secret_wand": "Secret Wand",
   "entity.gungang_acoustics.turret": "Turret",
   "death.attack.gungang.turret": "%1$s was shot by %2$s's turret",
@@ -79,5 +81,7 @@
   "effect.gungang.glued": "Glued",
   "entity.gungang_acoustics.glue_shot": "Glue Round",
   "entity.gungang_acoustics.glue_pool": "Glue Pool",
-  "item.gungang.defense_block": "Construction Block"
+  "item.gungang.defense_block": "Construction Block",
+  "item.gungang.dark_moon": "Dark Moon Greatsword",
+  "subtitles.gungang.dark_moon_wave": "Moonlight blade surges"
 }

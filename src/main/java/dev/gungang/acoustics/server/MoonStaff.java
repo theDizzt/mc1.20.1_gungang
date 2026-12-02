@@ -1,0 +1,167 @@
+package dev.gungang.acoustics.server;
+
+import dev.gungang.acoustics.GungangAcoustics;
+import java.util.*;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+/**
+ * 41 silver moon staff ({@link MoonStaffItem}, item config moon_staff). The client reports the attack and use keys as
+ * held or not ({@code staffInput}); everything runs here on the server tick.
+ * <ul>
+ * <li>Left (held): a white beam on the nearest ally within beamRange. The ally regenerates regenMultiplier times as fast
+ * as the out-of-combat regeneration (health_regeneration percentPerSecond), in combat too, every healIntervalSeconds;
+ * their health bar shows the heal. Releasing the key or the beam jumping to another ally starts beamCooldownSeconds.</li>
+ * <li>Right: the nearest ally within cureRange loses their status effects (harmful effects, burning, bleeding,
+ * neurotoxin) in a burst of particles; cureCooldownSeconds, spent only when something was cured.</li>
+ * </ul>
+ * Allies are teammates (players and bots) during a match; without a team, any other player or bot.
+ */
+@Mod.EventBusSubscriber(modid=GungangAcoustics.ID)
+public final class MoonStaff {
+    /** Keys count as released when the client has not refreshed them for this long (lost packets, lag). */
+    private static final int HOLD_TIMEOUT=30;
+    private static final class State {
+        boolean left,right,wasRight;long refreshed;UUID target;long nextHeal;
+    }
+    private static final Map<UUID,State> STATES=new HashMap<>();
+    /** Bodies in a beam this tick (target UUID → game time): natural regeneration yields to the beam. */
+    private static final Map<UUID,Long> BEAMED=new HashMap<>();
+
+    private static ExtraGadgetConfig.MoonStaff config(){return ExtraGadgetConfig.moonStaff;}
+    private static int ticks(double seconds){return Math.max(1,(int)Math.round(seconds*20));}
+
+    /** The client's held keys: "LR" digits, e.g. "10" for the left key alone. */
+    public static void input(ServerPlayer p,String value){
+        if(value==null||value.length()!=2)return;
+        var state=STATES.computeIfAbsent(p.getUUID(),id->new State());
+        state.left=value.charAt(0)=='1';state.right=value.charAt(1)=='1';state.refreshed=p.level().getGameTime();
+    }
+    /** Whether a staff beam is healing {@code body} right now (natural regeneration then pauses: the beam replaces it). */
+    public static boolean beamed(LivingEntity body){
+        Long at=BEAMED.get(body.getUUID());return at!=null&&body.level().getGameTime()-at<=1;
+    }
+    private static boolean usable(ServerPlayer p){
+        return MoonStaffItem.is(p.getMainHandItem())&&p.isAlive()&&!p.isSpectator()&&!LobbyManager.respawning(p.getUUID())
+                &&!FreeForAllMatch.blocked(p)&&!SafeZones.contains(p)&&!Cryo.frozen(p);
+    }
+    /** Teammates (players and bots) in a match; without a team (lobby, testing) any other player or bot. */
+    static boolean ally(ServerPlayer p,LivingEntity e){
+        if(e==p||!e.isAlive()||e.isSpectator()||e.isRemoved()||LobbyManager.respawning(e.getUUID()))return false;
+        if(e instanceof BotEntity bot&&bot.disguised())return false;
+        if(p.getTeam()==null)return BotEntity.participant(e);
+        return Defibrillator.ally(p,e);
+    }
+    /** The ally closest to the caster within {@code range} (in sight when the config asks for it), or null. */
+    private static LivingEntity nearest(ServerPlayer p,double range){
+        var level=(ServerLevel)p.level();LivingEntity best=null;double bestDistance=range*range;
+        for(var e:level.getEntitiesOfClass(LivingEntity.class,p.getBoundingBox().inflate(range),e->ally(p,e))){
+            double d=e.distanceToSqr(p);
+            if(d<=bestDistance&&(!config().lineOfSight()||p.hasLineOfSight(e))){bestDistance=d;best=e;}
+        }
+        return best;
+    }
+
+    @SubscribeEvent public static void tick(TickEvent.ServerTickEvent event){
+        if(event.phase!=TickEvent.Phase.END)return;
+        var server=event.getServer();
+        for(var it=STATES.entrySet().iterator();it.hasNext();){
+            var entry=it.next();var p=server.getPlayerList().getPlayer(entry.getKey());
+            if(p==null){it.remove();continue;}
+            run(p,entry.getValue());
+        }
+        if(!BEAMED.isEmpty()){long now=server.overworld().getGameTime();BEAMED.values().removeIf(at->now-at>20);}
+    }
+    private static void run(ServerPlayer p,State state){
+        long now=p.level().getGameTime();
+        if(now-state.refreshed>HOLD_TIMEOUT)state.left=state.right=false;
+        if(!usable(p)){
+            state.target=null;state.wasRight=false;
+            for(var stack:p.getInventory().items)if(MoonStaffItem.is(stack)&&MoonStaffItem.target(stack)>=0){setTarget(p,stack,-1);}
+            return;
+        }
+        var stack=p.getMainHandItem();var c=config();
+        if(state.left){
+            if(now>=MoonStaffItem.beamReady(stack)){
+                var target=nearest(p,c.beamRange());
+                if(target==null){state.target=null;setTarget(p,stack,-1);}
+                else if(state.target!=null&&!state.target.equals(target.getUUID())){
+                    // The beam jumped to another ally: it rests first.
+                    state.target=null;setTarget(p,stack,-1);cooldown(p,stack,now+ticks(c.beamCooldownSeconds()));
+                }else{
+                    if(state.target==null){state.target=target.getUUID();state.nextHeal=now;}
+                    setTarget(p,stack,target.getId());beam(p,target,state,now);
+                }
+            }
+        }else if(state.target!=null){
+            state.target=null;setTarget(p,stack,-1);cooldown(p,stack,now+ticks(c.beamCooldownSeconds()));
+        }
+        if(state.right&&!state.wasRight)cure(p,stack,now);
+        state.wasRight=state.right;
+        if(state.left&&p.tickCount%8==0)p.swing(net.minecraft.world.InteractionHand.MAIN_HAND,true);
+    }
+    private static void beam(ServerPlayer p,LivingEntity target,State state,long now){
+        var c=config();BEAMED.put(target.getUUID(),now);
+        if(now>=state.nextHeal){
+            int interval=ticks(c.healIntervalSeconds());state.nextHeal=now+interval;
+            float amount=(float)(target.getMaxHealth()*ExtraGadgetConfig.regeneration.percentPerSecond()/100*c.regenMultiplier()*interval/20.0);
+            if(amount>0&&target.getHealth()<target.getMaxHealth()){
+                float before=target.getHealth();target.heal(amount);
+                if(target.getHealth()>before){HealCue.mark(target,interval+HealCue.GHOST_TICKS);BaseDefenseMatch.healCredit(p,target,target.getHealth()-before);}
+            }
+        }
+        if(now%2==0)GungangNetwork.CHANNEL.send(net.minecraftforge.network.PacketDistributor.TRACKING_ENTITY_AND_SELF.with(()->p),new GungangNetwork.StaffBeam(p.getId(),target.getId()));
+        if(now%20==0)p.level().playSound(null,target.blockPosition(),SoundEvents.AMETHYST_BLOCK_CHIME,SoundSource.PLAYERS,.5f,1.6f);
+    }
+    private static void cure(ServerPlayer p,ItemStack stack,long now){
+        var c=config();
+        if(now<MoonStaffItem.cureReady(stack))return;
+        var target=nearest(p,c.cureRange());
+        if(target==null){p.displayClientMessage(Component.literal("주변에 상태 이상을 풀어 줄 아군이 없습니다").withStyle(net.minecraft.ChatFormatting.GRAY),true);return;}
+        if(!StatusCure.ailing(target)){p.displayClientMessage(Component.literal(target.getName().getString()+": 해제할 상태 이상이 없습니다").withStyle(net.minecraft.ChatFormatting.GRAY),true);return;}
+        StatusCure.cure(target);Neurotoxin.cure(target);
+        int total=ticks(c.cureCooldownSeconds());
+        var tag=stack.getOrCreateTag();tag.putLong(MoonStaffItem.CURE_READY,now+total);tag.putInt(MoonStaffItem.CURE_TOTAL,total);p.inventoryMenu.broadcastChanges();
+        burst(p,target);
+        p.displayClientMessage(Component.literal(target.getName().getString()+"의 상태 이상을 해제했습니다").withStyle(net.minecraft.ChatFormatting.WHITE),true);
+        if(target instanceof ServerPlayer healed)healed.displayClientMessage(Component.literal(p.getName().getString()+"이(가) 상태 이상을 해제했습니다").withStyle(net.minecraft.ChatFormatting.WHITE),true);
+        p.swing(net.minecraft.world.InteractionHand.MAIN_HAND,true);
+    }
+    /** The cured ally glows with the caster's effect colours (white by default). */
+    private static void burst(ServerPlayer p,LivingEntity target){
+        var level=(ServerLevel)p.level();var colors=EffectColors.server(p.getUUID(),"moon_staff");
+        double x=target.getX(),y=target.getY()+target.getBbHeight()/2,z=target.getZ(),w=target.getBbWidth(),h=target.getBbHeight();
+        for(int i=0;i<36;i++){
+            var dust=new DustParticleOptions(EffectColors.vector(EffectColors.at(colors,i/35f)),1.3f);
+            level.sendParticles(dust,x,y,z,1,w*.7,h*.45,w*.7,0);
+        }
+        level.sendParticles(ParticleTypes.END_ROD,x,y,z,14,w*.5,h*.4,w*.5,.04);
+        level.playSound(null,target.blockPosition(),SoundEvents.AMETHYST_BLOCK_RESONATE,SoundSource.PLAYERS,1,1.4f);
+    }
+    private static void setTarget(ServerPlayer p,ItemStack stack,int id){
+        if(MoonStaffItem.target(stack)==id)return;
+        stack.getOrCreateTag().putInt(MoonStaffItem.TARGET,id);p.inventoryMenu.broadcastChanges();
+    }
+    private static void cooldown(ServerPlayer p,ItemStack stack,long until){
+        stack.getOrCreateTag().putLong(MoonStaffItem.BEAM_READY,until);p.inventoryMenu.broadcastChanges();
+    }
+
+    /** Vanilla melee with the staff does nothing; the client sends its keys instead. */
+    @SubscribeEvent(priority=EventPriority.HIGHEST) public static void swing(net.minecraftforge.event.entity.player.AttackEntityEvent event){
+        if(MoonStaffItem.is(event.getEntity().getMainHandItem()))event.setCanceled(true);
+    }
+    @SubscribeEvent public static void logout(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event){STATES.remove(event.getEntity().getUUID());}
+    @SubscribeEvent public static void stopped(net.minecraftforge.event.server.ServerStoppedEvent event){STATES.clear();BEAMED.clear();}
+    private MoonStaff(){}
+}
