@@ -782,5 +782,17 @@
   "채우기 후 적용하면 이 무기의 거리별 피해 감소를 끕니다": "Fill, then Apply, to turn this weapon's damage falloff off",
   "빙결": "Frozen",
   "냉기": "Cold",
-  "대상 냉기": "Target cold"
+  "대상 냉기": "Target cold",
+  "무": "Void",
+  "암월": "Dark Moon",
+  "만월": "Full Moon",
+  "적월": "Blood Moon",
+  "[무] 암월까지": "[Void] Dark Moon in",
+  "[무] 암월 진입 가능": "[Void] Dark Moon ready",
+  "적월까지 %d초": "Blood Moon in %ds",
+  "그림자": "Shadow",
+  "만월강림": "Full Moon Descent",
+  "지속": "active",
+  "쿨타임": "cooldown",
+  "공격 무효화": "Attack immunity"
 }

@@ -37,6 +37,7 @@ public final class UtilityHud {
         var mc=Minecraft.getInstance();if(mc.player==null||!mc.player.isAlive()||mc.player.isSpectator())return;
         int y=healthBarY-36-height;
         y=PropAbilityHud.gauges(g,center,y,width,height,partial);
+        y=DarkMoonClient.gauges(g,center,y,width,height,partial);
         // While a secondary is in use the rapier sits in the off hand; its combo keeps counting down there.
         var blade=mc.player.getMainHandItem().getItem() instanceof RapierItem?mc.player.getMainHandItem():mc.player.getOffhandItem();
         if(blade.getItem() instanceof RapierItem&&blade.hasTag()){

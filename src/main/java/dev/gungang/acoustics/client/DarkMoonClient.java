@@ -145,13 +145,41 @@ public final class DarkMoonClient implements IClientItemExtensions {
         int edge=DarkMoon.COLORS[DarkMoon.DARK];
         quad(out,m,a,b,bb,aa,edge,alpha);quad(out,m,b,c,cc,bb,edge,alpha);quad(out,m,c,d,dd,cc,edge,alpha);quad(out,m,d,a,aa,dd,edge,alpha);
     }
-    @SubscribeEvent public static void hud(RenderGuiEvent.Post event){
-        var mc=Minecraft.getInstance();if(mc.player==null||mc.screen!=null||mc.options.hideGui)return;var s=STATES.get(mc.player.getId());if(s==null)return;
-        long now=mc.level.getGameTime();if(s.mode()==0&&!DarkMoonItem.is(mc.player.getMainHandItem())&&s.modeReady()<=now)return;
-        String label="["+NAMES[s.mode()]+"] "+(s.mode()==0?"암월 "+Math.max(0,(s.modeReady()-now+19)/20)+"초":String.format(java.util.Locale.ROOT,"%.1f초",s.remaining()/20f));
-        if(s.mode()==2)label+=" · 적월까지 "+Math.max(0,(2000-s.remaining()+19)/20)+"초 추가 필요";
-        if(s.mode()==1||s.mode()==2)label+=" · "+(s.mode()==1?"그림자":"만월강림")+" "+Math.max(0,(s.skillReady()-now+19)/20)+"초";
-        if(s.guardEnd()>now)label+=" · 공격 무효화";
-        var g=event.getGuiGraphics();g.drawString(mc.font,label,(g.guiWidth()-mc.font.width(label))/2,g.guiHeight()-85,0xFF000000|(s.mode()==1?0xBDA1F2:DarkMoon.COLORS[s.mode()]),true);
+    /** The state's HUD color: 암월's own color is too dark to read, so it uses a light purple. */
+    private static int color(int mode){return 0xFF000000|(mode==DarkMoon.DARK?0xBDA1F2:DarkMoon.COLORS[mode]);}
+    /** Secondary bars ({@link AuxBar}) for 40 Dark Moon: state time, then the state's skill, then the 공격 무효화 guard. Returns the next y. */
+    static int gauges(net.minecraft.client.gui.GuiGraphics g,int center,int y,int width,int height,float partial){
+        var mc=Minecraft.getInstance();if(mc.player==null||mc.level==null)return y;var s=STATES.get(mc.player.getId());if(s==null)return y;
+        long now=mc.level.getGameTime();float at=now+partial;int mode=s.mode(),color=color(mode);
+        if(mode==DarkMoon.NONE&&!DarkMoonItem.is(mc.player.getMainHandItem())&&s.modeReady()<=now&&s.guardEnd()<=now)return y;
+        if(mode==DarkMoon.NONE){
+            float left=Math.max(0,s.modeReady()-at);
+            if(left>0||DarkMoonItem.is(mc.player.getMainHandItem())){
+                AuxBar.draw(g,center,y,width,height,AuxBar.Kind.COOLDOWN,color,DarkMoon.MODE_COOLDOWN-left,DarkMoon.MODE_COOLDOWN,
+                        left>0?AuxBar.seconds(left):"",left>0?Lang.tr("[무] 암월까지"):Lang.tr("[무] 암월 진입 가능"),partial);y-=height+4;
+            }
+        }else{
+            String caption="["+Lang.tr(NAMES[mode])+"]";
+            if(mode==DarkMoon.FULL)caption+=" "+Lang.format("적월까지 %d초",Math.max(0,(s.modeMax()-s.remaining()+19)/20));
+            AuxBar.draw(g,center,y,width,height,AuxBar.Kind.OTHER,color,s.remaining(),s.modeMax(),AuxBar.seconds(s.remaining()),caption,partial);y-=height+4;
+        }
+        if(mode==DarkMoon.DARK||mode==DarkMoon.FULL){
+            String skill=Lang.tr(mode==DarkMoon.DARK?"그림자":"만월강림");
+            long end=mode==DarkMoon.DARK?s.shadowEnd():s.domainEnd();
+            if(end>now){
+                float left=Math.max(0,end-at);int total=mode==DarkMoon.DARK?DarkMoon.SHADOW_TICKS:DarkMoon.DOMAIN_TICKS;
+                AuxBar.draw(g,center,y,width,height,AuxBar.Kind.COOLDOWN,color,left,total,AuxBar.seconds(left),skill+" "+Lang.tr("지속"),partial);
+            }else{
+                float left=Math.max(0,s.skillReady()-at);int total=mode==DarkMoon.DARK?DarkMoon.SHADOW_COOLDOWN:DarkMoon.DOMAIN_COOLDOWN;
+                AuxBar.draw(g,center,y,width,height,AuxBar.Kind.COOLDOWN,color,total-left,total,left>0?AuxBar.seconds(left):"",
+                        left>0?skill+" "+Lang.tr("쿨타임"):skill+" "+Lang.tr("준비 완료"),partial);
+            }
+            y-=height+4;
+        }
+        if(s.guardEnd()>now){
+            float left=Math.max(0,s.guardEnd()-at);
+            AuxBar.draw(g,center,y,width,height,AuxBar.Kind.COOLDOWN,color,left,Math.max(1,s.guardMax()),AuxBar.seconds(left),Lang.tr("공격 무효화"),partial);y-=height+4;
+        }
+        return y;
     }
 }
