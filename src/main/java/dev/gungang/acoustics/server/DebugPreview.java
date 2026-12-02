@@ -184,7 +184,8 @@ public final class DebugPreview {
                                 new BaseDefenseMatch.Stat(UUID.nameUUIDFromBytes("gungang-debug-d2".getBytes()).toString(),"Defender_2",4,3,11,780,140,true)),
                         "",null,List.of(new BaseDefenseMatch.Marker(p.getUUID().toString(),p.getX(),p.getZ(),p.getYRot())),
                         List.of(new BaseDefenseMatch.Enemy(p.getX()+20,p.getZ()+10,false),new BaseDefenseMatch.Enemy(p.getX()-18,p.getZ()+25,false),new BaseDefenseMatch.Enemy(p.getX()+5,p.getZ()-35,true)),
-                        List.of(new BaseDefenseMissions.View("round_kills","[01] 킬 미션",Math.min(68,elapsed/3),68,544,elapsed/3>=68,false,"전체 몹의 80% 처치"),new BaseDefenseMissions.View("telepathy","[02] 텔레파시",Math.min(420,elapsed*10),420,telepathyReward,elapsed>=42,false,"송신탑 12블록 안에 전원 집결 · 42초 연속 유지"),new BaseDefenseMissions.View("blackout","[03] 정전",Math.min(60,elapsed),60,blackoutReward,elapsed>=60,false,"60초간 송신탑 모듈 비활성화")));
+                        List.of(new BaseDefenseMissions.View("round_kills","[01] 킬 미션",Math.min(68,elapsed/3),68,544,elapsed/3>=68,false,"전체 몹의 80% 처치"),new BaseDefenseMissions.View("telepathy","[02] 텔레파시",Math.min(160,elapsed*10),160,telepathyReward,elapsed>=16,false,"송신탑 12블록 안에 전원 집결 · 16초 연속 유지"),new BaseDefenseMissions.View("blackout","[03] 정전",Math.min(60,elapsed),60,blackoutReward,elapsed>=60,false,"60초간 송신탑 모듈 비활성화")),
+                        List.of(new BaseDefenseMatch.Boss(-1,"메가 좀비",Math.max(0,1000-elapsed*7),1000),new BaseDefenseMatch.Boss(-2,"마그마 메가 좀비",1500,1500)));
                 point=new MatchSnapshot.Capture("기지방어",0,false,0,16,"BASE_DEFENSE",round);alpha=0;bravo=0;
             }
             case "ffa" -> {point=new MatchSnapshot.Capture("",0,false,0,16,"FREE_FOR_ALL",0);alpha=0;bravo=0;}

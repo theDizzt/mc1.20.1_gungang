@@ -100,6 +100,7 @@ public final class MatchManager {
         BombDrops.clear(s);
         // Before EscortMatch records its own marker flags, so its close restores to the hidden state first.
         EscortTracks.hideMarkers(s);
+        if(preparedDefense!=null)EscortTracks.hideRails(s);else EscortTracks.showRails(s);
         // Every mode starts with escort spawn gates off; only an EscortMatch turns its stage on.
         EscortSpawnGateBlock.deactivate(s);
         GimmickEpoch.reset(s);
@@ -300,7 +301,7 @@ public final class MatchManager {
         if(propHunt!=null)propHunt.close();propHunt=null;
         if(baseDefense!=null){baseDefense.finish(winner);baseDefense.close();}baseDefense=null;
         if(freeForAll!=null)freeForAll.close();freeForAll=null;
-        bots=false;floor.reset();NormandyBeacon.get(server).restore(server);presence.clear(); send(result);if(bomb!=null)bomb.close();bomb=null;if(escort!=null)escort.close();escort=null;EscortTracks.showMarkers(); map=null; running=false;
+        bots=false;floor.reset();NormandyBeacon.get(server).restore(server);presence.clear(); send(result);if(bomb!=null)bomb.close();bomb=null;if(escort!=null)escort.close();escort=null;EscortTracks.showMarkers();EscortTracks.showRails(server); map=null; running=false;
     }
     /**
      * Healing for the match statistics: {@code healer} restored {@code amount} of {@code target}'s health. Counted while

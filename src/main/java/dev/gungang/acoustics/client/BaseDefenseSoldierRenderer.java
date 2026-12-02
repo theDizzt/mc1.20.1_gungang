@@ -77,6 +77,16 @@ public final class BaseDefenseSoldierRenderer extends EntityRenderer<BaseDefense
         }
         draw(entity,model(entity),yaw,partial,pose,buffer,entity.golden()||entity.kind()==BaseDefenseRoster.Kind.MAGMA?15728880:light);
         pose.popPose();super.render(entity,yaw,partial,pose,buffer,light);
+        if(entity.kind().boss()&&entity.isAlive())bossMark(entity,pose,buffer,light);
+    }
+    /** "BOSS" over the head in the colour of its HUD boss bar, readable through walls. */
+    private void bossMark(BaseDefenseSoldier entity,PoseStack pose,MultiBufferSource buffer,int light){
+        pose.pushPose();pose.translate(0,entity.getBbHeight()+.9,0);pose.mulPose(entityRenderDispatcher.cameraOrientation());pose.scale(-.05f,-.05f,.05f);
+        var font=getFont();var text=net.minecraft.network.chat.Component.literal("BOSS");float x=-font.width(text)/2f;int color=BaseDefenseHud.bossColor(entity.getId());
+        var matrix=pose.last().pose();
+        font.drawInBatch(text,x,0,(color&0x00FFFFFF)|0x60000000,false,matrix,buffer,net.minecraft.client.gui.Font.DisplayMode.SEE_THROUGH,0x40000000,15728880);
+        font.drawInBatch(text,x,0,color|0xFF000000,false,matrix,buffer,net.minecraft.client.gui.Font.DisplayMode.NORMAL,0,15728880);
+        pose.popPose();
     }
     @Override public ResourceLocation getTextureLocation(BaseDefenseSoldier entity){return new ResourceLocation("minecraft","textures/entity/zombie/zombie.png");}
 }

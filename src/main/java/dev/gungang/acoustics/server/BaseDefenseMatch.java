@@ -454,9 +454,9 @@ public final class BaseDefenseMatch {
     public record View(List<SiteView> sites,int field,int killed,long money,int wave,int waves,boolean resting,
                        List<RosterLine> roster,int totalMobs,long killReward,int waveReward,int missionReward,int sideReward,
                        int missionKills,int missionQuota,boolean missionDone,
-                       List<Stat> stats,String mapId,MapPreviewArea previewArea,List<Marker> players,List<Enemy> enemies,List<BaseDefenseMissions.View> missions) {
+                       List<Stat> stats,String mapId,MapPreviewArea previewArea,List<Marker> players,List<Enemy> enemies,List<BaseDefenseMissions.View> missions,List<Boss> bosses) {
         public View(List<SiteView> sites,int field,int killed,long money,int wave,int waves,boolean resting,List<RosterLine> roster,int totalMobs,long killReward,int waveReward,int missionReward,int sideReward,int missionKills,int missionQuota,boolean missionDone){
-            this(sites,field,killed,money,wave,waves,resting,roster,totalMobs,killReward,waveReward,missionReward,sideReward,missionKills,missionQuota,missionDone,List.of(),"",null,List.of(),List.of(),List.of());
+            this(sites,field,killed,money,wave,waves,resting,roster,totalMobs,killReward,waveReward,missionReward,sideReward,missionKills,missionQuota,missionDone,List.of(),"",null,List.of(),List.of(),List.of(),List.of());
         }
     }
     public record SiteView(int index,int health,int maximum,double x,double z) {
@@ -469,6 +469,8 @@ public final class BaseDefenseMatch {
     /** Minimap: a participant (x, z, facing) or an enemy (boss: drawn larger). */
     public record Marker(String id,double x,double z,float yaw) {}
     public record Enemy(double x,double z,boolean boss) {}
+    /** A living boss for the HUD's boss bars, oldest spawn first (the client reads live health from the entity when it is in range). */
+    public record Boss(int entity,String label,int health,int maximum) {}
     /** One kind in the shown round: spawns, and every unit the kind brings (a large slime splits into 2, then 4). */
     public record RosterLine(String label,int count,int units,long reward) {}
     public View view(){
@@ -496,7 +498,13 @@ public final class BaseDefenseMatch {
         return new View(objectives.sites().stream().map(s->new SiteView(s.index,Math.max(0,s.health),s.maximum,s.position.x,s.position.z)).toList(),
                 (int)enemies.stream().filter(e->e.isAlive()&&!e.isRemoved()).count(),totalKills,teamMoney,wave,WAVES,!started||resting,
                 roster,total,killReward,waveReward(wave),missions.killReward(wave),missions.sideReward(wave),Math.min(kills,quota()),quota(),missions.killDone(),
-                stats,map.id(),map.previewArea(),markers,foes,missions.view(wave));
+                stats,map.id(),map.previewArea(),markers,foes,missions.view(wave),bosses());
+    }
+    private List<Boss> bosses(){
+        var list=new ArrayList<Boss>();
+        for(var e:enemies)if(e.isAlive()&&!e.isRemoved()&&e.kind().boss())list.add(new Boss(e.getId(),e.kind().label,(int)Math.ceil(e.getHealth()),(int)Math.ceil(e.getMaxHealth())));
+        list.sort(Comparator.comparingInt(Boss::entity));
+        return list;
     }
     private int spawnClock,blockedSince=-1;
     private boolean spawnWarning;
@@ -508,6 +516,7 @@ public final class BaseDefenseMatch {
     private final Map<UUID,Burn> burns=new HashMap<>();
     private void prepareRoster(){
         var list=BaseDefenseRoster.round(wave,rosterPlayers);Collections.shuffle(list,new Random(level.random.nextLong()));
+        list.sort(Comparator.comparing(kind->!kind.boss())); // bosses (mega zombies) open the wave; the rest stay shuffled
         pending.clear();pending.addAll(list);totalScheduled=list.size();spawnedScheduled=0;spawnClock=0;
     }
     /** Burns {@code target} for {@code damage} once a second, {@code seconds} times. */
