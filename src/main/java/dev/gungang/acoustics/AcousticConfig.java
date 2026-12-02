@@ -59,7 +59,7 @@ public final class AcousticConfig {
         COOLDOWN_SOUND = b.comment("Play a chime when a secondary weapon's cooldown is over (and when a charge of a charged secondary refills).")
                 .define("cooldownReadySound", true);
         DARK_MOON_MUSIC_VOLUME = b.comment("Full Moon Descent music volume percent. 0=mute, changes apply during playback.").defineInRange("darkMoonMusicVolume", 50, 0, 100);
-        COOLDOWN_SOUND_VOLUME = b.comment("Cooldown chime volume percent, 0..100.").defineInRange("cooldownReadyVolume", 80, 0, 100);
+        COOLDOWN_SOUND_VOLUME = b.comment("Cooldown chime volume percent, 0..100.").defineInRange("cooldownReadyVolume", 65, 0, 100);
         GUNGANG_SOUND_VOLUME = b.comment("Volume of all GunGang sound effects (gungang: sounds), 0..1. Set on the Music & Sounds screen; master volume still applies.")
                 .defineInRange("gungangSoundVolume", 1.0, 0.0, 1.0);
         HUD_LANGUAGE = b.comment("Language of the GunGang HUD and screens: KO or EN. Also switchable in the loadout, lobby, prop hunt block list and mode settings screens.")
