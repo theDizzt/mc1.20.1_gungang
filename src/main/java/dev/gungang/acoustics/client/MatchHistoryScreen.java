@@ -219,8 +219,9 @@ public final class MatchHistoryScreen extends ArenaScreen {
         g.fill(x,y,x+w,y+1,color);
         g.fillGradient(x,y+1,x+w,y+13,blend(PANEL,color,.18f),PANEL);
         g.drawString(font,text(team+(team.equals(winner)?"  · 승리":"")),x+4,y+3,color,false);
-        int damageX=x+w-4,kdaX=damageX-Math.max(46,w/5);
-        var dh=text("피해량");var kh=text("K / D / A");
+        int healX=x+w-4,damageX=healX-Math.max(40,w/7),kdaX=damageX-Math.max(46,w/5);
+        var hh=text("힐량");var dh=text("피해량");var kh=text("K / D / A");
+        g.drawString(font,hh,healX-font.width(hh),y+16,TacticalStyle.DIM,false);
         g.drawString(font,dh,damageX-font.width(dh),y+16,TacticalStyle.DIM,false);
         g.drawString(font,kh,kdaX-font.width(kh),y+16,TacticalStyle.DIM,false);
         int row=y+27,rank=0;
@@ -232,6 +233,8 @@ public final class MatchHistoryScreen extends ArenaScreen {
             var damage=text(String.format(Locale.ROOT,"%,.1f",p.damage()));
             var kda=text(p.kills()+" / "+p.deaths()+" / "+p.assists());
             g.drawString(font,damage,damageX-font.width(damage),row+1,MUTED,false);
+            var heal=text(String.format(Locale.ROOT,"%,.1f",p.heal()));
+            g.drawString(font,heal,healX-font.width(heal),row+1,p.heal()>0?0xFF7BE08A:MUTED,false);
             g.drawString(font,kda,kdaX-font.width(kda),row+1,INK,false);
             var name=text((ranked?rank+"위  ":"")+p.name()).copy().append(dev.gungang.acoustics.server.PlayerTag.component(p.tag()));
             if(ranked&&p.score()>0)name.append(text("  ("+p.score()+")"));

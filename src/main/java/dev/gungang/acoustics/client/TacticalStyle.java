@@ -73,11 +73,15 @@ final class TacticalStyle {
      * {@code gained} in white (XP just earned, before the gold catches up). {@code head} draws a bright edge at the fill.
      */
     static void goldGauge(GuiGraphics g,int left,int top,int width,int height,float fill,float gained,boolean head){
+        goldGauge(g,left,top,width,height,fill,gained,head,false);
+    }
+    /** {@code faint}: a lighter, more see-through track and outline, for gauges drawn over the game view (HUD). */
+    static void goldGauge(GuiGraphics g,int left,int top,int width,int height,float fill,float gained,boolean head,boolean faint){
         if(width<4||height<2)return;
         int right=left+width,bottom=top+height;
         fill=Math.max(0,Math.min(1,fill));gained=Math.max(fill,Math.min(1,gained));
-        g.fill(left-1,top-1,right+1,bottom+1,0x50000000);
-        g.fill(left,top,right,bottom,0x7023241D);
+        g.fill(left-1,top-1,right+1,bottom+1,faint?0x24000000:0x50000000);
+        g.fill(left,top,right,bottom,faint?0x3023241D:0x7023241D);
         int gold=left+Math.round(width*fill),white=left+Math.round(width*gained);
         if(white>gold)g.fill(gold,top,white,bottom,0xE0FFFFFF);
         if(gold>left){
@@ -99,6 +103,18 @@ final class TacticalStyle {
             g.fill(nx,top,nx+1,bottom,0x55000000);
             if(i==5)g.fill(nx,top-2,nx+1,top-1,0xA0FFFFFF);
         }
+    }
+    /**
+     * Text over a {@link #goldGauge} the way the weapon stat bars show their values: GUNGANG font, a one-pixel black
+     * outline, the 7px digits centred on a 10px gauge whose top is {@code top}. Returns the text's width.
+     */
+    static int gaugeText(GuiGraphics g,String value,int x,int top,int color){
+        var font=net.minecraft.client.Minecraft.getInstance().font;var text=HudText.gungang(value);
+        g.pose().pushPose();g.pose().translate(0,2.5f,0);
+        for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++)if(dx!=0||dy!=0)g.drawString(font,text,x+dx,top+dy,0xFF000000,false);
+        g.drawString(font,text,x,top,color,false);
+        g.pose().popPose();
+        return font.width(text);
     }
     private TacticalStyle(){}
 }

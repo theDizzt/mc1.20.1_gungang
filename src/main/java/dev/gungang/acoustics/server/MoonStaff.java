@@ -177,7 +177,7 @@ public final class MoonStaff {
             float amount=(float)(target.getMaxHealth()*ExtraGadgetConfig.regeneration.percentPerSecond()/100*c.regenMultiplier()*interval/20.0);
             if(amount>0&&target.getHealth()<target.getMaxHealth()){
                 float before=target.getHealth();target.heal(amount);
-                if(target.getHealth()>before){HealCue.mark(target,interval+HealCue.GHOST_TICKS);BaseDefenseMatch.healCredit(p,target,target.getHealth()-before);}
+                if(target.getHealth()>before){HealCue.mark(target,interval+HealCue.GHOST_TICKS);BaseDefenseMatch.healCredit(p,target,target.getHealth()-before);MatchManager.heal(p.getUUID(),target,target.getHealth()-before,true);}
             }
         }
         if(now%2==0)GungangNetwork.CHANNEL.send(net.minecraftforge.network.PacketDistributor.TRACKING_ENTITY_AND_SELF.with(()->p),new GungangNetwork.StaffBeam(p.getId(),target.getId()));

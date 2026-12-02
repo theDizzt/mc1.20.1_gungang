@@ -16,12 +16,21 @@ public final class MatchHistory {
      * One player's row. {@code name} is the name written in the file (older results only, "" otherwise) until
      * {@link #named} replaces it with the current nickname and 4-digit tag looked up by UUID.
      */
-    public record Player(String name,String tag,String id,String team,int kills,int deaths,int assists,double damage,int seconds,int score) {
-        Player named(String value,String newTag){return new Player(value,newTag,id,team,kills,deaths,assists,damage,seconds,score);}
-        Player scored(int value){return new Player(name,tag,id,team,kills,deaths,assists,damage,seconds,value);}
+    public record Player(String name,String tag,String id,String team,int kills,int deaths,int assists,double damage,int seconds,int score,double heal) {
+        Player named(String value,String newTag){return new Player(value,newTag,id,team,kills,deaths,assists,damage,seconds,score,heal);}
+        Player scored(int value){return new Player(name,tag,id,team,kills,deaths,assists,damage,seconds,value,heal);}
+        Player healed(double value){return new Player(name,tag,id,team,kills,deaths,assists,damage,seconds,score,value);}
     }
-    /** {@code weapons}: player UUID (lower case) → the primary weapon id held longest; empty in older results. */
-    public record Match(int number,String started,String map,String mode,String winner,int alpha,int bravo,int seconds,List<Player> players,Map<String,String> weapons) {}
+    /**
+     * {@code weapons} / {@code secondaries}: player UUID (lower case) → the primary / secondary weapon id held longest;
+     * empty in older results.
+     */
+    public record Match(int number,String started,String map,String mode,String winner,int alpha,int bravo,int seconds,List<Player> players,
+                        Map<String,String> weapons,Map<String,String> secondaries) {
+        public Match(int number,String started,String map,String mode,String winner,int alpha,int bravo,int seconds,List<Player> players,Map<String,String> weapons){
+            this(number,started,map,mode,winner,alpha,bravo,seconds,players,weapons,Map.of());
+        }
+    }
     /** One list row; {@code team} and the K/D/A are the viewed player's, team empty when they did not play. */
     public record Summary(int number,String started,String map,String mode,String winner,int alpha,int bravo,int seconds,int players,
                           String team,int kills,int deaths,int assists) {}
@@ -33,7 +42,7 @@ public final class MatchHistory {
     public record View(String target,List<Summary> matches,Match match,List<MapWeapons> weapons) {
         View(String target,List<Summary> matches,Match match){this(target,matches,match,null);}
     }
-    record Parsed(String started,String map,String mode,String winner,int alpha,int bravo,int seconds,List<Player> players,Map<String,String> weapons) {}
+    record Parsed(String started,String map,String mode,String winner,int alpha,int bravo,int seconds,List<Player> players,Map<String,String> weapons,Map<String,String> secondaries) {}
     private static final com.google.gson.Gson GSON=new com.google.gson.Gson();
     private static final Map<String,Parsed> CACHE=new HashMap<>();
     /** Keeps the list packet under the client-bound payload limit; the oldest rows go first. */
@@ -54,19 +63,21 @@ public final class MatchHistory {
                 catch(Exception e){com.mojang.logging.LogUtils.getLogger().warn("[GunGang] Unreadable match result {}: {}",name,e.getMessage());continue;}
                 CACHE.put(name,parsed);
             }
-            result.add(new Match(result.size()+1,parsed.started,parsed.map,parsed.mode,parsed.winner,parsed.alpha,parsed.bravo,parsed.seconds,parsed.players,parsed.weapons));
+            result.add(new Match(result.size()+1,parsed.started,parsed.map,parsed.mode,parsed.winner,parsed.alpha,parsed.bravo,parsed.seconds,parsed.players,parsed.weapons,parsed.secondaries));
         }
         return result;
     }
     static Parsed parse(List<String> lines){
         String started="",map="",mode="CUSTOM",winner="";int alpha=0,bravo=0,seconds=0;
-        var players=new ArrayList<Player>();var scores=new HashMap<String,Integer>();var weapons=new LinkedHashMap<String,String>();
+        var players=new ArrayList<Player>();var scores=new HashMap<String,Integer>();var weapons=new LinkedHashMap<String,String>();var secondaries=new LinkedHashMap<String,String>();var heals=new HashMap<String,Double>();
         int section=0;
         for(var line:lines){
             // "Player | UUID | ..." before players were recorded by UUID only, "UUID | Team | ..." since.
             if(line.startsWith("Player | UUID")||line.startsWith("UUID | Team")){section=1;continue;}
             if(line.startsWith("개인전 순위")){section=2;continue;}
             if(line.startsWith(MatchReport.WEAPONS_HEADER)){section=3;continue;}
+            if(line.startsWith(MatchReport.HEAL_HEADER)){section=4;continue;}
+            if(line.startsWith(MatchReport.SECONDARY_HEADER)){section=5;continue;}
             if(section==0){
                 int colon=line.indexOf(": ");if(colon<0)continue;
                 String key=line.substring(0,colon),value=line.substring(colon+2).trim();
@@ -87,18 +98,21 @@ public final class MatchHistory {
                 var kda=cells[o+2].split("/");
                 if(kda.length!=3)continue;
                 double damage;try{damage=Double.parseDouble(cells[o+3].trim());}catch(NumberFormatException e){damage=0;}
-                players.add(new Player(o==1?cells[0]:"","",cells[o].trim(),cells[o+1].trim(),number(kda[0]),number(kda[1]),number(kda[2]),damage,time(cells[o+4].trim()),0));
+                players.add(new Player(o==1?cells[0]:"","",cells[o].trim(),cells[o+1].trim(),number(kda[0]),number(kda[1]),number(kda[2]),damage,time(cells[o+4].trim()),0,0));
             }else if(section==2&&cells.length==3)scores.put(cells[1].trim(),number(cells[2]));
-            else if(section==3&&cells.length==2){
+            else if((section==3||section==5)&&cells.length==2){
                 var usage=new LinkedHashMap<String,Integer>();
                 for(var cell:cells[1].split(",")){int eq=cell.lastIndexOf('=');if(eq>0)usage.put(cell.substring(0,eq).trim(),number(cell.substring(eq+1)));}
                 String main=WeaponUsage.main(usage);
-                if(!main.isEmpty())weapons.put(cells[0].trim().toLowerCase(Locale.ROOT),main);
+                if(!main.isEmpty())(section==3?weapons:secondaries).put(cells[0].trim().toLowerCase(Locale.ROOT),main);
+            }else if(section==4&&cells.length==2){
+                try{heals.put(cells[0].trim().toLowerCase(Locale.ROOT),Double.parseDouble(cells[1].trim()));}catch(NumberFormatException ignored){}
             }
         }
         // The ranking names each player by UUID (or by name in older files).
         if(!scores.isEmpty())players.replaceAll(p->p.scored(scores.getOrDefault(p.id(),scores.getOrDefault(p.name(),0))));
-        return new Parsed(started,map,mode,winner,alpha,bravo,seconds,List.copyOf(players),Map.copyOf(weapons));
+        if(!heals.isEmpty())players.replaceAll(p->p.healed(heals.getOrDefault(p.id().toLowerCase(Locale.ROOT),0d)));
+        return new Parsed(started,map,mode,winner,alpha,bravo,seconds,List.copyOf(players),Map.copyOf(weapons),Map.copyOf(secondaries));
     }
     /** "2026-11-13T23:35:02.16+09:00[Asia/Seoul]" → "2026-11-13 23:35". */
     private static String date(String value){
@@ -174,6 +188,63 @@ public final class MatchHistory {
         }
         return result;
     }
+    /** One mode group's totals for a player: matches, wins, K/D/A, damage, healing; {@code bestRound} for 기지방어. */
+    public record ModeStats(int matches,int wins,int kills,int deaths,int assists,double damage,double heal,int bestRound) {}
+    public record WeaponCount(String id,String name,int picks) {}
+    /** A map's most-picked weapon: picked in {@code picks} of the player's {@code matches} there with weapon data. */
+    public record MapPick(String map,String id,String name,int picks,int matches) {}
+    /** Matches with weapon data, the top five weapons, and each map's top weapon (most played maps first). */
+    public record WeaponPicks(int matches,List<WeaponCount> top,List<MapPick> maps) {}
+    /** The stats screen's record from the saved results: every match, 일반, 숨바꼭질, 기지방어, and weapon picks. */
+    public record PlayerDetail(ModeStats all,ModeStats normal,ModeStats propHunt,ModeStats defense,WeaponPicks primary,WeaponPicks secondary) {}
+    /** Mode group of a saved match: 숨바꼭질, 기지방어, or 일반 (every other mode). */
+    static String group(String mode){return mode.equals("PROP_HUNT")||mode.equals("BASE_DEFENSE")?mode:"NORMAL";}
+
+    /** {@link #detail(List,String,Map)} over every saved result, weapon names from the catalog. */
+    public static PlayerDetail detail(String id){return detail(all(),id,weaponNames());}
+    /** One player's stats from saved matches (stopped matches excluded); a win is their team (or, 개인전, they) winning. */
+    static PlayerDetail detail(List<Match> matches,String id,Map<String,String> names){
+        final class Tally{int matches,wins,kills,deaths,assists,best;double damage,heal;
+            void add(Match m,Player p){
+                matches++;if(!m.winner().isEmpty()&&p.team().equals(m.winner()))wins++;
+                kills+=p.kills();deaths+=p.deaths();assists+=p.assists();damage+=p.damage();heal+=p.heal();
+                if(m.mode().equals("BASE_DEFENSE"))best=Math.max(best,m.alpha());
+            }
+            ModeStats stats(){return new ModeStats(matches,wins,kills,deaths,assists,damage,heal,best);}
+        }
+        var all=new Tally();var groups=Map.of("NORMAL",new Tally(),"PROP_HUNT",new Tally(),"BASE_DEFENSE",new Tally());
+        var primary=new LinkedHashMap<String,Map<String,Integer>>();var secondary=new LinkedHashMap<String,Map<String,Integer>>();
+        String key=id.toLowerCase(Locale.ROOT);
+        for(var m:matches){
+            if(m.winner().equals("ABORTED"))continue;
+            var p=m.players().stream().filter(row->row.id().equalsIgnoreCase(id)).findFirst().orElse(null);
+            if(p==null)continue;
+            all.add(m,p);groups.get(group(m.mode())).add(m,p);
+            String w=m.weapons()==null?null:m.weapons().get(key);
+            if(w!=null)primary.computeIfAbsent(m.map(),k->new LinkedHashMap<>()).merge(w,1,Integer::sum);
+            String s=m.secondaries()==null?null:m.secondaries().get(key);
+            if(s!=null)secondary.computeIfAbsent(m.map(),k->new LinkedHashMap<>()).merge(s,1,Integer::sum);
+        }
+        return new PlayerDetail(all.stats(),groups.get("NORMAL").stats(),groups.get("PROP_HUNT").stats(),groups.get("BASE_DEFENSE").stats(),
+                picks(primary,names),picks(secondary,names));
+    }
+    private static WeaponPicks picks(Map<String,Map<String,Integer>> byMap,Map<String,String> names){
+        var totals=new HashMap<String,Integer>();int matches=0;
+        var maps=new ArrayList<MapPick>();
+        for(var e:byMap.entrySet()){
+            int onMap=0;String best=null;int most=0;
+            for(var w:e.getValue().entrySet()){
+                totals.merge(w.getKey(),w.getValue(),Integer::sum);onMap+=w.getValue();
+                if(w.getValue()>most){most=w.getValue();best=w.getKey();}
+            }
+            matches+=onMap;
+            if(best!=null)maps.add(new MapPick(e.getKey(),best,names.getOrDefault(best,best),most,onMap));
+        }
+        maps.sort(Comparator.comparingInt(MapPick::matches).reversed().thenComparing(MapPick::map));
+        var top=totals.entrySet().stream().sorted(Map.Entry.<String,Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+                .limit(5).map(e->new WeaponCount(e.getKey(),names.getOrDefault(e.getKey(),e.getKey()),e.getValue())).toList();
+        return new WeaponPicks(matches,top,List.copyOf(maps));
+    }
     /** Weapon id → display name from the weapon catalog (primary and secondary: 근접전 uses some secondaries as primaries). */
     private static Map<String,String> weaponNames(){
         var names=new HashMap<String,String>();
@@ -198,7 +269,7 @@ public final class MatchHistory {
             else if(record!=null)players.add(p.named(record.displayName(),record.tag()));
             else players.add(p.named(p.name().isEmpty()?p.id().substring(0,Math.min(8,p.id().length())):p.name(),""));
         }
-        return new Match(m.number(),m.started(),m.map(),m.mode(),m.winner(),m.alpha(),m.bravo(),m.seconds(),List.copyOf(players),m.weapons());
+        return new Match(m.number(),m.started(),m.map(),m.mode(),m.winner(),m.alpha(),m.bravo(),m.seconds(),List.copyOf(players),m.weapons(),m.secondaries());
     }
     private MatchHistory() {}
 }

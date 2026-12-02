@@ -420,6 +420,7 @@ public final class LobbyManager {
                 return;
             }
             if(action.action().equals("lobby")){reopenLobby(sender);return;}
+            if(action.action().equals("changeNickname")){ProgressionService.changeNickname(sender,action.value());return;}
             if(action.action().equals("matchHistory")){MatchHistory.request(sender,action.value(),action.target());return;}
             if(action.action().equals("propMorph")){propMorph(sender,action.value());return;}
             if(action.action().equals("mapPreview")) {
@@ -1065,6 +1066,8 @@ public final class LobbyManager {
     static String team(UUID id) { var entry=PLAYERS.get(id); return entry==null?"SPECTATOR":entry.team; }
     /** The player's current match primary weapon id, "" when none. */
     static String primary(UUID id) { var entry=PLAYERS.get(id); return entry==null?"":entry.primary; }
+    /** The player's current match secondary weapon id, "" when none (or banned by the head-count handicap). */
+    static String secondary(UUID id) { var entry=PLAYERS.get(id); return entry==null||secondaryBanned(entry.team)?"":entry.secondary; }
     private static void finish() { finish("ABORTED"); }
     static void finish(String winner) {
         if (activeMap == null || phase.equals("LOBBY") || phase.equals("FINISHING")) return;

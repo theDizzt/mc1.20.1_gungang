@@ -241,7 +241,7 @@ final class BotGadgets {
         if(kind.equals("hermes_boots")&&hermesCharges<ExtraGadgetConfig.hermes.maxCharges()&&now>=hermesRecharge){
             hermesCharges++;hermesRecharge=now+ExtraGadgetConfig.ticks(ExtraGadgetConfig.hermes.chargeSeconds());
         }
-        if(now<healEnd) {HealCue.potion(bot,(int)(now-healStart),(int)(healEnd-now));bot.heal(healPerTick);}
+        if(now<healEnd) {HealCue.potion(bot,(int)(now-healStart),(int)(healEnd-now));float before=bot.getHealth();bot.heal(healPerTick);MatchManager.heal(bot.getUUID(),bot,bot.getHealth()-before,false);}
         if(now<boostEnd)GadgetAura.stim(bot,now);
         if(boostEnd!=0&&now>=boostEnd) {var speed=bot.getAttribute(Attributes.MOVEMENT_SPEED);if(speed!=null)speed.removeModifier(SPEED);boostEnd=0;}
         if(kind.equals("shield")) {

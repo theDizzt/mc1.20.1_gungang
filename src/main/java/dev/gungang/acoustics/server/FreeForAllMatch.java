@@ -94,7 +94,7 @@ public final class FreeForAllMatch {
     public String winner(boolean expired){UUID id=scores.winner(map.freeForAll().winningScore(),expired);return id==null?"":id.toString();}
     public List<MatchSnapshot.Row> rows(List<MatchSnapshot.Row> stats){
         var result=new ArrayList<MatchSnapshot.Row>();
-        for(UUID id:scores.ranking())for(var r:stats)if(r.id().equals(id.toString()))result.add(new MatchSnapshot.Row(r.id(),r.name(),r.team(),r.kills(),r.deaths(),r.assists(),r.damage(),r.playSeconds(),scores.points(id),colors.get(id),remaining(id),opening()?openingTicks:protectionTicks));
+        for(UUID id:scores.ranking())for(var r:stats)if(r.id().equals(id.toString()))result.add(new MatchSnapshot.Row(r.id(),r.name(),r.team(),r.kills(),r.deaths(),r.assists(),r.damage(),r.playSeconds(),scores.points(id),colors.get(id),remaining(id),opening()?openingTicks:protectionTicks).withHeal(r.heal()));
         return result;
     }
     public static boolean blocked(net.minecraft.world.entity.LivingEntity entity){var match=MatchManager.freeForAll();return !entity.level().isClientSide&&match!=null&&(match.remaining(entity.getUUID())>0||LobbyManager.respawning(entity.getUUID()));}

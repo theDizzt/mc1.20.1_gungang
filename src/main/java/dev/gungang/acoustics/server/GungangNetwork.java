@@ -156,7 +156,7 @@ public final class GungangNetwork {
         CHANNEL.registerMessage(50,MatchHistoryView.class,(p,b)->b.writeUtf(p.json,1048576),b->new MatchHistoryView(b.readUtf(1048576)),(p,context)->{
             var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.MatchHistoryScreen.receive(p.json)));ctx.setPacketHandled(true);
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
-        CHANNEL.registerMessage(49,PlayerStats.class,(p,b)->b.writeUtf(p.json,8192),b->new PlayerStats(b.readUtf(8192)),(p,context)->{
+        CHANNEL.registerMessage(49,PlayerStats.class,(p,b)->b.writeUtf(p.json,65536),b->new PlayerStats(b.readUtf(65536)),(p,context)->{
             var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.PlayerStatsScreen.open(p.json)));ctx.setPacketHandled(true);
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(48,AcidShot.class,(p,b)->b.writeBoolean(p.push),b->new AcidShot(b.readBoolean()),(p,context)->{
