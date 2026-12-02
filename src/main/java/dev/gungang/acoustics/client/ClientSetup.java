@@ -16,6 +16,7 @@ public final class ClientSetup {
     @SubscribeEvent public static void turretModels(net.minecraftforge.client.event.ModelEvent.RegisterAdditional event){event.register(TurretRenderer.BASE);event.register(TurretRenderer.HEAD);}
     @SubscribeEvent public static void moonMotions(net.minecraftforge.client.event.RegisterClientReloadListenersEvent event){
         event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)DarkMoonMotion::reload);
+        event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)CryoVisuals::reload);
     }
     @SubscribeEvent public static void layers(net.minecraftforge.client.event.EntityRenderersEvent.AddLayers event) {
         for(String skin:event.getSkins()) {

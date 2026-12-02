@@ -1061,6 +1061,8 @@ public final class LobbyManager {
         }
     }
     static String team(UUID id) { var entry=PLAYERS.get(id); return entry==null?"SPECTATOR":entry.team; }
+    /** The player's current match primary weapon id, "" when none. */
+    static String primary(UUID id) { var entry=PLAYERS.get(id); return entry==null?"":entry.primary; }
     private static void finish() { finish("ABORTED"); }
     static void finish(String winner) {
         if (activeMap == null || phase.equals("LOBBY") || phase.equals("FINISHING")) return;

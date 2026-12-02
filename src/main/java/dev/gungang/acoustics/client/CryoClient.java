@@ -74,7 +74,8 @@ public final class CryoClient {
         }
     }
     private static void vertex(com.mojang.blaze3d.vertex.VertexConsumer buffer,com.mojang.blaze3d.vertex.PoseStack.Pose m,float x,float y,float z,float u,float v,int light,float nx,float ny,float nz){
-        buffer.vertex(m.pose(),x,y,z).color(255,255,255,255).uv(u,v).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(m.normal(),nx,ny,nz).endVertex();
+        // Leave the frozen player/bot/mob visible through the ice shell.
+        buffer.vertex(m.pose(),x,y,z).color(255,255,255,128).uv(u,v).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(m.normal(),nx,ny,nz).endVertex();
     }
 
     /**

@@ -56,4 +56,37 @@ class MatchHistoryTest {
         assertEquals("CUSTOM",m.mode());
         assertEquals(12,m.players().get(0).score());
     }
+    @Test void weaponStatsCountEachPlayersMainPrimaryPerMap() {
+        var a=MatchHistory.parse(List.of(
+                "Map: 부산 (busan)","Match mode: CONTROL","Winner: ALPHA","",
+                "UUID | Team | K / D / A | Damage | Play time",
+                "AAAA | ALPHA | 1 / 0 / 0 | 10.0 | 05:00",
+                "bbbb | BRAVO | 0 / 1 / 0 | 5.0 | 05:00",
+                "",MatchReport.WEAPONS_HEADER,
+                "aaaa | ak=100, m16=200",
+                "bbbb | ak=300"));
+        assertEquals("m16",a.weapons().get("aaaa"));
+        assertEquals("ak",a.weapons().get("bbbb"));
+        var b=MatchHistory.parse(List.of(
+                "Map: 부산 (busan)","Match mode: CONTROL","Winner: BRAVO","",
+                "UUID | Team | K / D / A | Damage | Play time",
+                "cccc | BRAVO | 1 / 0 / 0 | 10.0 | 05:00",
+                "",MatchReport.WEAPONS_HEADER,
+                "cccc | ak=60"));
+        var old=MatchHistory.parse(List.of("Map: 일리오스 (ilios)","Winner: ALPHA","","UUID | Team | K / D / A | Damage | Play time","dddd | ALPHA | 0 / 0 / 0 | 0.0 | 01:00"));
+        var matches=List.of(match(1,a),match(2,b),match(3,old));
+        var stats=MatchHistory.weaponStats(matches,java.util.Map.of("ak","AK-47"));
+        assertEquals(2,stats.size(),"every map, then only maps with weapon data");
+        var busan=stats.get(1);
+        assertEquals("부산",busan.map());
+        assertEquals(2,busan.matches());assertEquals(3,busan.entries());
+        var ak=busan.weapons().get(0);
+        assertEquals("AK-47",ak.name());assertEquals(2,ak.picks());assertEquals(1,ak.wins());
+        var m16=busan.weapons().get(1);
+        assertEquals("m16",m16.name());assertEquals(1,m16.picks());assertEquals(1,m16.wins());
+        assertEquals(3,stats.get(0).entries());
+    }
+    private static MatchHistory.Match match(int number,MatchHistory.Parsed p){
+        return new MatchHistory.Match(number,p.started(),p.map(),p.mode(),p.winner(),p.alpha(),p.bravo(),p.seconds(),p.players(),p.weapons());
+    }
 }

@@ -23,4 +23,16 @@ class MatchReportTest {
         assertFalse(text.contains("플레이어"),"players are recorded by UUID only");
         assertEquals("00:00",MatchReport.time(0));
     }
+    @Test void savesPrimaryWeaponSecondsAndReadsTheMainOneBack() throws Exception {
+        var start=ZonedDateTime.parse("2026-10-10T14:30:00+09:00[Asia/Seoul]");
+        var row=new MatchSnapshot.Row("Test-ID","플레이어","ALPHA",3,2,1,129.5,600);
+        var result=new MatchSnapshot(false,true,"Example Arena","RUNNING",600,true,"ALPHA",100,20,List.of(row));
+        var usage=new java.util.LinkedHashMap<String,Integer>();usage.put("ak",120);usage.put("m16",480);
+        var file=MatchReport.save(directory,ArenaMap.example(),result,start,start.plusSeconds(600),java.util.Map.of("test-id",usage));
+        var text=Files.readString(file);
+        assertTrue(text.contains(MatchReport.WEAPONS_HEADER+"\nTest-ID | ak=120, m16=480"));
+        var parsed=MatchHistory.parse(Files.readAllLines(file));
+        assertEquals(1,parsed.players().size());
+        assertEquals("m16",parsed.weapons().get("test-id"));
+    }
 }

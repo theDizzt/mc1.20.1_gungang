@@ -23,6 +23,8 @@ public abstract class TaczWindDisplayMixin {
     }
     @Inject(method="getMuzzleFlash",at=@At("RETURN"),cancellable=true,require=0)
     private void gungang$windFlash(CallbackInfoReturnable<Object> cir) {
+        // The pack's separate orange muzzle flash otherwise overlays the cold server beam.
+        if(dev.gungang.acoustics.server.Cryo.display(displayId)){cir.setReturnValue(null);return;}
         if(dev.gungang.acoustics.server.Trident.display(displayId)){cir.setReturnValue(null);return;}
         if(displayId!=null&&displayId.getNamespace().equals("hlm")&&displayId.getPath().equals("dis_display")){
             cir.setReturnValue(null);return;
@@ -32,6 +34,11 @@ public abstract class TaczWindDisplayMixin {
     @Inject(method="getParticle",at=@At("RETURN"),cancellable=true,require=0)
     private void gungang$windParticle(CallbackInfoReturnable<Object> cir) {
         if(WindBlowerVisuals.blower(displayId)){var wind=WindBlowerVisuals.particle();if(wind!=null)cir.setReturnValue(wind);}
+    }
+    @Inject(method="getModelTexture",at=@At("RETURN"),cancellable=true,require=0)
+    private void gungang$cryoTexture(CallbackInfoReturnable<ResourceLocation> cir) {
+        if(dev.gungang.acoustics.server.Cryo.display(displayId))
+            cir.setReturnValue(dev.gungang.acoustics.client.CryoVisuals.texture(cir.getReturnValue()));
     }
     @Inject(method="getTracerColor",at=@At("RETURN"),cancellable=true,require=0)
     private void gungang$windTracer(CallbackInfoReturnable<float[]> cir) {

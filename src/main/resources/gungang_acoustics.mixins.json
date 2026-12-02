@@ -9,6 +9,7 @@
   "client": [
     "DarkMoonGlowMixin", "DarkMoonSkyMixin", "DarkMoonTimeMixin", "DarkMoonSkyColorMixin",
     "TaczWindDisplayMixin",
+    "TaczCryoLaserMixin",
     "TaczWindBulletHoleMixin",
     "RapierOffhandLayerMixin",
     "TitleScreenMixin",

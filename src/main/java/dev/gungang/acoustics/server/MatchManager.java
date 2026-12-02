@@ -73,6 +73,7 @@ public final class MatchManager {
     private static boolean bots;
     private static ZonedDateTime started;
     private static boolean running;
+    private static WeaponUsage weapons=new WeaponUsage();
     private static int ticks;
     private static final CaptureFloor floor = new CaptureFloor();
     @SubscribeEvent(priority=EventPriority.LOWEST)
@@ -108,7 +109,7 @@ public final class MatchManager {
         if(arena.propHunt()!=null)try {propHunt=new PropHuntMatch(s,arena,PropHuntMatch.validate(s,arena,Loadouts.load()));}catch(java.io.IOException e){throw new IllegalStateException(e);}
         freeForAll=arena.freeForAll()==null?null:new FreeForAllMatch(s,arena);
         if(freeForAll!=null)for(var p:s.getPlayerList().getPlayers())if(java.util.Set.of("ALPHA","BRAVO").contains(LobbyManager.team(p.getUUID())))freeForAll.add(p);
-        server=s; map=arena; ledger=new MatchLedger(); capture=new CaptureGame(); ticks=0; running=false;
+        server=s; map=arena; ledger=new MatchLedger(); capture=new CaptureGame(); weapons=new WeaponUsage(); ticks=0; running=false;
         if(baseDefense!=null)for(var p:s.getPlayerList().getPlayers())if(LobbyManager.team(p.getUUID()).equals("ALPHA"))baseDefense.add(p);
         // Defending bots take part as players do: head count, starting money, stats and experience.
         if(baseDefense!=null)for(var id:BotManager.lobbyIds())if(BotManager.team(id).equals("ALPHA"))baseDefense.addBot(id,BotManager.name(id));
@@ -129,6 +130,8 @@ public final class MatchManager {
     public static void start() { if(bots&&normandy!=null)BotManager.launchAttackers(map.normandy().attackLaunch()); TeamPoints.clear(server);if(freeForAll!=null)freeForAll.start(); BombDrops.clear(server);GimmickEpoch.reset(server);if(!running)started=ZonedDateTime.now();running=true; LogUtils.getLogger().info("[GunGang] MATCH START date={} map={} ({})",started,map.name(),map.id()); }
     public static void tick(int preparationSeconds) {
         if(map==null)return;
+        // 기지방어 and 숨바꼭질 hand out their own weapons, so they leave no loadout statistics.
+        if(running&&baseDefense==null&&propHunt==null&&server.getTickCount()%20==0)weapons.sample(server);
         if(baseDefense!=null){
             // 기지방어 elapsed time counts from the first preparation tick, not from wave 1.
             ticks++;
@@ -289,7 +292,7 @@ public final class MatchManager {
             for(var p:server.getPlayerList().getPlayers())if(result.players().stream().anyMatch(r->r.id().equals(p.getUUID().toString())))
                 p.sendSystemMessage(net.minecraft.network.chat.Component.literal("[GunGang] 중단된 경기는 전적에 기록되지 않습니다."));
         } else try {
-            Path file=MatchReport.save(ServerFiles.root().resolve("result"),map,result,started,ended);
+            Path file=MatchReport.save(ServerFiles.root().resolve("result"),map,result,started,ended,weapons.seconds());
             LogUtils.getLogger().info("[GunGang] Result saved: {}",file.toAbsolutePath());
         } catch(Exception error) { LogUtils.getLogger().error("[GunGang] Could not save match result",error); }
         if(propHunt!=null)propHunt.close();propHunt=null;
