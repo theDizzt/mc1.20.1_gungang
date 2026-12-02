@@ -81,5 +81,7 @@
   "effect.gungang.glued": "Glued",
   "entity.gungang_acoustics.glue_shot": "Glue Round",
   "entity.gungang_acoustics.glue_pool": "Glue Pool",
-  "item.gungang.defense_block": "Construction Block"
+  "item.gungang.defense_block": "Construction Block",
+  "item.gungang.dark_moon": "Dark Moon Greatsword",
+  "subtitles.gungang.dark_moon_wave": "Moonlight blade surges"
 }

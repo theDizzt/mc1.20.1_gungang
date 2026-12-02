@@ -119,11 +119,11 @@ public record Loadouts(List<Weapon> primary, List<Weapon> secondary, Weapon slot
         public Weapon view() { return new Weapon(id, "", name, description, specs, usage, category,maxHealth,movementSpeed,cooldownSeconds,"",false,releaseDate,stats,null,null,nameEn); }
     }
     /** 근접전 primaries, in this order; 88 karambit comes over from the secondaries. */
-    static final List<String> MELEE_PRIMARY=List.of("16","28","29"),MELEE_FROM_SECONDARY=List.of("88");
+    static final List<String> MELEE_PRIMARY=List.of("16","28","29","40"),MELEE_FROM_SECONDARY=List.of("88");
     /** Secondary category left out of 근접전 (e.g. 82 laser pistol). */
     static final String PISTOL_CATEGORY="권총";
     /**
-     * The catalog for 근접전: primaries 16 sledgehammer, 28 rapier, 29 katana and 88 karambit, which only here is a
+     * The catalog for 근접전: primaries 16 sledgehammer, 28 rapier, 29 katana, 40 dark moon and 88 karambit, which only here is a
      * primary (health 85, speed 135%) and so leaves the secondaries. Pistols ({@link #PISTOL_CATEGORY}) are not
      * offered as secondaries. Unchanged when none of the melee primaries is configured.
      */
@@ -163,6 +163,7 @@ public record Loadouts(List<Weapon> primary, List<Weapon> secondary, Weapon slot
         OrdnanceLoadouts.migrateBalanceDescriptions(directory.resolve("sub_weapons"));
         LoadoutRetirements.migrate(directory);
         ToeWeapon.ensureLoadout(directory.resolve("weapons"));
+        DarkMoonLoadout.ensure(directory.resolve("weapons"));
         // After the retirements: the 38 magic book used to hold 37.
         DefaultWeapons.ensure(directory.resolve("weapons"),"37","37_glue-gun.json");
         DefaultWeapons.ensure(directory.resolve("weapons"),"41","41_moon-staff.json");

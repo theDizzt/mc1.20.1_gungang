@@ -18,7 +18,7 @@ public final class AcousticConfig {
     public static final ForgeConfigSpec.ConfigValue<String> HUD_LANGUAGE;
     /** cooldown_ready when a secondary's cooldown ends: on/off and its volume in percent. */
     public static final ForgeConfigSpec.BooleanValue COOLDOWN_SOUND;
-    public static final ForgeConfigSpec.IntValue COOLDOWN_SOUND_VOLUME;
+    public static final ForgeConfigSpec.IntValue COOLDOWN_SOUND_VOLUME, DARK_MOON_MUSIC_VOLUME;
     /** Volume of every sound GunGang adds (gungang: sound events), on the vanilla Music & Sounds screen. */
     public static final ForgeConfigSpec.DoubleValue GUNGANG_SOUND_VOLUME;
     public static final ForgeConfigSpec.IntValue HUD_TEXT_SIZE;
@@ -58,6 +58,7 @@ public final class AcousticConfig {
                 .defineInRange("fontOffsetY", 1.0, -8.0, 8.0);
         COOLDOWN_SOUND = b.comment("Play a chime when a secondary weapon's cooldown is over (and when a charge of a charged secondary refills).")
                 .define("cooldownReadySound", true);
+        DARK_MOON_MUSIC_VOLUME = b.comment("Full Moon Descent music volume percent. 0=mute, changes apply during playback.").defineInRange("darkMoonMusicVolume", 50, 0, 100);
         COOLDOWN_SOUND_VOLUME = b.comment("Cooldown chime volume percent, 0..100.").defineInRange("cooldownReadyVolume", 80, 0, 100);
         GUNGANG_SOUND_VOLUME = b.comment("Volume of all GunGang sound effects (gungang: sounds), 0..1. Set on the Music & Sounds screen; master volume still applies.")
                 .defineInRange("gungangSoundVolume", 1.0, 0.0, 1.0);

@@ -40,6 +40,7 @@ public final class AcousticConfigScreen extends Screen {
         options.add(new Option(0, "footstepVolume", AcousticConfig.FOOTSTEP_VOLUME, s -> ConfigInput.integer(s, 0, 300), false).right());
         options.add(new Option(0, "weaponVolume", AcousticConfig.WEAPON_VOLUME, s -> ConfigInput.integer(s, 0, 300), false).right());
         options.add(new Option(0, "cooldownReadyVolume", AcousticConfig.COOLDOWN_SOUND_VOLUME, s -> ConfigInput.integer(s, 0, 100), false).right());
+        options.add(new Option(0, "darkMoonMusicVolume", AcousticConfig.DARK_MOON_MUSIC_VOLUME, s -> ConfigInput.integer(s, 0, 100), false).right());
         // Distance and performance on the left, sound/material lists on the right.
         decimal(1, "referenceDistance", AcousticConfig.REFERENCE_DISTANCE, 0.25, 16);
         decimal(1, "rolloff", AcousticConfig.ROLLOFF, 0.1, 4);

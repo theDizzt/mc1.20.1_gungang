@@ -21,6 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class HandAxeWristMixin {
     @Inject(method="renderArmWithItem",at=@At(value="INVOKE",target="Lnet/minecraft/client/renderer/ItemInHandRenderer;renderItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;ZLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"))
     private void gungang$wrist(LivingEntity entity,ItemStack stack,ItemDisplayContext context,HumanoidArm arm,PoseStack pose,MultiBufferSource buffers,int light,CallbackInfo ci) {
+        dev.gungang.acoustics.client.DarkMoonClient.grip(pose,entity,arm);
         if(((RenderLayer<?,?>)(Object)this).getParentModel() instanceof HumanoidModel<?> model) {
             float degrees=HandAxeAnimation.wrist(model,entity,arm);
             degrees+=dev.gungang.acoustics.client.RapierAnimation.wrist(model,entity,arm);

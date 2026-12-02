@@ -81,5 +81,7 @@
   "effect.gungang.glued": "접착",
   "entity.gungang_acoustics.glue_shot": "글루건 탄환",
   "entity.gungang_acoustics.glue_pool": "글루 장판",
-  "item.gungang.defense_block": "건설 블록"
+  "item.gungang.defense_block": "건설 블록",
+  "item.gungang.dark_moon": "암월의 대검",
+  "subtitles.gungang.dark_moon_wave": "암월의 검기가 뻗어나감"
 }

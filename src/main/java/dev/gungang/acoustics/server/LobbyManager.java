@@ -392,6 +392,9 @@ public final class LobbyManager {
         if(action.action().equals("bladesReset")){TwinBlades.resetCombo(sender);return;}
         if(action.action().equals("defibTarget")){Defibrillator.choose(sender,action.value());return;}
         // Press and release must both arrive, so the toe's sprint bypasses the action rate limit below.
+        if(action.action().equals("moonAttack")){DarkMoon.attack(sender);return;}
+        if(action.action().equals("moonMode")){DarkMoon.mode(sender);return;}
+        if(action.action().equals("moonUse")){DarkMoon.use(sender);return;}
         if(action.action().equals("toeSprint")){ToeWeapon.sprint(sender,action.value().equals("down"));return;}
         if(action.action().equals("rapierAttack")){int aimed;try{aimed=action.value().isEmpty()?-1:Integer.parseInt(action.value());}catch(NumberFormatException e){aimed=-1;}RapierItem.thrust(sender,aimed);return;}
         // A double-tap dash must not be dropped by the rate limit below; charges and the running dash limit it instead.
@@ -1433,6 +1436,7 @@ public final class LobbyManager {
         Vec3 spot=self?new Vec3(victim.getX(),Math.max(victim.getY(),victim.level().getMinBuildHeight()+2),victim.getZ()):null;
         RESPAWNING.put(victim.getUUID(),new Respawning(server.getTickCount()+duration,duration,killer==null?null:killer.getUUID(),victim.level().dimension(),spot));
         ToeWeapon.reset(victim);
+        DarkMoon.reset(victim);
         victim.setHealth(victim.getMaxHealth()); victim.removeAllEffects();Bleeding.clear(victim);Neurotoxin.cure(victim);Cryo.clear(victim); victim.clearFire(); victim.fallDistance=0;
         victim.setGameMode(GameType.SPECTATOR);
         if(MatchManager.baseDefense()!=null)victim.sendSystemMessage(Component.literal("기지방어 · 현재 웨이브가 끝나면 선택한 팀 기지에서 부활합니다."));

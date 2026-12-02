@@ -7,6 +7,7 @@ public final class GimmickEvents {
     /** Adventure mode suppresses vanilla block digging packets; validate the attack on the server. */
     public static void request(net.minecraft.server.level.ServerPlayer p){
         if(!p.isAlive()||p.isSpectator()||p.isCreative()||LobbyManager.respawning(p.getUUID())||FreeForAllMatch.blocked(p))return;
+        if(DarkMoonItem.is(p.getMainHandItem())){DarkMoon.attack(p);return;}
         if(p.getMainHandItem().getItem() instanceof RapierItem){RapierItem.thrust(p);return;}
         double reach=p.getMainHandItem().getItem() instanceof RapierItem?RapierItem.RANGE:hammer(p.getMainHandItem())?3.5:3;
         var eye=p.getEyePosition();var end=eye.add(p.getLookAngle().scale(reach));
@@ -21,6 +22,7 @@ public final class GimmickEvents {
         if(GimmickEntity.at(e.getLevel(),e.getPos())==null)return;
         if(e.getAction()!=net.minecraftforge.event.entity.player.PlayerInteractEvent.LeftClickBlock.Action.START)return;
         var stack=p.getMainHandItem();
+        if(DarkMoonItem.is(stack)){e.setCanceled(true);if(p instanceof net.minecraft.server.level.ServerPlayer server)DarkMoon.attack(server);return;}
         if(stack.getItem() instanceof RapierItem){e.setCanceled(true);RapierItem.thrust(p);return;}
         if(hammer(stack)){
             long now=p.level().getGameTime();var tag=p.getPersistentData();

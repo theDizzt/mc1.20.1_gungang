@@ -49,6 +49,7 @@ public final class ConfigModify {
         var result=new TreeMap<String,Object>();
         if(kind.equals("item")){
             result.put("m95",ExtraGadgetConfig.m95);result.put("trident",ExtraGadgetConfig.trident);
+            result.put("dark_moon",DarkMoonConfig.values);
             result.put("air_assault",ExtraGadgetConfig.airAssault);
             result.put("void_anchor",ExtraGadgetConfig.voidAnchor);
             result.put("command_flag",ExtraGadgetConfig.commandFlag);
@@ -179,7 +180,7 @@ public final class ConfigModify {
      * during a match; every other kind keeps the lobby-only full reload. The file is restored when the refresh fails.
      */
     /** Item settings that only time attacks (rapier thrust interval, turret fire interval): saved live, even mid-match. */
-    static final Set<String> ATTACK_SPEED_ITEM_FIELDS=Set.of("attackIntervalSeconds","fireIntervalTicks");
+    static final Set<String> ATTACK_SPEED_ITEM_FIELDS=Set.of("attackIntervalSeconds","fireIntervalTicks","baseAttackSpeedPercent");
     static boolean attackSpeedOnly(String kind,Map<String,String> changes){
         return kind.equals("item")&&!changes.isEmpty()&&ATTACK_SPEED_ITEM_FIELDS.containsAll(changes.keySet());
     }

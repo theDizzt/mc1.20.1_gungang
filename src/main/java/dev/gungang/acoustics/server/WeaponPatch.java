@@ -143,6 +143,34 @@ public final class WeaponPatch {
             Map.entry("acid_sprayer.pushSeconds", "밀어내기 이동 시간 (초)"), Map.entry("acid_sprayer.sprayDistance", "좌클릭 가스 생성 거리 (총구 앞, 블록)"),
             Map.entry("acid_sprayer.regenDelaySeconds", "탄약 재생 대기 (미사용 시간, 초)"), Map.entry("acid_sprayer.regenIntervalSeconds", "탄약 1발 재생 간격 (초)"));
     private static String itemLabel(String item, String field) {
+        if(item.equals("dark_moon"))return switch(field){
+            case "baseAttackSpeedPercent" -> "기본 공격속도 (%, 100=기존 속도, 25~300)";
+            case "firstDamage" -> "1타 근접 피해";
+            case "secondDamage" -> "2타 근접 피해";
+            case "thirdDamage" -> "3타 근접 피해";
+            case "meleeRange" -> "1·2타 근접 사거리 (블록)";
+            case "thirdMeleeRange" -> "3타 근접 사거리 (블록)";
+            case "waveRange" -> "검기 사거리 (블록)";
+            case "waveDamage" -> "기본 검기 피해";
+            case "firstExtraDamage" -> "1차 추가 검기 피해";
+            case "secondExtraDamage" -> "2차 추가 검기 피해";
+            case "waveSpeed" -> "검기 속도 (블록/초)";
+            case "hitDurationSeconds" -> "검기당 획득 유지시간 (초)";
+            case "waveIntervalTicks" -> "추가 검기 간격 (틱)";
+            case "shadowDelayTicks" -> "그림자 검기 지연 (틱)";
+            case "darkDurationSeconds" -> "암월 시작 유지시간 (초)";
+            case "fullThresholdSeconds" -> "만월 전환에 필요한 남은 시간 (초)";
+            case "bloodThresholdSeconds" -> "적월 전환에 필요한 남은 시간 (초)";
+            case "bloodDurationSeconds" -> "적월 유지시간 (초)";
+            case "fullMovementPercent" -> "만월 이동속도 증가율 (%)";
+            case "bloodDamageTakenPercent" -> "적월 받는 피해 증가율 (%)";
+            case "bloodAttackSpeedPercent" -> "적월 공격속도 증가율 (%)";
+            case "bloodLifestealPercent" -> "적월 흡혈량 (실제 피해의 %)";
+            case "bloodMaxShield" -> "적월 최대 보호막";
+            case "bloodMovementPercent" -> "적월 이동속도 증가율 (%)";
+            case "emptyGuardSeconds" -> "비워내기 공격 무효화 대기시간 (초)";
+            default -> field;
+        };
         return ITEM_LABELS_OF.getOrDefault(item + "." + field, ITEM_LABELS.getOrDefault(field, field));
     }
     /** Item effect setting labels; anything not listed shows its field name. */

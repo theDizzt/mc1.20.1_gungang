@@ -14,10 +14,13 @@ import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 @Mod.EventBusSubscriber(modid = GungangAcoustics.ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class ClientSetup {
     @SubscribeEvent public static void turretModels(net.minecraftforge.client.event.ModelEvent.RegisterAdditional event){event.register(TurretRenderer.BASE);event.register(TurretRenderer.HEAD);}
+    @SubscribeEvent public static void moonMotions(net.minecraftforge.client.event.RegisterClientReloadListenersEvent event){
+        event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)DarkMoonMotion::reload);
+    }
     @SubscribeEvent public static void layers(net.minecraftforge.client.event.EntityRenderersEvent.AddLayers event) {
         for(String skin:event.getSkins()) {
             net.minecraft.client.renderer.entity.player.PlayerRenderer renderer=event.getSkin(skin);
-            if(renderer!=null){renderer.addLayer(new ShieldRenderLayer(renderer));renderer.addLayer(new JetpackBackLayer<>(renderer));renderer.addLayer(new HermesBootsLayer<>(renderer));renderer.addLayer(new ToeBootsLayer<>(renderer));}
+            if(renderer!=null){renderer.addLayer(new ShieldRenderLayer(renderer));renderer.addLayer(new JetpackBackLayer<>(renderer));renderer.addLayer(new HermesBootsLayer<>(renderer));renderer.addLayer(new ToeBootsLayer<>(renderer));renderer.addLayer(new DarkMoonMotion.Layer(renderer));}
         }
     }
     @SubscribeEvent public static void renderers(net.minecraftforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
@@ -132,6 +135,7 @@ public final class ClientSetup {
         dev.gungang.acoustics.server.EscortSpawnGateBlock.clientEditing=()->dev.gungang.acoustics.server.EscortSpawnGateBlock.editing(net.minecraft.client.Minecraft.getInstance().player);
         dev.gungang.acoustics.server.DeathZoneBlock.clientHolding=()->dev.gungang.acoustics.server.DeathZoneBlock.holding(net.minecraft.client.Minecraft.getInstance().player);
         event.enqueueWork(()->{
+            net.minecraft.client.renderer.item.ItemProperties.register(dev.gungang.acoustics.server.GadgetItems.DARK_MOON.get(),new net.minecraft.resources.ResourceLocation("gungang","moon"),(stack,level,entity,seed)->stack.hasTag()?stack.getTag().getInt("DarkMoonMode"):0);
             net.minecraft.client.gui.screens.MenuScreens.register(dev.gungang.acoustics.server.HologramBlocks.MENU.get(),HologramScreen::new);
             net.minecraft.client.renderer.ItemBlockRenderTypes.setRenderLayer(dev.gungang.acoustics.server.HotSpringContent.SOURCE.get(),net.minecraft.client.renderer.RenderType.translucent());
             net.minecraft.client.renderer.ItemBlockRenderTypes.setRenderLayer(dev.gungang.acoustics.server.HotSpringContent.FLOWING.get(),net.minecraft.client.renderer.RenderType.translucent());

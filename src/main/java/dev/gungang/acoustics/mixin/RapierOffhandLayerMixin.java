@@ -20,6 +20,7 @@ public abstract class RapierOffhandLayerMixin {
     private void gungang$hideOffhand(LivingEntity entity,ItemStack stack,ItemDisplayContext context,HumanoidArm arm,PoseStack pose,MultiBufferSource buffers,int light,CallbackInfo ci){
         // Shuriken (a one-handed throwing weapon), the 38 magic book, the 37 glue gun and the 41 moon staff are likewise drawn without the secondary.
         var main=entity.getMainHandItem().getItem();
-        if(arm!=entity.getMainArm()&&(main instanceof RapierItem||main instanceof dev.gungang.acoustics.server.ShurikenItem||main instanceof dev.gungang.acoustics.server.MagicBookItem||main instanceof dev.gungang.acoustics.server.GlueGunItem||main instanceof dev.gungang.acoustics.server.MoonStaffItem))ci.cancel();
+        if(dev.gungang.acoustics.client.DarkMoonMotion.active(entity)){ci.cancel();return;}
+        if(arm!=entity.getMainArm()&&(main instanceof dev.gungang.acoustics.server.DarkMoonItem||main instanceof RapierItem||main instanceof dev.gungang.acoustics.server.ShurikenItem||main instanceof dev.gungang.acoustics.server.MagicBookItem||main instanceof dev.gungang.acoustics.server.GlueGunItem||main instanceof dev.gungang.acoustics.server.MoonStaffItem))ci.cancel();
     }
 }
