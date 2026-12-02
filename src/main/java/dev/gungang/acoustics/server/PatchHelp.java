@@ -48,11 +48,10 @@ public final class PatchHelp {
         item("cryo_beam","decayDelaySeconds","접촉이 끊긴 뒤 냉기가 줄어들기 시작할 때까지의 시간(초).");
         item("cryo_beam","decayPercentPerSecond","접촉이 없을 때 초당 줄어드는 냉기 (%).");
         item("cryo_beam","fireMultiplier","불에 타는 동안(화염방사기·칵테일 등) 냉기 감소와 빙결 해제가 이 배수만큼 빨라집니다.");
-        item("moon_staff","beamRange","좌클릭 치유 광선이 닿는 거리(블록). 이 안에서 가장 가까운 아군을 자동으로 겨눕니다.");
+        item("moon_staff","beamRange","좌클릭 치유 광선이 닿는 거리(블록). 이 안에서 화면에 보이는 아군 중 [+] 표시된 대상(근접: 가장 가까운 아군, 위급: 체력 비율이 가장 낮은 아군)을 겨눕니다.");
         item("moon_staff","regenMultiplier","광선을 받는 아군의 재생 속도 배수. 체력 재생(health_regeneration) percentPerSecond × 이 값으로, 전투 중에도 회복합니다. 광선을 받는 동안 자연 재생은 멈춥니다.");
         item("moon_staff","healIntervalSeconds","광선 회복을 나눠 주는 간격(초). 회복할 때마다 체력바에 치유 효과가 표시됩니다.");
-        item("moon_staff","beamCooldownSeconds","좌클릭을 떼거나 광선 대상이 바뀌면 다시 쏠 수 있을 때까지의 쿨타임(초).");
-        item("moon_staff","cureRange","우클릭 상태 이상 해제 거리(블록). 가장 가까운 아군이 대상입니다.");
+        item("moon_staff","cureRange","우클릭 상태 이상 해제 거리(블록). [+] 표시된 아군이 대상입니다.");
         item("moon_staff","cureCooldownSeconds","우클릭 상태 이상 해제 쿨타임(초). 실제로 해제했을 때만 소모됩니다.");
         item("moon_staff","lineOfSight","true면 벽 너머의 아군은 광선·해제 대상에서 제외합니다.");
         item("toe","initialLength","장착 시 가시 길이. 이동 경로를 따라 유지됩니다.");

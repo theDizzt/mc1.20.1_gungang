@@ -181,14 +181,14 @@ public final class ExtraGadgetConfig {
     public static final Toe TOE_DEFAULTS=new Toe(8,100,3,3,16,.25,3,.25,.5,3,.8,1.5,1,150,5);
     public static Toe toe=TOE_DEFAULTS;
     /**
-     * 41 silver moon staff ({@link MoonStaff}): holding left beams the nearest ally within beamRange (in sight when
+     * 41 silver moon staff ({@link MoonStaff}): holding left beams the marked ally within beamRange (in sight when
      * lineOfSight), who regenerates regenMultiplier × health_regeneration percentPerSecond, in combat too, every
-     * healIntervalSeconds. Releasing or switching targets rests the beam for beamCooldownSeconds. Right click clears the
-     * nearest ally's status effects within cureRange, then waits cureCooldownSeconds.
+     * healIntervalSeconds; no cooldown. Right click clears the marked ally's status effects within cureRange, then
+     * waits cureCooldownSeconds.
      */
-    public record MoonStaff(double beamRange,double regenMultiplier,double healIntervalSeconds,double beamCooldownSeconds,
+    public record MoonStaff(double beamRange,double regenMultiplier,double healIntervalSeconds,
                             double cureRange,double cureCooldownSeconds,boolean lineOfSight){}
-    public static final MoonStaff MOON_STAFF_DEFAULTS=new MoonStaff(32,3,.5,1,32,10,true);
+    public static final MoonStaff MOON_STAFF_DEFAULTS=new MoonStaff(32,3,.5,32,10,true);
     public static MoonStaff moonStaff=MOON_STAFF_DEFAULTS;
     /**
      * 42 Z-150 Cryogenic Beam and 냉기 ({@link Cryo}): each hit deals damage (no knockback) and slows by slowPercent
@@ -372,7 +372,7 @@ public final class ExtraGadgetConfig {
         if(apply)glueGun=gg;
         var ms=GadgetConfig.read("moon_staff",MoonStaff.class,MOON_STAFF_DEFAULTS,overrides,apply);
         GadgetConfig.bounded(ms.beamRange(),1,256);GadgetConfig.bounded(ms.regenMultiplier(),0,1000);GadgetConfig.bounded(ms.healIntervalSeconds(),.05,10);
-        GadgetConfig.bounded(ms.beamCooldownSeconds(),0,3600);GadgetConfig.bounded(ms.cureRange(),1,256);GadgetConfig.bounded(ms.cureCooldownSeconds(),0,86400);
+        GadgetConfig.bounded(ms.cureRange(),1,256);GadgetConfig.bounded(ms.cureCooldownSeconds(),0,86400);
         if(apply)moonStaff=ms;
         var cryo=GadgetConfig.read("cryo_beam",CryoBeam.class,CRYO_BEAM_DEFAULTS,overrides,apply);
         GadgetConfig.bounded(cryo.damage(),0,10000);GadgetConfig.bounded(cryo.slowPercent(),0,100);GadgetConfig.bounded(cryo.slowSeconds(),0,60);

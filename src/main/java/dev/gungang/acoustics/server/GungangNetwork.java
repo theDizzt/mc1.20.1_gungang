@@ -71,6 +71,8 @@ public final class GungangNetwork {
     /** One LAS-5 shot: shooter entity id (-1: none), bullet start and the server-side hit point. */
     /** 41 moon staff: a short-lived heal beam from the caster's staff to the ally, refreshed every other tick. */
     public record StaffBeam(int owner,int target) { }
+    /** 41 moon staff: allies near the holder with a status effect to cure (purple [!] on the holder's screen only). */
+    public record StaffPatients(int[] ailing) { }
     public record TridentShot(int owner,double fx,double fy,double fz,double tx,double ty,double tz,int color,int ticks) { }
     public record Las5Shot(int owner,double fx,double fy,double fz,double tx,double ty,double tz) { }
     /** 42 Z-150: one cryo beam shot, drawn white-blue for everyone (first and third person). */
@@ -108,6 +110,9 @@ public final class GungangNetwork {
         CHANNEL.registerMessage(62,CryoShot.class,(p,b)->{b.writeVarInt(p.owner+1);b.writeDouble(p.fx);b.writeDouble(p.fy);b.writeDouble(p.fz);b.writeDouble(p.tx);b.writeDouble(p.ty);b.writeDouble(p.tz);},
                 b->new CryoShot(b.readVarInt()-1,b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble()),(p,context)->{
             var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.Las5Beam.receive(p)));ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(66,StaffPatients.class,(p,b)->b.writeVarIntArray(p.ailing),b->new StaffPatients(b.readVarIntArray(256)),(p,context)->{
+            var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.MoonStaffInput.patients(p.ailing)));ctx.setPacketHandled(true);
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(61,StaffBeam.class,(p,b)->{b.writeVarInt(p.owner);b.writeVarInt(p.target);},b->new StaffBeam(b.readVarInt(),b.readVarInt()),(p,context)->{
             var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.Las5Beam.receive(p)));ctx.setPacketHandled(true);

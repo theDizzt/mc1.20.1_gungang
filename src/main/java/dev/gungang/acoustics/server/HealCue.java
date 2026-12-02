@@ -19,6 +19,18 @@ public final class HealCue {
         if(left==1)play(level,body,TurretSounds.HEAL_END.get());
         GadgetAura.heal(body,elapsed);
     }
+    /**
+     * 41 moon staff beam on {@code body} for {@code elapsed} ticks: the recovery potion's start, then its loop every
+     * 2 s while the beam holds. {@link #beamEnded} plays the end when the beam lets go.
+     */
+    public static void beam(LivingEntity body,long elapsed){
+        if(!(body.level() instanceof ServerLevel level))return;
+        if(elapsed==0)play(level,body,TurretSounds.HEAL_START.get());
+        else if(elapsed>=LOOP_AT&&(elapsed-LOOP_AT)%LOOP==0)play(level,body,TurretSounds.HEAL_LOOP.get());
+    }
+    public static void beamEnded(LivingEntity body){
+        if(body.level() instanceof ServerLevel level)play(level,body,TurretSounds.HEAL_END.get());
+    }
     /** An over-time heal cut short (death, reset): silence its loop for listeners nearby. */
     public static void interrupted(LivingEntity body){
         if(!(body.level() instanceof ServerLevel level))return;

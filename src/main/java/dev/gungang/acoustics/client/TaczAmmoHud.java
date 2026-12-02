@@ -212,8 +212,9 @@ public final class TaczAmmoHud {
         g.pose().popPose();
     }
     /**
-     * 41 moon staff: the beamed ally's health as the count (000 with no target) and as the bar, their name where a gun
-     * shows its fire modes, and the left (beam) / right (cure) cooldowns above.
+     * 41 moon staff: the beamed ally's health as the count (000 with no target) and as the bar (white, yellow at half
+     * health, red when 위급), their name where a gun shows its fire modes, and the 조정관 (근접 / 위급) and the right-click
+     * cure cooldown above.
      */
     public static void moonStaff(net.minecraftforge.client.gui.overlay.ForgeGui gui,GuiGraphics g,float partial,int screenWidth,int screenHeight){
         var mc=Minecraft.getInstance();if(mc.player==null||mc.options.hideGui||mc.player.isSpectator()||mc.level==null||PropHuntClient.hider())return;
@@ -227,7 +228,7 @@ public final class TaczAmmoHud {
         float scale=(float)(2.0/mc.getWindow().getGuiScale());g.pose().pushPose();g.pose().scale(scale,scale,1);
         var colors=dev.gungang.acoustics.server.EffectColors.client(mc.player.getUUID(),"moon_staff");
         int beam=0xFF000000|dev.gungang.acoustics.server.EffectColors.pulse(colors,mc.level.getGameTime()/20.0);
-        int color=target==null?0xFF5A6474:health<=max*.3f?0xFFFF5555:0xFF7CF0A0;
+        int color=target==null?0xFF5A6474:dev.gungang.acoustics.server.MoonStaff.critical(target)?0xFFFF5555:target.getHealth()<=max*.5f?0xFFFFD84A:0xFFFFFFFF;
         int fill=target==null?0:Math.round(w*Math.max(0,Math.min(1,target.getHealth()/max))),barTop=l.barTop();
         g.fill(x0+1,barTop+1,right+1,barTop+BAR_H+1,SHADOW);
         g.fill(x0,barTop,right,barTop+BAR_H,0x803A3B32);
@@ -237,8 +238,11 @@ public final class TaczAmmoHud {
         String who=target==null?"—":target.getName().getString();int x=right-font.width(who);
         text(g,font,who,x,l.rowTop()-11,target==null?0xFF5A6474:beam);
         long now=mc.level.getGameTime();
-        String cooldowns="L "+seconds(dev.gungang.acoustics.server.MoonStaffItem.beamReady(stack)-now)+"  R "+seconds(dev.gungang.acoustics.server.MoonStaffItem.cureReady(stack)-now);
-        text(g,font,cooldowns,right-font.width(cooldowns),l.rowTop()-22,0xFFB8C2D0);
+        boolean critical=dev.gungang.acoustics.server.MoonStaffItem.critical(stack);
+        String mode=critical?"위급":"근접",cooldowns="  R "+seconds(dev.gungang.acoustics.server.MoonStaffItem.cureReady(stack)-now);
+        int modeX=right-font.width(cooldowns)-font.width(mode);
+        text(g,font,mode,modeX,l.rowTop()-22,critical?0xFFFF5555:0xFF39FF14);
+        text(g,font,cooldowns,modeX+font.width(mode),l.rowTop()-22,0xFFB8C2D0);
         String name=stack.getHoverName().getString();int room=Math.max(1,mc.getWindow().getWidth()/4-MARGIN-(right-x+8));
         textMarquee(g,font,name,x-8-Math.min(room,font.width(name)),l.rowTop()-11,room,0xFFE2E8F0);
         g.pose().popPose();
