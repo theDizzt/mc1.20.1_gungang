@@ -181,6 +181,7 @@ public final class BaseDefenseMissionWorld {
             }
             return true;
         }
+        if(slots!=null&&hit instanceof net.minecraft.world.phys.BlockHitResult block&&hit.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK&&slots.equals(block.getBlockPos())){interact(player,slots);return true;}
         if(!missions.pending("delivery")||cargo==null)return false;
         if(carrier==player){lastCargo=player.position();drop();return true;}
         if(carrier!=null||player.distanceToSqr(cargo)>16||!player.hasLineOfSight(cargo))return false;

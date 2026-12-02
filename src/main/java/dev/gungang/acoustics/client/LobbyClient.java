@@ -77,6 +77,7 @@ public final class LobbyClient {
         // 기지방어: the loadout key opens the defense shop instead (weapons are bought there).
         if (event.getAction() == GLFW.GLFW_PRESS && LOADOUT.matches(event.getKey(), event.getScanCode())
                 && BaseDefensePlacement.active() && mc.screen == null) {
+            if (BombWorldHud.claimsShopKey()) return; // E is interacting with what the crosshair is on
             requestedUntil = System.nanoTime() + 1_000_000_000L;
             if (mc.options.keyInventory.matches(event.getKey(), event.getScanCode()))
                 while (mc.options.keyInventory.consumeClick()) { /* Reserve this press for the shop. */ }
