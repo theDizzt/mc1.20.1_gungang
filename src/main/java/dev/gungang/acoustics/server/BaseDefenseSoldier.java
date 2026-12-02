@@ -35,6 +35,28 @@ public final class BaseDefenseSoldier extends PathfinderMob {
         setHealth(getMaxHealth());setGlowingTag(true);
     }
     public Kind kind(){return Kind.values()[entityData.get(KIND)];}
+    /** Game time until which an M95-scanned invisible zombie stays visible (0: hidden). */
+    private long revealedUntil;
+    /** How long one M95 scan pulse keeps an invisible zombie in view. */
+    static final int REVEAL_TICKS=100;
+    /**
+     * An invisible zombie not currently revealed: turrets, tower lasers and homing weapons cannot find it (players can
+     * still shoot it if they know where it is). Revealed by the M95's scope scan.
+     */
+    public boolean stealthed(){return kind()==Kind.INVISIBLE&&!level().isClientSide&&level().getGameTime()>=revealedUntil||kind()==Kind.INVISIBLE&&level().isClientSide&&isInvisible();}
+    /** Static form for code holding a plain entity: true only for a hidden invisible zombie. */
+    public static boolean hidden(net.minecraft.world.entity.Entity entity){return entity instanceof BaseDefenseSoldier s&&s.stealthed();}
+    /** M95 scan: visible to everyone (no invisibility) for {@link #REVEAL_TICKS}, refreshed by each further pulse. */
+    void reveal(){
+        if(kind()!=Kind.INVISIBLE||level().isClientSide)return;
+        revealedUntil=level().getGameTime()+REVEAL_TICKS;
+        if(isInvisible()){setInvisible(false);removeEffect(net.minecraft.world.effect.MobEffects.INVISIBILITY);}
+    }
+    private void restoreStealth(){
+        if(kind()!=Kind.INVISIBLE||level().isClientSide||revealedUntil==0||level().getGameTime()<revealedUntil)return;
+        revealedUntil=0;setInvisible(true);
+        addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.INVISIBILITY,Integer.MAX_VALUE,0,false,false));
+    }
     /** Movement on top of each kind's base speed, and ticks between attacks (fights are checked every 4 ticks). */
     static double SPEED_BUFF=1.15;
     static int MELEE_COOLDOWN=16,RANGED_COOLDOWN=32;
@@ -103,6 +125,7 @@ public final class BaseDefenseSoldier extends PathfinderMob {
     @Override protected void dropAllDeathLoot(net.minecraft.world.damagesource.DamageSource source){}
     @Override protected void checkFallDamage(double y,boolean ground,net.minecraft.world.level.block.state.BlockState state,net.minecraft.core.BlockPos pos){if(kind()!=Kind.PHANTOM&&kind()!=Kind.SLIME)super.checkFallDamage(y,ground,state,pos);}
     @Override public void tick(){
+        restoreStealth();
         super.tick();
         if(level().isClientSide)return;
         if(kind()==Kind.PHANTOM)setNoGravity(true);

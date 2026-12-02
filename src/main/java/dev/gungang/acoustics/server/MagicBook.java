@@ -401,7 +401,7 @@ public final class MagicBook {
     /** The enemy nearest the crosshair within {@code range} and {@code degrees} of the view, in sight. */
     private static LivingEntity aimed(LivingEntity p,double range,double degrees){
         var eye=p.getEyePosition();var look=p.getLookAngle();LivingEntity best=null;double bestAngle=Math.toRadians(degrees);
-        for(var e:((ServerLevel)p.level()).getEntitiesOfClass(LivingEntity.class,p.getBoundingBox().inflate(range),e->enemy(p,e))){
+        for(var e:((ServerLevel)p.level()).getEntitiesOfClass(LivingEntity.class,p.getBoundingBox().inflate(range),e->enemy(p,e)&&!BaseDefenseSoldier.hidden(e))){
             var to=e.getBoundingBox().getCenter().subtract(eye);if(to.length()>range)continue;
             double angle=Math.acos(Math.max(-1,Math.min(1,look.dot(to.normalize()))));
             if(angle<bestAngle&&p.hasLineOfSight(e)){bestAngle=angle;best=e;}

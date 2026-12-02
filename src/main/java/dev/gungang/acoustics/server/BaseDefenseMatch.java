@@ -43,7 +43,23 @@ public final class BaseDefenseMatch {
     public void rememberSpawn(ServerPlayer p,String side){spawnSides.putIfAbsent(p.getUUID(),side);}
     public ArenaMap.Spawn spawn(ServerPlayer p){return "BRAVO".equals(spawnSides.get(p.getUUID()))?map.bravoSpawn():map.alphaSpawn();}
     public boolean dead(UUID id){return dead.contains(id);}
-    public void died(ServerPlayer p){syncAmmo(p);dead.add(p.getUUID());}
+    public void died(ServerPlayer p){
+        syncAmmo(p);dead.add(p.getUUID());
+        // The body stays where it fell for a teammate's defibrillator (not after a fall into the void).
+        if(p.serverLevel()==level&&p.getY()>level.getMinBuildHeight())DefenseCorpse.spawn(p);
+    }
+    boolean deadMember(UUID id){return dead.contains(id)&&!closed;}
+    /** A teammate's defibrillator on {@code corpse}: its owner gets up where it lay with {@link #REVIVE_HEALTH} of their health. */
+    public static final float REVIVE_HEALTH=.25f;
+    boolean reviveAt(net.minecraft.world.entity.LivingEntity user,DefenseCorpse corpse){
+        var owner=corpse.owner();if(owner==null||!dead.contains(owner)||closed)return false;
+        var p=server.getPlayerList().getPlayer(owner);if(p==null||!members.contains(owner))return false;
+        dead.remove(owner);LobbyManager.reviveDefense(p);
+        p.teleportTo(level,corpse.getX(),corpse.getY(),corpse.getZ(),corpse.getYRot(),0);
+        p.setHealth(Math.max(1,p.getMaxHealth()*REVIVE_HEALTH));
+        corpse.discard();count(user.getUUID(),"revives",1);
+        return true;
+    }
     public void install(){objectives.install();}
     public boolean packAvailable(net.minecraft.world.level.Level world,net.minecraft.core.BlockPos pos){return world!=level||repairedPacks.contains(pos);}
     public void repairPack(ServerPlayer p){
@@ -260,7 +276,7 @@ public final class BaseDefenseMatch {
         double r2=fee.radius*fee.radius;var random=new Random(level.random.nextLong());
         for(var site:objectives.sites()){
             if(site.health<=0)continue;
-            var near=new ArrayList<>(enemies.stream().filter(e->e.isAlive()&&!e.isRemoved()&&e.distanceToSqr(site.position)<=r2).toList());
+            var near=new ArrayList<>(enemies.stream().filter(e->e.isAlive()&&!e.isRemoved()&&!e.stealthed()&&e.distanceToSqr(site.position)<=r2).toList());
             Collections.shuffle(near,random);
             var top=site.position.add(0,3,0);
             for(var enemy:near.subList(0,Math.min(fee.targets,near.size()))){
@@ -353,6 +369,11 @@ public final class BaseDefenseMatch {
         var result=new ArrayList<>(catalog.primary());
         if(result.stream().noneMatch(w->w.id().equals("88")))catalog.secondary().stream().filter(w->w.id().equals("88")).findFirst().ifPresent(result::add);
         return result;
+    }
+    /** Whether ammunition can be bought for {@code w}: TaCZ guns, the compound bow and own-magazine weapons. Others (toe, moon staff) have none. */
+    private static boolean rationed(Loadouts.Weapon w){
+        var stack=w==null?ItemStack.EMPTY:w.stack();
+        return stack.hasTag()&&stack.getTag().contains("GunId")||CompoundBow.isBow(stack)||DefenseReserve.custom(stack);
     }
     private boolean durable(Loadouts.Weapon w){return w!=null&&config.weaponDurability.getOrDefault(w.id(),0)>0;}
     private int durabilityLeft(Loadouts.Weapon w,int stored){int max=config.weaponDurability.get(w.id());return stored<0?max:Math.max(0,Math.min(max,stored));}
@@ -679,6 +700,10 @@ public final class BaseDefenseMatch {
             tag.putInt(BaseDefenseDurability.LEFT,left);state[index*2]=left;state[index*2+1]=0;return true;
         }
         if(CompoundBow.isBow(stack))tag.putInt(CompoundBow.LIMIT,state[index*2+1]);
+        else if(DefenseReserve.custom(stack)){ // own magazine (shuriken, glue gun) and the bought reserve it reloads from
+            if(state[index*2]>=0)tag.putInt(DefenseReserve.magazineKey(stack),state[index*2]);
+            tag.putInt(DefenseReserve.KEY,state[index*2+1]);
+        }
         else if(tag.contains(LOADED)){ // TaCZ gun: the loaded magazine and the dummy reserve it reloads from
             if(state[index*2]>=0)tag.putInt(LOADED,state[index*2]);
             tag.putInt(DUMMY,state[index*2+1]);
@@ -691,6 +716,10 @@ public final class BaseDefenseMatch {
         var tag=stack.getTag();
         if(BaseDefenseDurability.managed(stack)){state[index*2]=BaseDefenseDurability.remaining(stack);return;}
         if(CompoundBow.isBow(stack)){if(tag.contains(CompoundBow.LIMIT))state[index*2+1]=tag.getInt(CompoundBow.LIMIT);return;}
+        if(DefenseReserve.custom(stack)){
+            String key=DefenseReserve.magazineKey(stack);if(tag.contains(key))state[index*2]=tag.getInt(key);
+            if(tag.contains(DefenseReserve.KEY))state[index*2+1]=tag.getInt(DefenseReserve.KEY);return;
+        }
         if(tag.contains(LOADED))state[index*2]=tag.getInt(LOADED);
         if(tag.contains(DUMMY))state[index*2+1]=tag.getInt(DUMMY);
     }
@@ -735,6 +764,7 @@ public final class BaseDefenseMatch {
         if(BaseDefenseDurability.managed(stack))return BaseDefenseDurability.blocked(stack);
         var tag=stack.getTag();
         if(CompoundBow.isBow(stack))return tag.contains(CompoundBow.LIMIT)&&tag.getInt(CompoundBow.LIMIT)<=0;
+        if(DefenseReserve.custom(stack)){String key=DefenseReserve.magazineKey(stack);return tag.contains(DefenseReserve.KEY)&&tag.getInt(DefenseReserve.KEY)<=0&&tag.contains(key)&&tag.getInt(key)<DefenseReserve.perShot(stack);}
         if(!tag.contains(LOADED)||!tag.contains(DUMMY))return false;
         return tag.getInt(LOADED)<=0&&tag.getInt(DUMMY)<=0&&!tag.getBoolean("HasBulletInBarrel");
     }
@@ -1113,6 +1143,7 @@ public final class BaseDefenseMatch {
                 rows.add(new BaseDefenseShop.Row("ammo","primary",w.name()+(config.rechargeableWeapons.contains(w.id())?" 충전":" 수리"),"내구도 "+left+"/"+max+" · 완전 복구",price,1,0,false,near&&left<max&&affordable(balance,price)));
                 continue;
             }
+            if(!rationed(w))continue;
             boolean primary=i==0;int price=discounted(ammoPrice(primary,w));
             String what=ammoUnitLabel(w);
             rows.add(new BaseDefenseShop.Row("ammo",primary?"primary":"secondary",w.name()+" 탄약",what+" · 예비 "+state[i*2+1]+"발",price,1,0,false,near&&affordable(balance,price)));
@@ -1275,6 +1306,7 @@ public final class BaseDefenseMatch {
                     rows.add(new BaseDefenseShop.Row("ammo","primary@"+a.slot,"[봇 "+a.name()+"] "+w.name()+" 수리·충전","내구도 "+left+"/"+max,price,1,0,false,near&&left<max&&affordable(balance,price)));
                     continue;
                 }
+                if(!rationed(w))continue;
                 int price=discounted(ammoPrice(i==0,w));
                 String what=ammoUnitLabel(w);
                 rows.add(new BaseDefenseShop.Row("ammo",(i==0?"primary":"secondary")+"@"+a.slot,"[봇 "+a.name()+"] "+w.name()+" 탄약",what+" · 예비 "+k.ammo[i*2+1]+"발",price,1,0,false,near&&affordable(balance,price)));

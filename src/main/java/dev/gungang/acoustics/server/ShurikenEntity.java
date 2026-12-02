@@ -78,7 +78,7 @@ public final class ShurikenEntity extends ThrowableItemProjectile implements net
         if(radius<=0)return;
         LivingEntity next=null;double best=radius*radius;
         for(var candidate:level().getEntitiesOfClass(LivingEntity.class,from.getBoundingBox().inflate(radius),e->e!=from&&e.isAlive()&&!e.isSpectator()
-                &&CombatRules.target(e)&&!hit.contains(e.getUUID())&&!ally(e)&&!SafeZones.contains(e)&&!LobbyManager.respawning(e.getUUID()))){
+                &&CombatRules.target(e)&&!BaseDefenseSoldier.hidden(e)&&!hit.contains(e.getUUID())&&!ally(e)&&!SafeZones.contains(e)&&!LobbyManager.respawning(e.getUUID()))){
             double distance=candidate.distanceToSqr(from);
             if(distance<=best&&from.hasLineOfSight(candidate)){best=distance;next=candidate;}
         }

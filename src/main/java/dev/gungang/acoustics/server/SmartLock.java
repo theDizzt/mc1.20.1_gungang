@@ -11,7 +11,7 @@ import net.minecraft.world.entity.player.Player;
  */
 public final class SmartLock {
     public static boolean lockable(LivingEntity shooter,Entity target){
-        if(target instanceof BaseDefenseSoldier)return true;
+        if(target instanceof BaseDefenseSoldier soldier)return !soldier.stealthed(); // a hidden invisible zombie cannot be locked
         if(target==shooter||target instanceof BaseDefenseFacility)return false;
         String team=shooter.getTeam()==null?"":shooter.getTeam().getName();
         if(target instanceof TurretEntity turret)return !owned(shooter,turret.owner(),team,turret.teamName());

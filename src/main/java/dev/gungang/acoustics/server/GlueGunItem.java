@@ -65,7 +65,7 @@ public final class GlueGunItem extends Item {
             // Like a TaCZ gun, putting it away cancels the reload.
             if(p.getMainHandItem()!=stack)tag.remove(RELOAD_END);
             else if(level.getGameTime()>=end){
-                tag.remove(RELOAD_END);tag.putInt(AMMO,c.magazine());
+                tag.remove(RELOAD_END);tag.putInt(AMMO,DefenseReserve.refill(stack,ammo(stack),c.magazine()));
                 level.playSound(null,p.blockPosition(),SoundEvents.HONEY_BLOCK_PLACE,SoundSource.PLAYERS,.9f,1.3f);
             }
         }
@@ -79,7 +79,7 @@ public final class GlueGunItem extends Item {
         var stack=p.getMainHandItem();
         if(p.level().isClientSide||!is(stack)||!usable(p))return;
         var c=config();var tag=stack.getOrCreateTag();
-        if(tag.getLong(RELOAD_END)>0||ammo(stack)>=c.magazine())return;
+        if(tag.getLong(RELOAD_END)>0||ammo(stack)>=c.magazine()||!DefenseReserve.canReload(stack))return;
         int ticks=Math.max(1,ExtraGadgetConfig.ticks(c.reloadSeconds()));
         tag.putLong(RELOAD_END,p.level().getGameTime()+ticks);tag.putInt(RELOAD_TICKS,ticks);
         p.level().playSound(null,p.blockPosition(),SoundEvents.ARMOR_EQUIP_LEATHER,SoundSource.PLAYERS,.8f,1.1f);

@@ -168,6 +168,12 @@ final class BotGadgets {
         if(SafeZones.contains(bot)&&!Set.of("recovery_potion","shield","life_support").contains(kind))return;
         // 기지방어 supplies are bought for the bot by players: none left, nothing to use.
         if(!BaseDefenseMatch.botSupplyReady(bot.getUUID(),id))return;
+        if(kind.equals("mercy")&&BaseDefenseSupplies.active(bot.getUUID())){
+            // 기지방어: the defibrillator revives a fallen teammate's body instead.
+            var corpse=Defibrillator.nearestCorpse(bot);
+            if(corpse!=null&&Defibrillator.revive(bot,corpse)){bot.swing(InteractionHand.OFF_HAND);commit(now);BaseDefenseMatch.botSupplyUsed(bot.getUUID(),id);}
+            return;
+        }
         if(kind.equals("mercy")){
             var ally=mercyTarget(bot,level);
             if(ally!=null){Defibrillator.grant(bot,ally);bot.swing(InteractionHand.OFF_HAND);commit(now);BaseDefenseMatch.botSupplyUsed(bot.getUUID(),id);}

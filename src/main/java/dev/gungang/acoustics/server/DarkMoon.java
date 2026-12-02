@@ -128,6 +128,7 @@ public final class DarkMoon {
         if(s.animationStart>=0&&now>Math.max(s.animationStart+20,s.nextAttack+5))s.combo=0;
         s.swing=s.combo;s.combo=(s.combo+1)%3;s.animationRate=DarkMoonConfig.attackRate(cfg(),s.mode==BLOOD);
         s.animationStart=now;s.modeAtSwing=s.mode;
+        BaseDefenseDurability.attack(p,p.getMainHandItem()); // 기지방어: one swing spends one durability
         s.meleeHits.clear();s.meleeObjects.clear();s.meleeTrail.clear();
         s.swingAt=now+DarkMoonMotionTiming.hitTicks(s.swing,s.animationRate);
         s.nextAttack=now+DarkMoonMotionTiming.nextAttackTicks(s.swing,s.animationRate);
@@ -431,6 +432,7 @@ public final class DarkMoon {
         if(now<=s.guardGroupEnd&&!key.isEmpty()&&key.equals(s.guardKey)){event.setCanceled(true);return;}
         if(s.guardEnd>now&&(attacker!=null&&attacker!=victim||source.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION))&&!source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)){
             s.guardEnd=0;s.guardKey=key;s.guardGroupEnd=now+60;event.setCanceled(true);
+            if(DarkMoonItem.is(victim.getMainHandItem()))BaseDefenseDurability.attack(victim,victim.getMainHandItem()); // 기지방어: a block spends durability too
         }
     }
     @SubscribeEvent public static void projectile(net.minecraftforge.event.entity.EntityJoinLevelEvent event){

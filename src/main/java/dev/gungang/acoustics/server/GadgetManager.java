@@ -256,9 +256,14 @@ public final class GadgetManager {
     public static void changingSecondary(ServerPlayer p,Loadouts.Weapon weapon) {
         for(int i=0;i<p.getInventory().getContainerSize();i++) {
             var stack=p.getInventory().getItem(i);
-            if(SecondaryRuntime.secondary(stack)&&!weapon.id().equals(stack.getTag().getString("GunGangSecondaryId"))) {clearDeployables(p);return;}
+            if(SecondaryRuntime.secondary(stack)&&!weapon.id().equals(stack.getTag().getString("GunGangSecondaryId"))) {secondarySwitched(p);return;}
         }
     }
+    /**
+     * Another secondary replaces the current one: what it placed (turrets, mines, barriers, flags, traps) stays out;
+     * only a placement still being previewed is dropped. Death and the end of the game still clear everything.
+     */
+    public static void secondarySwitched(ServerPlayer p){cancel(p);}
     @SubscribeEvent public static void tick(TickEvent.PlayerTickEvent event) {
         if(event.phase!=TickEvent.Phase.END||!(event.player instanceof ServerPlayer p))return;
         var preview=PREVIEW.get(p.getUUID());if(preview!=null&&!validPreview(p,preview))cancel(p);

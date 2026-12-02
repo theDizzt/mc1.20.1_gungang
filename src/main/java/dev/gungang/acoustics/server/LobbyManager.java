@@ -1104,7 +1104,7 @@ public final class LobbyManager {
      */
     static void rotationLoadout(ServerPlayer p,Loadouts.Weapon primary,Loadouts.Weapon secondary){
         var e=PLAYERS.get(p.getUUID());if(e==null||activeMap==null)return;
-        if(!secondary.id().equals(e.secondary))GadgetManager.clearDeployables(p);
+        if(!secondary.id().equals(e.secondary))GadgetManager.secondarySwitched(p);
         e.primary=primary.id();e.secondary=secondary.id();
         if(!RESPAWNING.containsKey(p.getUUID())&&p.isAlive()&&!p.isSpectator()){
             if(p.isUsingItem())p.stopUsingItem();
@@ -1254,7 +1254,7 @@ public final class LobbyManager {
         if(weaponTaken(p.getUUID(),slot==0,id))throw new IllegalStateException("같은 팀에서 이미 선택한 무기입니다. 게임 옵션에서 중복을 허용할 수 있습니다.");
         if (phase.equals("LOBBY")) {
             var previous=FREE_SELECTION.get(p.getUUID());
-            if(slot==40&&previous!=null&&!id.equals(previous[1]))GadgetManager.clearDeployables(p);
+            if(slot==40&&previous!=null&&!id.equals(previous[1]))GadgetManager.secondarySwitched(p);
             grantFree(p,weapon,slot);
             giveSlot9(p);
             String[] choice=FREE_SELECTION.computeIfAbsent(p.getUUID(),ignored->new String[]{"",""});
@@ -1267,7 +1267,7 @@ public final class LobbyManager {
         boolean previousCommand=slot==40&&entry!=null&&catalog().secondary().stream().anyMatch(w->w.id().equals(entry.secondary)&&w.commandOnly());
         if (!found && !previousCommand && !RESPAWNING.containsKey(p.getUUID())) throw new IllegalStateException("기존 지급 무기를 인벤토리로 가져온 뒤 교체하세요.");
         // Respawn selection may have no old stack left to inspect.
-        if(slot==40&&entry!=null&&!id.equals(entry.secondary))GadgetManager.clearDeployables(p);
+        if(slot==40&&entry!=null&&!id.equals(entry.secondary))GadgetManager.secondarySwitched(p);
         grant(p, weapon, slot, false);
         giveSlot9(p);
         Entry e = PLAYERS.get(p.getUUID()); if (slot == 0) e.primary = id; else e.secondary = id;
