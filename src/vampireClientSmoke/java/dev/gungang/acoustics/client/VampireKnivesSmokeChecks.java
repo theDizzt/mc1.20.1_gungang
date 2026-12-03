@@ -73,6 +73,12 @@ public class VampireKnivesSmokeChecks {
                 case 100->server.execute(()->{var p=server.getPlayerList().getPlayer(id);if(p!=null)VampireKnives.orb(p);});
                 case 104->shot(mc,"orb-cast");
                 case 130->{shot(mc,"orb-drain");System.out.println("VAMPIRE_SMOKE during orb: player="+mc.player.getHealth()+" zombie="+(ZOMBIE==null?"none":ZOMBIE.getHealth()+" alive="+ZOMBIE.isAlive()+" removed="+ZOMBIE.getRemovalReason()+" at="+ZOMBIE.position()));}
+                case 120->server.execute(()->{var p=server.getPlayerList().getPlayer(id);if(p!=null){VampireKnives.fan(p,1,false);VampireKnives.fan(p,1,false);VampireKnives.fan(p,1,false);VampireKnives.fan(p,1,true);}});
+                case 125->{
+                    int level=VampireKnivesItem.fanLevel(mc.player.getMainHandItem());
+                    if(level!=0)throw new AssertionError("Fan: two wider (clamped at 5) then a key press should wrap to 1, got "+(level+1));
+                    shot(mc,"fan-narrowest");
+                }
                 case 131->server.execute(()->{var p=server.getPlayerList().getPlayer(id);if(p!=null){p.getMainHandItem().getOrCreateTag().putInt(VampireKnivesItem.AMMO,3);VampireKnives.reload(p);}});
                 case 137->shot(mc,"reload");
                 case 160->{mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);mc.options.hideGui=true;}

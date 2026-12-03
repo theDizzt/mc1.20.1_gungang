@@ -9,6 +9,8 @@ final class OrdnanceLoadouts {
             +"미사일은 천장을 뚫고 떨어지며 1발당 반경 4블록에 피해 32를 줍니다. 궤도폭격과 달리 엄폐물 뒤에 숨으면 폭발 피해를 받지 않습니다.\n"
             +"사용자 본인과 아군·적군 모두 피해를 받습니다. 최초 장착 시에도 210초 대기합니다 (랜덤 무기 모드 제외).";
     static final String BARRAGE_USAGE="사용 키로 지점 선택 시작. 우클릭 확정 / 좌클릭 취소. 확정한 포격은 취소할 수 없습니다.";
+    static final List<Loadouts.Stat> LIFE_MK2_STATS=List.of(new Loadouts.Stat("임시 체력","50"),new Loadouts.Stat("사망까지","5초"),
+            new Loadouts.Stat("처치 시 회복","체력 50"),new Loadouts.Stat("쿨타임","120초"));
     static final List<Loadouts.Stat> BARRAGE_STATS=List.of(new Loadouts.Stat("미사일 피해","32 (1발)"),new Loadouts.Stat("미사일 폭발 반경","4블록"),
             new Loadouts.Stat("포격 범위","반경 32블록"),new Loadouts.Stat("포격","3초 후 8초간 · 초당 3발 · 총 24발"),new Loadouts.Stat("지정 사거리","64블록"));
     private static final String ARROW_USAGE="왼손 아이템 우클릭 후 복귀 매크로 키(기본 H)로 투척합니다. 주손에 든 경우 우클릭으로 던질 수 있습니다.";
@@ -38,6 +40,9 @@ final class OrdnanceLoadouts {
                 new Loadouts.Weapon("92","{id:'gungang:life_support',Count:1b}","생명 유지 장치",
                         "치명상 시 자동 발동: 노란 추가 체력 30이 0.1초마다 1씩 감소합니다. 2.9초를 버티면 체력 1로 생존하며, 그 전에 회복하면 회복한 체력을 유지합니다. 활성화 중 몸이 팀 색상으로 빛납니다.",null,
                         "보조 손에 장착하면 자동 발동합니다. 쿨타임 120초.","지원·방어",100d,100d,120d),
+                new Loadouts.Weapon("83","{id:'gungang:life_support_mk2',Count:1b}","생명 유지 장치 Mk. II",
+                        "치명상을 입으면 자동으로 발동합니다.\n실제 체력이 0이 되는 대신 노란 임시 체력 50을 받지만, 임시 체력은 5초에 걸쳐 모두 줄어들어 사망에 이릅니다.\n5초 안에 적을 처치하면 사망이 취소되고 체력 50을 회복합니다. 발동 중에는 몸이 팀 색으로 빛납니다.",null,
+                        "보조 손에 장착하면 치명상 시 자동 발동합니다. 쿨타임 120초.","지원·방어",100d,100d,120d,"",false,"",LIFE_MK2_STATS,null,null,"Life Support Mk. II"),
                 new Loadouts.Weapon("93","{id:'gungang:jetpack',Count:1b}","제트팩",
                         "3초간 중력 없이 바라보는 수평 방향으로 비행. 잔류 불꽃은 다른 플레이어에게 화상 3초를 주고 비행 종료 1초 후 사라집니다. 아군·적 충돌 시 피해 25와 넉백 후 정지. 이동 중 회복·무기 사용 불가.",null,
                         "보조무기 사용 키로 발동합니다. 비행 종료 시 원래 중력 상태로 돌아갑니다.","이동",100d,100d,24d),

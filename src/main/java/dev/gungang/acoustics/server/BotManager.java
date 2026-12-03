@@ -396,6 +396,8 @@ public final class BotManager {
         }catch(ClassNotFoundException absent){/* TaCZ is optional. */}
         catch(ReflectiveOperationException incompatible){LogUtils.getLogger().warn("[GunGang] Bot hearing: TaCZ fire event unavailable",incompatible);}
     }
+    /** A bot's kill while its 83 Mk. II runs saves it (see {@link SurvivalGadgets#kill} for players). */
+    static boolean mk2Kill(Entity killer){var a=agent(killer);return a!=null&&a.gadgets.mk2Kill(a.bot);}
     @SubscribeEvent(priority=EventPriority.HIGHEST) public static void lethal(net.minecraftforge.event.entity.living.LivingDeathEvent event){
         var a=agent(event.getEntity());
         if(a!=null&&a.gadgets.lifeSupport(a.bot,event.getSource()))event.setCanceled(true);

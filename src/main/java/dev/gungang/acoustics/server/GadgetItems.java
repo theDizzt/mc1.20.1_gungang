@@ -29,6 +29,7 @@ public final class GadgetItems {
     public static final RegistryObject<EntityType<ArrowFragmentEntity>> ARROW_FRAGMENT=ENTITIES.register("arrow_fragment",()->EntityType.Builder.<ArrowFragmentEntity>of(ArrowFragmentEntity::new,MobCategory.MISC).sized(.25f,.25f).clientTrackingRange(8).updateInterval(1).build("gungang_acoustics:arrow_fragment"));
     public static final RegistryObject<Item> ORBITAL_STRIKE=ITEMS.register("orbital_strike",()->new GadgetItem("orbital_strike"));
     public static final RegistryObject<Item> LIFE_SUPPORT=ITEMS.register("life_support",()->new GadgetItem("life_support"));
+    public static final RegistryObject<Item> LIFE_SUPPORT_MK2=ITEMS.register("life_support_mk2",()->new GadgetItem("life_support_mk2"));
     public static final RegistryObject<Item> BEAR_TRAP=ITEMS.register("bear_trap",()->new GadgetItem("bear_trap"));
     public static final RegistryObject<Item> TURRET=ITEMS.register("turret",()->new GadgetItem("turret"));
     public static final RegistryObject<EntityType<TurretEntity>> TURRET_ENTITY=ENTITIES.register("turret",()->EntityType.Builder.<TurretEntity>of(TurretEntity::new,MobCategory.MISC).sized(2,2).clientTrackingRange(12).updateInterval(1).build("gungang_acoustics:turret"));

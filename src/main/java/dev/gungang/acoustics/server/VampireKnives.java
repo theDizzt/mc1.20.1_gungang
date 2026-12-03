@@ -67,7 +67,7 @@ public final class VampireKnives {
         tag.putInt(VampireKnivesItem.THROWS,tag.getInt(VampireKnivesItem.THROWS)+1);
         for(int i=0;i<count;i++){
             // Fanned evenly across the aim, the middle knife (or pair) straight ahead.
-            float yaw=(float)((i-(count-1)/2.0)*c.fanAngle());
+            float yaw=(float)((i-(count-1)/2.0)*VampireKnivesItem.fanAngle(c,VampireKnivesItem.fanLevel(stack)));
             launch(p,Vec3.directionFromRotation(p.getXRot(),p.getYRot()+yaw));
         }
         p.level().playSound(null,p.blockPosition(),SoundEvents.PLAYER_ATTACK_SWEEP,SoundSource.PLAYERS,.55f,1.7f);
@@ -84,6 +84,19 @@ public final class VampireKnives {
         knife.configure(c.knifeDamage(),c.knifeLifesteal(),ExtraGadgetConfig.ticks(c.flightSeconds()));
         knife.shoot(direction.x,direction.y,direction.z,(float)c.projectileSpeed(),(float)c.spreadDegrees());
         p.level().addFreshEntity(knife);
+    }
+    /**
+     * Picks the fan width: {@code step} levels narrower (negative) or wider, held at the ends (mouse wheel), or with
+     * {@code wrap} one level wider and back to the narrowest after the widest (fire select key).
+     */
+    public static void fan(Player p,int step,boolean wrap){
+        var stack=p.getMainHandItem();
+        if(p.level().isClientSide||!VampireKnivesItem.is(stack)||p.isSpectator())return;
+        int level=VampireKnivesItem.fanLevel(stack),next=wrap?Math.floorMod(level+step,VampireKnivesItem.FAN_LEVELS):Math.max(0,Math.min(VampireKnivesItem.FAN_LEVELS-1,level+step));
+        if(next==level)return;
+        stack.getOrCreateTag().putInt(VampireKnivesItem.FAN,next);
+        p.level().playSound(null,p.blockPosition(),SoundEvents.UI_BUTTON_CLICK.value(),SoundSource.PLAYERS,.4f,1.3f+.15f*next);
+        p.inventoryMenu.broadcastChanges();
     }
     /** Starts a reload when the magazine is not full (TaCZ reload key, or an empty magazine). */
     public static void reload(Player p){

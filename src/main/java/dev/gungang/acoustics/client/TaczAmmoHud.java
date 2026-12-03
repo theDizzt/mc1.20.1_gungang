@@ -272,7 +272,10 @@ public final class TaczAmmoHud {
         float scale=(float)(2.0/mc.getWindow().getGuiScale());g.pose().pushPose();g.pose().scale(scale,scale,1);
         var colors=dev.gungang.acoustics.server.EffectColors.client(mc.player.getUUID(),dev.gungang.acoustics.server.VampireKnives.KNIFE_COLORS);
         int crimson=0xFF000000|colors[0];
-        knifeFan(g,l.iconX()+48,l.iconY()+14,alert?0xB3FF4D4D:(0xB3000000|colors[0]));
+        int fan=dev.gungang.acoustics.server.VampireKnivesItem.fanLevel(stack),levels=dev.gungang.acoustics.server.VampireKnivesItem.FAN_LEVELS;
+        knifeFan(g,l.iconX()+48,l.iconY()+14,alert?0xB3FF4D4D:(0xB3000000|colors[0]),8+5*fan);
+        // The picked fan width: five pips under the icon, lit up to the level.
+        for(int i=0;i<levels;i++){int px=l.iconX()+48-(levels*4-1)/2+i*4;g.fill(px,l.iconY()+20,px+3,l.iconY()+22,i<=fan?crimson:0x803A3B32);}
         float ratio;
         if(reloading){
             float left=Math.max(0,end-(now+partial));
@@ -302,9 +305,9 @@ public final class TaczAmmoHud {
         g.pose().popPose();
     }
     /** Five thin knives fanned up from one grip at (cx, cy). */
-    private static void knifeFan(GuiGraphics g,int cx,int cy,int color){
+    private static void knifeFan(GuiGraphics g,int cx,int cy,int color,double spread){
         for(int k=-2;k<=2;k++){
-            double angle=Math.toRadians(k*18);double dx=Math.sin(angle),dy=-Math.cos(angle);
+            double angle=Math.toRadians(k*spread);double dx=Math.sin(angle),dy=-Math.cos(angle);
             for(int i=2;i<=12;i++){int px=cx+(int)Math.round(dx*i),py=cy+(int)Math.round(dy*i);int half=i<9?1:0;g.fill(px-half,py,px+half+1,py+1,color);}
         }
         g.fill(cx-2,cy,cx+3,cy+4,color);

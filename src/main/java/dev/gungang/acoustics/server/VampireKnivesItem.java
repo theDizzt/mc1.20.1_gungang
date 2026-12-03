@@ -26,7 +26,9 @@ import software.bernie.geckolib.util.GeckoLibUtil;
  */
 public final class VampireKnivesItem extends Item implements GeoItem {
     public static final String AMMO="VampireAmmo",CAPACITY="VampireCapacity",RELOAD_END="VampireReloadEnd",RELOAD_TICKS="VampireReloadTicks",
-            ORB_READY="VampireOrbReady",ORB_TOTAL="VampireOrbTotal",INTERVAL="VampireInterval",THROWS="VampireThrows",ORBS="VampireOrbs",ORB_COST="VampireOrbCost",GLOW="VampireGlow",GLOW2="VampireGlow2";
+            ORB_READY="VampireOrbReady",ORB_TOTAL="VampireOrbTotal",INTERVAL="VampireInterval",THROWS="VampireThrows",ORBS="VampireOrbs",ORB_COST="VampireOrbCost",GLOW="VampireGlow",GLOW2="VampireGlow2",FAN="VampireFan";
+    /** Fan widths the holder picks from (fire select key, mouse wheel); {@link #FAN_DEFAULT} is the configured fanAngle. */
+    public static final int FAN_LEVELS=5,FAN_DEFAULT=2;
     public static final String CONTROLLER="main";
     /** Length of the reload animation as authored (seconds); it is sped up or slowed to the configured reload time. */
     public static final double RELOAD_ANIMATION_SECONDS=1.5;
@@ -59,6 +61,15 @@ public final class VampireKnivesItem extends Item implements GeoItem {
     public static int[] glow(ItemStack stack){
         if(!stack.hasTag()||!stack.getTag().contains(GLOW))return EffectColors.server(null,VampireKnives.KNIFE_COLORS);
         return new int[]{stack.getTag().getInt(GLOW)&0xFFFFFF,stack.getTag().contains(GLOW2)?stack.getTag().getInt(GLOW2):-1};
+    }
+    /** The fan width picked, 0 (narrowest) to {@link #FAN_LEVELS}-1 (widest). */
+    public static int fanLevel(ItemStack stack){
+        return stack.hasTag()&&stack.getTag().contains(FAN)?Math.max(0,Math.min(FAN_LEVELS-1,stack.getTag().getInt(FAN))):FAN_DEFAULT;
+    }
+    /** Degrees between neighbouring knives at a fan level: narrowest, halfway, fanAngle, halfway, widest. */
+    static double fanAngle(ExtraGadgetConfig.VampireKnives c,int level){
+        double low=c.fanAngleNarrowest(),mid=c.fanAngle(),high=c.fanAngleWidest();
+        return switch(level){case 0->low;case 1->(low+mid)/2;case 3->(mid+high)/2;case 4->high;default->mid;};
     }
     static int interval(ExtraGadgetConfig.VampireKnives c){return Math.max(1,(int)Math.round(c.attackIntervalSeconds()*20));}
 

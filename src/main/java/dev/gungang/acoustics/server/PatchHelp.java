@@ -43,7 +43,15 @@ public final class PatchHelp {
         item("vampire_knives","reloadSeconds","용도: 재장전 시간(초). 다른 무기로 바꾸면 취소됩니다. 재장전 모션(GeckoLib)도 이 시간에 맞춰 재생됩니다.");
         item("vampire_knives","attackIntervalSeconds","용도: 좌클릭 투척 간격(초). 누르고 있으면 이 간격으로 계속 던집니다.\n산출식: 초당 투척 = 1 / 간격");
         item("vampire_knives","knivesPerThrow","용도: 좌클릭 한 번에 방사형으로 던지는 칼날 수.");
-        item("vampire_knives","fanAngle","용도: 이웃한 칼날 사이의 수평 각도(°). 전체 부채꼴 폭 = 간격 × (칼날 수 - 1).");
+        item("life_support_mk2","temporaryHealth","용도: 치명상 때 받는 노란 임시 체력. 실제 체력은 0이 되고, 이 임시 체력이 다 떨어지면 사망합니다.");
+        item("life_support_mk2","durationSeconds","용도: 임시 체력이 0까지 줄어드는 시간(초). 이 안에 적을 처치하지 못하면 사망합니다.\n산출식: 간격마다 감소량 = 임시 체력 × 간격 ÷ 시간");
+        item("life_support_mk2","drainIntervalSeconds","용도: 임시 체력이 줄어드는 간격(초). 짧을수록 부드럽게 줄어듭니다.");
+        item("life_support_mk2","killHeal","용도: 발동 중 적 플레이어·봇을 처치했을 때 회복하는 실제 체력. 사망 카운트다운이 멈춥니다.");
+        item("life_support_mk2","keepTemporaryHealthOnKill","용도: 켜면 처치 시 남아 있던 임시 체력을 그대로 유지합니다(더 줄지 않음). 끄면 사라집니다.");
+        item("life_support_mk2","cooldownSeconds","용도: 발동 후 다시 발동할 수 있을 때까지의 시간(초).");
+        item("vampire_knives","fanAngle","용도: 이웃한 칼날 사이의 수평 각도(°)로, 5단계 중 처음 쥐었을 때의 가운데(3단계) 값입니다. 전체 부채꼴 폭 = 간격 × (칼날 수 - 1).\n조정관 변경 키(TaCZ)는 1→5단계를 순환하고, 마우스 휠은 한 단계씩 좁히거나(위) 넓힙니다(아래).");
+        item("vampire_knives","fanAngleNarrowest","용도: 가장 좁은 1단계의 칼날 간격(°). 2단계는 이 값과 기본(3단계)의 중간입니다.");
+        item("vampire_knives","fanAngleWidest","용도: 가장 넓은 5단계의 칼날 간격(°). 4단계는 기본(3단계)과 이 값의 중간입니다.");
         item("vampire_knives","knifeDamage","용도: 칼날 1개가 적에게 맞았을 때의 피해. 칼날마다 따로 들어가므로 근거리에서 전부 맞으면 피해 × 칼날 수.");
         item("vampire_knives","knifeLifesteal","용도: 칼날 1개가 피해를 줬을 때 사용자가 회복하는 체력. 피격자와 사용자 사이에 검붉은 흡혈 광선이 이어집니다.");
         item("vampire_knives","projectileSpeed","용도: 칼날 비행 속도(블록/틱, 20틱 = 1초).\n산출식: 사거리 ≈ 속도 × 20 × 비행 시간");

@@ -33,6 +33,7 @@ public final class SecondaryRuntime {
             tag.putInt("GunGangCooldownTicks",ExtraGadgetConfig.ticks(ExtraGadgetConfig.handAxe.cooldownSeconds()));
             HandAxeItem.configurePreview(stack);
         }
+        if(CombatGadgets.is(stack,"life_support_mk2"))tag.putInt("GunGangCooldownTicks",ExtraGadgetConfig.ticks(ExtraGadgetConfig.lifeMk2.cooldownSeconds()));
         if(CombatGadgets.is(stack,"life_support"))tag.putInt("GunGangCooldownTicks",ExtraGadgetConfig.ticks(ExtraGadgetConfig.life.cooldownSeconds()));
         if(CombatGadgets.is(stack,"jetpack")) {
             tag.putInt("GunGangCooldownTicks",ExtraGadgetConfig.ticks(ExtraGadgetConfig.jet.cooldownSeconds()));

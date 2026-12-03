@@ -390,6 +390,7 @@ public final class LobbyManager {
         if(action.action().equals("vampireThrow")){VampireKnives.attack(sender);return;}
         if(action.action().equals("vampireOrb")){VampireKnives.orb(sender);return;}
         if(action.action().equals("vampireReload")){VampireKnives.reload(sender);return;}
+        if(action.action().equals("vampireFan")){VampireKnives.fan(sender,action.value().equals("-1")?-1:1,action.value().isEmpty());return;}
         if(action.action().equals("shurikenMode")){ShurikenItem.cycleMode(sender,action.value().equals("-1"));return;}
         if(action.action().equals("shurikenReload")){ShurikenItem.reload(sender);return;}
         if(action.action().equals("shurikenJump")){ShurikenItem.doubleJump(sender);return;}
