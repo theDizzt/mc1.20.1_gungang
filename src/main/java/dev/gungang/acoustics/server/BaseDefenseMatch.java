@@ -360,6 +360,14 @@ public final class BaseDefenseMatch {
     static void healCredit(net.minecraft.world.entity.Entity healer,net.minecraft.world.entity.LivingEntity target,float amount){
         var m=MatchManager.baseDefense();if(m!=null&&healer!=null)m.healedBy(healer.getUUID(),target,amount);
     }
+    /**
+     * Health a weapon drained into its own wielder (38 vampire knives' lifesteal): counts toward the wielder's healing,
+     * unlike other self-heals (potions), which {@link #healedBy} leaves out.
+     */
+    static void lifestealCredit(net.minecraft.world.entity.LivingEntity wielder,float amount){
+        var m=MatchManager.baseDefense();
+        if(m!=null&&amount>0&&m.members.contains(wielder.getUUID())&&m.member(wielder))m.count(wielder.getUUID(),"healMilli",Math.round(amount*1000));
+    }
     static void healCredit(UUID healer,net.minecraft.world.entity.LivingEntity target,float amount){
         var m=MatchManager.baseDefense();if(m!=null)m.healedBy(healer,target,amount);
     }

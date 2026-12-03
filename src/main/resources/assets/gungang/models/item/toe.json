@@ -2,7 +2,8 @@
   "loader": "forge:obj",
   "model": "gungang:models/toe.obj",
   "automatic_culling": false,
-  "flip_v": true,
+  "flip_v": false,
+  "emissive_ambient": true,
   "render_type": "minecraft:cutout",
   "textures": {
     "particle": "gungang:item/toe"
@@ -11,13 +12,18 @@
     "gui": {
       "rotation": [
         25,
-        -35,
+        55,
+        0
+      ],
+      "translation": [
+        0,
+        1,
         0
       ],
       "scale": [
-        2.2,
-        2.2,
-        2.2
+        2,
+        2,
+        2
       ]
     },
     "ground": {

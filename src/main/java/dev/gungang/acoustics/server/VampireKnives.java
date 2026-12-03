@@ -177,7 +177,7 @@ public final class VampireKnives {
         if(heal>0&&caster.isAlive()&&caster.getHealth()<caster.getMaxHealth()){
             float before=caster.getHealth();caster.heal((float)heal);
             float healed=caster.getHealth()-before;
-            if(healed>0){HealCue.mark(caster,HealCue.GHOST_TICKS);MatchManager.heal(caster.getUUID(),caster,healed,false);}
+            if(healed>0){HealCue.mark(caster,HealCue.GHOST_TICKS);MatchManager.heal(caster.getUUID(),caster,healed,false);BaseDefenseMatch.lifestealCredit(caster,healed);}
         }
         level.playSound(null,victim.getX(),victim.getY()+victim.getBbHeight()/2,victim.getZ(),SoundEvents.SOUL_ESCAPE,SoundSource.PLAYERS,1.4f,knife?1.3f:.8f);
         if(caster instanceof ServerPlayer player){
