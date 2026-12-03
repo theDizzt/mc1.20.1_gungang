@@ -63,6 +63,7 @@ public final class UtilityHud {
         CombatGadgets.Gauge turretAmmo=null,flagHealth=null;
         for(var gauge:state.gauges())if(gauge.kind().equals("turret_ammo"))turretAmmo=gauge;
         for(var gauge:state.gauges()) {
+            if(gauge.kind().equals("defense_armor"))continue; // Shown as blue bonus health on the main health bar.
             if(gauge.kind().equals("command_flag_range")){flagRange=" · "+HudHealth.number(gauge.remaining())+Lang.tr("블럭");continue;}
             // Each flag: its survival time first (purple bar), then its health above it.
             if(gauge.kind().equals("command_flag_health")){flagHealth=gauge;continue;}
@@ -74,6 +75,17 @@ public final class UtilityHud {
                 continue;
             }
             if(gauge.kind().equals("m95_observed")||gauge.kind().startsWith("status_"))continue;
+            // 냉기: the body's own % (or its 빙결 countdown), and the % of whoever this player chilled last.
+            if(gauge.kind().equals("cryo_frozen")){
+                float remaining=Math.max(0,gauge.remaining()-(mc.level.getGameTime()-received+partial));
+                AuxBar.draw(g,center,y,width,height,AuxBar.Kind.COLD,remaining,gauge.maximum(),AuxBar.seconds(remaining),Lang.tr("빙결"),partial);
+                y-=height+4;continue;
+            }
+            if(gauge.kind().equals("cryo_cold")||gauge.kind().equals("cryo_target")){
+                AuxBar.draw(g,center,y,width,height,AuxBar.Kind.COLD,gauge.remaining(),100,Math.round(gauge.remaining())+"%",
+                        gauge.kind().equals("cryo_cold")?Lang.tr("냉기"):Lang.tr("대상 냉기"),partial);
+                y-=height+4;continue;
+            }
             if(gauge.kind().equals("m95_scope")){
                 float remaining=Math.max(0,gauge.remaining()-(mc.level.getGameTime()-received+partial));
                 AuxBar.draw(g,center,y,width,height,AuxBar.Kind.COOLDOWN,gauge.maximum()-remaining,gauge.maximum(),
@@ -96,9 +108,9 @@ public final class UtilityHud {
                 continue;
             }
             float remaining=gauge.remaining();if(gauge.timed())remaining-=Math.max(0,mc.level.getGameTime()-received+partial);
-            if(remaining<=0)continue;
+            if(remaining<=0&&!gauge.kind().startsWith("defense_"))continue;
             if(gauge.kind().equals("shield")&&!CombatGadgets.holdingShield(mc.player))continue;
-            String name=switch(gauge.kind()){case "bomb_plant"->Lang.tr("폭탄 설치");case "bomb_defuse"->Lang.tr("폭탄 해체");case "shield"->Lang.tr("방패");case "infrared_scanner"->Lang.tr("스캐너");case "jetpack"->Lang.tr("제트팩");case "bear_trap_recall"->Lang.tr("베어트랩 회수");case "bear_trap_root"->Lang.tr("베어트랩 속박");default->Lang.tr("아드레날린");};
+            String name=switch(gauge.kind()){case "defense_armor"->"방탄복";case "defense_fuel"->"제트팩 연료";case "defense_stock"->"보조무기 보유량";case "bomb_plant"->Lang.tr("폭탄 설치");case "bomb_defuse"->Lang.tr("폭탄 해체");case "shield"->Lang.tr("방패");case "infrared_scanner"->Lang.tr("스캐너");case "jetpack"->Lang.tr("제트팩");case "bear_trap_recall"->Lang.tr("베어트랩 회수");case "bear_trap_root"->Lang.tr("베어트랩 속박");default->Lang.tr("아드레날린");};
             var kind=gauge.timed()?AuxBar.Kind.COOLDOWN:gauge.kind().equals("shield")?AuxBar.Kind.HEALTH:AuxBar.Kind.OTHER;
             String value=gauge.timed()?AuxBar.seconds(remaining):AuxBar.ratio(remaining,gauge.maximum());
             AuxBar.draw(g,center,y,width,height,kind,remaining,gauge.maximum(),value,name,partial);

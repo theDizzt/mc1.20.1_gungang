@@ -34,7 +34,7 @@ public final class DeployableEntity extends LivingEntity {
         entityData.set(SHOW_HEALTH,GadgetConfig.mine.showHealthBar());
         String team=player.getTeam()==null?"":player.getTeam().getName();entityData.set(TEAM,team);
         entityData.set(TEAM_COLOR,team.equals("Red")?LobbyManager.options().color("ALPHA"):team.equals("Blue")?LobbyManager.options().color("BRAVO"):0xFFFFFFFF);
-        getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(wall?GadgetConfig.barrier.health():20);setHealth(getMaxHealth());
+        getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(wall?GadgetConfig.barrier.health()*(BaseDefenseSupplies.active(player.getUUID())?BaseDefenseMatch.materialFactor():1):20);setHealth(getMaxHealth());
         setBoundingBox(makeBoundingBox());
         if(!level().isClientSide)DeployableLedger.get(level().getServer()).add(this);
     }

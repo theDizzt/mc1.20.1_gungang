@@ -1,0 +1,14 @@
+{
+  "id": "36",
+  "category": "산탄총",
+  "itemNbt": "{Count:1b,id:\"tacz:modern_kinetic_gun\",tag:{GunCurrentAmmoCount:421258221,GunFireMode:\"AUTO\",GunId:\"zeta:las13\",HasBulletInBarrel:1b,HeatAmount:218.0f,OverHeated:0b}}",
+  "name": "LAS-16, Trident",
+  "nameEn": "LAS-16, Trident",
+  "releaseDate": "2026-12-19",
+  "maxHealth": 85,
+  "movementSpeed": 100,
+  "description": "24블록 이내 탄환 직격 시 거리별 감소 없이 5 피해를 주고 신경독에 감염시킵니다. 신경독은 1초마다 1, 2, 3…으로 피해가 계속 증가하며 자연 치유되지 않습니다. 재피격으로 증가 단계가 초기화되지 않습니다.\n제세동기·회복약·생명력 팩으로 신경독을 해제할 수 있으며 지휘 깃발로는 해제되지 않습니다. 감염 상태는 체력바에 형광 파란색으로 표시됩니다.",
+  "usage": "좌클릭: 발사 · 우클릭: 조준\n아쿠아 광선과 탄환을 1·3인칭에서 표시합니다. /gungang modify ui에서 피해·신경독·광선 설정을 조정할 수 있습니다.",
+  "specs": {"damage":"직격 5 + 신경독","accuracy":"산탄","stability":"광선","range":"24블록 · 거리별 피해 감소 없음","fireRate":"자동"},
+  "stats": [{"name":"신경독","value":"1초마다 1, 2, 3… 피해 증가 · 자연 해제 없음"},{"name":"치료","value":"제세동기 / 회복약 / 생명력 팩"},{"name":"광선","value":"아쿠아 · 1인칭/3인칭 표시"}]
+}

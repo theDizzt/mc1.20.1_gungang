@@ -1,0 +1,210 @@
+{
+  "version": 3,
+  "name": "rapier_thrust",
+  "author": "gungang",
+  "description": "Rapier straight thrust: cock back, lunge with the front leg, hold, recover to guard. Authored right-handed (mirrored for left-handed players). Ticks are 0-100 = attack progress, not time: playback is driven by the real attack so it always lines up with the hit. Leg pitch and torso pitch are added on top of walking/crouching; tick 0/100 is the guard stance held while the rapier is in hand.",
+  "emote": {
+    "beginTick": 0,
+    "endTick": 100,
+    "stopTick": 101,
+    "isLoop": false,
+    "returnTick": 0,
+    "nsfw": false,
+    "degrees": true,
+    "easeBeforeKeyframe": true,
+    "moves": [
+      {
+        "tick": 0,
+        "easing": "easeInOutSine",
+        "rightArm": {
+          "pitch": -46.98,
+          "yaw": -10.31,
+          "roll": -5.73
+        },
+        "leftArm": {
+          "pitch": 11.46,
+          "yaw": -18.33,
+          "roll": -12.61
+        },
+        "torso": {
+          "pitch": 1.43,
+          "yaw": -10.31
+        },
+        "rightLeg": {
+          "pitch": 0.0
+        },
+        "leftLeg": {
+          "pitch": 0.0
+        }
+      },
+      {
+        "tick": 15,
+        "easing": "easeOutQuart",
+        "rightArm": {
+          "pitch": -41.25,
+          "yaw": 8.02,
+          "roll": -9.17
+        },
+        "leftArm": {
+          "pitch": 11.46,
+          "yaw": -18.33,
+          "roll": -12.61
+        },
+        "torso": {
+          "pitch": -2.29,
+          "yaw": -17.19
+        },
+        "rightLeg": {
+          "pitch": 3.44
+        },
+        "leftLeg": {
+          "pitch": 10.31
+        }
+      },
+      {
+        "tick": 30,
+        "easing": "easeInQuad",
+        "rightArm": {
+          "pitch": -89.95,
+          "yaw": -2.86,
+          "roll": 0.0
+        },
+        "leftArm": {
+          "pitch": 3.72,
+          "yaw": -18.33,
+          "roll": -22.92
+        },
+        "torso": {
+          "pitch": 11.46,
+          "yaw": 17.19
+        },
+        "rightLeg": {
+          "pitch": -35.52
+        },
+        "leftLeg": {
+          "pitch": 27.5
+        }
+      },
+      {
+        "tick": 36,
+        "easing": "easeOutQuart",
+        "rightArm": {
+          "pitch": -89.95,
+          "yaw": 0.0,
+          "roll": 0.0
+        },
+        "leftArm": {
+          "pitch": 3.72,
+          "yaw": -18.33,
+          "roll": -22.92
+        },
+        "torso": {
+          "pitch": 6.88,
+          "yaw": 9.17
+        },
+        "rightLeg": {
+          "pitch": -31.51
+        },
+        "leftLeg": {
+          "pitch": 24.06
+        }
+      },
+      {
+        "tick": 46,
+        "easing": "easeInOutSine",
+        "rightArm": {
+          "pitch": -89.95,
+          "yaw": 0.0,
+          "roll": 0.0
+        },
+        "leftArm": {
+          "pitch": 3.72,
+          "yaw": -18.33,
+          "roll": -22.92
+        },
+        "torso": {
+          "pitch": 6.88,
+          "yaw": 9.17
+        },
+        "rightLeg": {
+          "pitch": -31.51
+        },
+        "leftLeg": {
+          "pitch": 24.06
+        }
+      },
+      {
+        "tick": 72,
+        "easing": "easeOutQuart",
+        "rightArm": {
+          "pitch": -58.44,
+          "yaw": -4.58,
+          "roll": -1.15
+        },
+        "leftArm": {
+          "pitch": 9.4,
+          "yaw": -18.33,
+          "roll": -15.36
+        },
+        "torso": {
+          "pitch": 2.86,
+          "yaw": -4.58
+        },
+        "rightLeg": {
+          "pitch": -16.04
+        },
+        "leftLeg": {
+          "pitch": 13.75
+        }
+      },
+      {
+        "tick": 88,
+        "easing": "easeInOutSine",
+        "rightArm": {
+          "pitch": -44.69,
+          "yaw": -12.61,
+          "roll": -6.88
+        },
+        "leftArm": {
+          "pitch": 11.46,
+          "yaw": -18.33,
+          "roll": -12.61
+        },
+        "torso": {
+          "pitch": 1.15,
+          "yaw": -12.03
+        },
+        "rightLeg": {
+          "pitch": -4.58
+        },
+        "leftLeg": {
+          "pitch": 4.58
+        }
+      },
+      {
+        "tick": 100,
+        "easing": "easeInOutSine",
+        "rightArm": {
+          "pitch": -46.98,
+          "yaw": -10.31,
+          "roll": -5.73
+        },
+        "leftArm": {
+          "pitch": 11.46,
+          "yaw": -18.33,
+          "roll": -12.61
+        },
+        "torso": {
+          "pitch": 1.43,
+          "yaw": -10.31
+        },
+        "rightLeg": {
+          "pitch": 0.0
+        },
+        "leftLeg": {
+          "pitch": 0.0
+        }
+      }
+    ]
+  }
+}

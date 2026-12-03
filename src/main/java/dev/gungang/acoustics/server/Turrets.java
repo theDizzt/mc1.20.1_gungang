@@ -32,7 +32,7 @@ public final class Turrets {
      * A deployed turret's bullet. The owner is only credited: the turret keeps firing while its owner is dead, spectating
      * the respawn camera, protected or in a safe zone, so those owner states must not cancel its hits.
      */
-    public static boolean shot(net.minecraft.world.damagesource.DamageSource source){return source.getDirectEntity() instanceof TurretEntity;}
+    public static boolean shot(net.minecraft.world.damagesource.DamageSource source){return source.getDirectEntity() instanceof TurretEntity||source.getDirectEntity() instanceof BaseDefenseFacility f&&f.kind()==BaseDefenseFacility.Kind.TURRET;}
     private static final Map<UUID,TurretEntity> OWNED=new HashMap<>();
     static void load(Map<String,com.google.gson.JsonObject> overrides,boolean apply)throws java.io.IOException {
         var c=GadgetConfig.read("turret",Config.class,new Config(7,24,120,200,120,4,20,3,5),overrides,apply);
@@ -85,13 +85,15 @@ public final class Turrets {
         return level.noCollision(clear)&&level.getEntities(p,clear,e->!e.isSpectator()).isEmpty()&&!clear.intersects(p.getBoundingBox());
     }
     public static TurretEntity owned(UUID owner) {
-        var turret=OWNED.get(owner);return turret!=null&&!turret.isRemoved()?turret:null;
+        return OWNED.values().stream().filter(t->owner.equals(t.owner())&&!t.isRemoved()).findFirst().orElse(null);
     }
     static boolean claim(TurretEntity turret) {
-        if(owned(turret.owner())!=null)return false;
-        OWNED.put(turret.owner(),turret);return true;
+        if(!BaseDefenseSupplies.active(turret.owner())&&owned(turret.owner())!=null)return false;
+        if(BaseDefenseSupplies.active(turret.owner())&&OWNED.values().stream().filter(t->!t.isRemoved()&&BaseDefenseSupplies.active(t.owner())).count()>=4)return false;
+        OWNED.put(turret.getUUID(),turret);return true;
     }
-    static void removed(TurretEntity turret) {OWNED.remove(turret.owner(),turret);}
+    static boolean registered(TurretEntity turret){return OWNED.get(turret.getUUID())==turret;}
+    static void removed(TurretEntity turret) {OWNED.remove(turret.getUUID(),turret);}
     public static double distanceSquared(Player p,TurretEntity turret) {
         var box=turret.getBoundingBox();var point=p.position();
         double x=Math.max(box.minX,Math.min(box.maxX,point.x)),y=Math.max(box.minY,Math.min(box.maxY,point.y)),z=Math.max(box.minZ,Math.min(box.maxZ,point.z));
@@ -106,18 +108,19 @@ public final class Turrets {
     }
     public static boolean canInteract(Player p,TurretEntity turret) {
         if(p==null||turret==null||p.level()!=turret.level()||!p.isAlive()||p.isSpectator()||!turret.isAlive()
-                ||!p.getUUID().equals(turret.owner())||LobbyManager.respawning(p.getUUID())
+                ||!(p.getUUID().equals(turret.owner())||turret.defense()&&alliedService(p,turret))||LobbyManager.respawning(p.getUUID())
                 ||FreeForAllMatch.blocked(p)||SurvivalGadgets.jetting(p)||GadgetManager.placing(p)
                 ||distanceSquared(p,turret)>turret.reloadRange()*turret.reloadRange())return false;
         return p.level().clip(new ClipContext(p.getEyePosition(),turret.position().add(0,1,0),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p)).getType()==HitResult.Type.MISS;
     }
+    private static boolean alliedService(Player p,TurretEntity turret){return p.level().isClientSide?p.getTeam()!=null&&p.getTeam().getName().equals(turret.teamName()):BaseDefenseSupplies.of(p)!=null;}
     public static void key(ServerPlayer p,String action) {
-        var turret=owned(p.getUUID());if(turret==null)return;
+        var turret=BaseDefenseSupplies.of(p)==null?owned(p.getUUID()):p.level().getEntitiesOfClass(TurretEntity.class,p.getBoundingBox().inflate(10),t->canInteract(p,t)).stream().min(Comparator.comparingDouble(p::distanceToSqr)).orElse(null);if(turret==null)return;
         if(action.equals("up"))turret.stopReload();
-        else if((action.equals("down")||action.equals("hold"))&&p.containerMenu==p.inventoryMenu&&canReload(p,turret))turret.keepReloading();
-        else if((action.equals("repair_down")||action.equals("repair_hold"))&&p.containerMenu==p.inventoryMenu&&canRepair(p,turret))turret.keepRepairing();
+        else if((action.equals("down")||action.equals("hold"))&&p.containerMenu==p.inventoryMenu&&canReload(p,turret))turret.keepReloading(p);
+        else if((action.equals("repair_down")||action.equals("repair_hold"))&&p.containerMenu==p.inventoryMenu&&canRepair(p,turret))turret.keepRepairing(p);
     }
-    static void clear(MinecraftServer server,UUID owner) {var turret=owned(owner);if(turret!=null)turret.discard();OWNED.remove(owner);}
+    static void clear(MinecraftServer server,UUID owner) {for(var turret:List.copyOf(OWNED.values()))if(owner.equals(turret.owner()))turret.discard();}
     static int clearAll(MinecraftServer server) {
         int count=0;
         for(var level:server.getAllLevels()) {

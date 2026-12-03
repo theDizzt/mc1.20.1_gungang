@@ -182,10 +182,24 @@ public final class LobbyManager {
         if (enabled) { add(p); broadcast(false); }
         else send(p,false); // Team station colors are needed even before the lobby is opened.
         p.setGameMode(GameType.ADVENTURE);
+        reconnectDefense(p);
+    }
+    private static boolean reconnectDefense(ServerPlayer p){
+        var defense=MatchManager.baseDefense();
+        if(defense==null||activeMap==null||!defense.canReconnect(p))return false;
+        add(p);setTeam(p,"ALPHA");defense.reconnected(p);
+        var entry=PLAYERS.get(p.getUUID());teleportSpawn(p,entry);
+        clearPlayerInventory(p);
+        int duration=respawnTicks();
+        RESPAWNING.put(p.getUUID(),new Respawning(server.getTickCount()+duration,duration,null,p.level().dimension(),p.position()));
+        p.setGameMode(GameType.SPECTATOR);
+        p.sendSystemMessage(Component.literal("기지방어 재접속 · 자금·구매 무기·시설을 복구했습니다. 부활 대기 후 복귀합니다."));
+        broadcast(false);return true;
     }
     @SubscribeEvent public static void leave(PlayerEvent.PlayerLoggedOutEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
         Emotes.forget(p.getUUID());
+        if(MatchManager.baseDefense()!=null)MatchManager.baseDefense().leave(p);
         if(MatchManager.propHunt()!=null)MatchManager.propHunt().leave(p);
         if(MatchManager.freeForAll()!=null)MatchManager.freeForAll().leave(p);
         Entry entry = PLAYERS.remove(p.getUUID());
@@ -349,8 +363,16 @@ public final class LobbyManager {
     private static int run(net.minecraft.commands.CommandSourceStack source, Work work) {
         try { work.run(); return 1; } catch (Exception error) { source.sendFailure(Component.literal(String.valueOf(error.getMessage()))); return 0; }
     }
+    /** Weapon and gadget keys a frozen (빙결) player cannot use. */
+    private static final Set<String> FROZEN_ACTIONS=Set.of("m95Mode","turretReload","gimmickAttack","airCannon","acidPush","acidSpray","bookInput","bookMode","staffInput","glueFire","glueReload","shurikenThrow");
     public static void action(ServerPlayer sender, GungangNetwork.Action action) {
         if (server == null) return;
+        // 빙결: weapon keys do nothing until the ice breaks (held-key weapons are told nothing is held).
+        if(Cryo.frozen(sender)&&FROZEN_ACTIONS.contains(action.action())){
+            if(action.action().equals("bookInput"))MagicBook.input(sender,"00");
+            if(action.action().equals("staffInput"))MoonStaff.input(sender,"00");
+            return;
+        }
         if(action.action().equals("m95Mode")){M95.cycle(sender);return;}
         if(action.action().equals("turretReload")){Turrets.key(sender,action.value());return;}
         if(action.action().equals("gimmickAttack")){GimmickEvents.request(sender);return;}
@@ -358,6 +380,7 @@ public final class LobbyManager {
         if(action.action().equals("acidPush")){AcidSprayer.push(sender);return;}
         if(action.action().equals("acidSpray")){AcidSprayer.spray(sender);return;}
         if(action.action().equals("bookInput")){MagicBook.input(sender,action.value());return;}
+        if(action.action().equals("staffInput")){MoonStaff.input(sender,action.value());return;}
         if(action.action().equals("bookMode")){MagicBook.cycle(sender,action.value().equals("-1"));return;}
         if(action.action().equals("glueFire")){GlueGunItem.fire(sender,action.value().equals("zoom"));return;}
         if(action.action().equals("glueReload")){GlueGunItem.reload(sender);return;}
@@ -377,7 +400,8 @@ public final class LobbyManager {
         // A double-tap dash must not be dropped by the rate limit below; charges and the running dash limit it instead.
         if(action.action().equals("hermesDash")){try{HermesBoots.request(sender,Integer.parseInt(action.value()));}catch(NumberFormatException ignored){}return;}
         // Plant/defuse key: press and release must both arrive, so it bypasses the action rate limit.
-        if(action.action().equals("bomb")){var bomb=MatchManager.bomb();if(bomb!=null)bomb.key(sender,action.value().equals("down"));return;}
+        if(action.action().equals("bomb")){var defense=MatchManager.baseDefense();if(defense!=null){if(action.value().equals("down"))try{if(!defense.missions().world().key(sender))defense.repairPack(sender);}catch(IllegalArgumentException e){sender.sendSystemMessage(Component.literal(e.getMessage()));}return;}var bomb=MatchManager.bomb();if(bomb!=null)bomb.key(sender,action.value().equals("down"));return;}
+        if(action.action().equals("defenseCode")){var defense=MatchManager.baseDefense();if(defense!=null)defense.missions().world().code(sender,action.value(),action.target());return;}
         if(action.action().equals("emote")){Emotes.request(sender,action.value());return;}
         if(action.action().equals("prop")){if(MatchManager.propHunt()!=null)MatchManager.propHunt().action(sender,action.value());return;}
         if(action.action().equals("place")||action.action().equals("cancelplace")) { GadgetManager.action(sender,action.action());return; }
@@ -407,7 +431,9 @@ public final class LobbyManager {
                 GungangNetwork.send(sender,new GungangNetwork.MapPreview(map.id(),image,error));return;
             }
             if(action.action().equals("weaponPreview")) {
-                if(loadouts==null||!canChoose(sender))return;
+                // The 기지방어 shop shows weapon icons too, though its players cannot choose loadouts.
+                boolean shop=MatchManager.baseDefense()!=null&&MatchManager.baseDefense().participant(sender);
+                if(loadouts==null||!shop&&!canChoose(sender))return;
                 var group=action.target().equals("primary")?catalog().primary():catalog().secondary();
                 var weapon=group.stream().filter(w->w.id().equals(action.value())).findFirst().orElse(null);
                 if(weapon!=null)GungangNetwork.send(sender,new GungangNetwork.WeaponPreview(action.target()+":"+weapon.id(),weapon.stack()));
@@ -518,12 +544,13 @@ public final class LobbyManager {
         if(arena.propHunt()!=null)return List.of("PROP_HUNT");
         var modes=new ArrayList<>(arena.freeForAll()!=null?(arena.bomb()!=null?List.of("BOMB","FREE_FOR_ALL","DEATHMATCH"):List.of("FREE_FOR_ALL","DEATHMATCH")):arena.escort()!=null?List.of("ESCORT","DEATHMATCH"):LobbyRules.modes(arena.normandy() != null, arena.capture() != null, arena.bomb() != null));
         if(PropHuntRules.supported(arena))modes.add("PROP_HUNT");
+        if(BaseDefenseMatch.supported(arena))modes.add(BaseDefenseMatch.MODE);
         return modes;
     }
     /** Random selection keeps to a map's own modes; prop hunt on an ordinary map needs a deliberate pick. */
     private static List<String> randomModes(ArenaMap arena) {
         var modes=modes(arena);
-        return arena.propHunt()!=null?modes:modes.stream().filter(m->!m.equals("PROP_HUNT")).toList();
+        return arena.propHunt()!=null?modes:modes.stream().filter(m->!m.equals("PROP_HUNT")&&!m.equals(BaseDefenseMatch.MODE)).toList();
     }
     /** The lobby's random row: a random map (another one when possible), then a random mode that map supports. */
     private static void randomMap() {
@@ -542,7 +569,7 @@ public final class LobbyManager {
     private static void randomMapReady(ArenaMap map,String mode){
         selected = map.id(); selectedMode = mode;
         PLAYERS.values().forEach(e -> e.ready = false);
-        String label = switch (mode) { case "PROP_HUNT" -> "숨바꼭질"; case "FREE_FOR_ALL" -> "개인전"; case "ESCORT" -> "호위"; case "BOMB" -> "폭탄전"; case "DEATHMATCH" -> "팀 데스매치"; case "NORMANDY" -> "이동점령"; default -> "쟁탈전"; };
+        String label = switch (mode) { case "BASE_DEFENSE" -> "기지방어"; case "PROP_HUNT" -> "숨바꼭질"; case "FREE_FOR_ALL" -> "개인전"; case "ESCORT" -> "호위"; case "BOMB" -> "폭탄전"; case "DEATHMATCH" -> "팀 데스매치"; case "NORMANDY" -> "이동점령"; default -> "쟁탈전"; };
         var message = Component.literal("랜덤 선택: " + map.name() + " · " + label).withStyle(ChatFormatting.GOLD);
         PLAYERS.keySet().forEach(id -> { var player = server.getPlayerList().getPlayer(id); if (player != null) player.sendSystemMessage(message); });
         broadcast(false);
@@ -612,7 +639,12 @@ public final class LobbyManager {
     /** Ids of the loaded maps, for command suggestions. */
     static List<String> mapIds() { return files==null?List.of():files.maps().stream().map(ArenaMap::id).toList(); }
     private static ArenaMap selectedArena() { return files==null?null:files.maps().stream().filter(m->m.id().equals(selected)).findFirst().orElse(null); }
+    static ArenaMap defenseMap(String id){
+        if(files==null)throw new IllegalArgumentException("맵 목록이 아직 로드되지 않았습니다.");
+        return BaseDefenseMatch.arena(files.maps().stream().filter(m->m.id().equals(id)).findFirst().orElseThrow(()->new IllegalArgumentException("없는 맵 ID: "+id)));
+    }
     private static void normalizeMode() {
+        if(selectedMode.equals(BaseDefenseMatch.MODE)&&BaseDefenseMatch.supported(selectedArena()))return;
         var arena=selectedArena();
         if(arena!=null&&modes(arena).contains(selectedMode))return;
         if(arena!=null&&arena.propHunt()!=null){selectedMode="PROP_HUNT";return;}
@@ -660,6 +692,7 @@ public final class LobbyManager {
         broadcast(false);
     }
     private static void joinMatch(ServerPlayer p, String requested) {
+        if(MatchManager.baseDefense()!=null){if(reconnectDefense(p))return;throw new IllegalStateException("기지방어 신규 참가 또는 유예 시간이 지난 재접속은 다음 경기부터 가능합니다.");}
         if(MatchManager.realPropHunt()!=null)throw new IllegalStateException("숨바꼭질 도중에는 참가할 수 없습니다. 다음 경기를 기다려 주세요.");
         if (!enabled || activeMap == null || (!phase.equals("RUNNING") && !phase.equals("PREPARING")))
             throw new IllegalStateException("참여할 진행 중인 경기가 없습니다.");
@@ -731,20 +764,27 @@ public final class LobbyManager {
         }else prepareReady(arena,deathmatch,null);
     }
     private static void prepareReady(ArenaMap arena,DeathmatchRules deathmatch,EscortRoute route){
+        // Validate guns, economy and spawn distance before changing lobby state.
+        var preparedDefense=selectedMode.equals(BaseDefenseMatch.MODE)?new BaseDefenseMatch(server,arena):null;
+        if(preparedDefense!=null)defensePreparationSeconds=BaseDefenseMatch.PREPARATION_SECONDS;
         activeMode=selectedMode;activeMap=arena;
+        if(defenseMode())for(var p:server.getPlayerList().getPlayers()){
+            var e=PLAYERS.get(p.getUUID());if(e!=null&&(e.team.equals("ALPHA")||e.team.equals("BRAVO"))){preparedDefense.rememberSpawn(p,e.team);setTeam(p,"ALPHA");e.primary="";e.secondary="";}
+        }
         handicap();
         var choices=allocateLoadouts();
         choices.forEach((id,choice)->{var e=PLAYERS.get(id);e.primary=choice[0];e.secondary=choice[1];});
         phase = "PREPARING"; deadline = server.getTickCount() + preparationSeconds(activeMap)*20;
         GadgetManager.clearAll(server);
         CombatGadgets.reset(server);
-        MatchManager.prepare(server, activeMap, deathmatch,route);
+        MatchManager.prepare(server, activeMap, deathmatch,route,preparedDefense);
         hooks(activeMap.onPrepare());
         for (var p : server.getPlayerList().getPlayers()) {
             Entry e = PLAYERS.get(p.getUUID()); if (e == null) continue;
             clearInventory(p,e);
             teleportSpawn(p, e); p.setGameMode(e.team.equals("SPECTATOR") ? GameType.SPECTATOR : GameType.byName(activeMap.gameMode()));
             if (!e.team.equals("SPECTATOR")) {
+                if(MatchManager.baseDefense()!=null){MatchManager.baseDefense().equip(p);continue;}
                 if(MatchManager.propHunt()!=null){MatchManager.propHunt().equip(p);equipment(p,false);continue;}
                 String[] choice=choices.get(p.getUUID());
                 var primary=catalog().primary().stream().filter(w->w.id().equals(choice[0])).findFirst().orElse(catalog().primary().get(0));
@@ -762,18 +802,25 @@ public final class LobbyManager {
     private static void teleportSpawn(ServerPlayer p, Entry e) {
         if(MatchManager.freeForAll()!=null&&!e.team.equals("SPECTATOR")){MatchManager.freeForAll().spawn(p);return;}
         var spawn = e.team.equals("ALPHA") ? activeMap.alphaSpawn() : e.team.equals("BRAVO") ? activeMap.bravoSpawn() : activeMap.spectatorSpawn();
+        if(MatchManager.baseDefense()!=null&&MatchManager.baseDefense().participant(p))spawn=MatchManager.baseDefense().spawn(p);
         if(MatchManager.bomb()!=null&&(e.team.equals("ALPHA")||e.team.equals("BRAVO")))spawn=MatchManager.bomb().spawn(e.team);
         if(MatchManager.escort()!=null&&(e.team.equals("ALPHA")||e.team.equals("BRAVO")))spawn=MatchManager.escort().spawn(e.team);
         if(phase.equals("RUNNING")&&e.team.equals("BRAVO")&&activeMap.normandy()!=null) spawn=MatchManager.attackSpawn();
         p.stopRiding(); p.teleportTo(level(activeMap), spawn.x(), spawn.y(), spawn.z(), spawn.yaw(), spawn.pitch()); p.fallDistance = 0;
     }
+    /** 기지방어 countdown before wave 1, from base-defense.json of the match being prepared. */
+    private static int defensePreparationSeconds=60;
     public static int preparationSeconds(ArenaMap arena) {
+        if(defenseMode())return defensePreparationSeconds;
         if(arena.propHunt()!=null)return 0;if(arena.freeForAll()!=null)return 0;if(arena.bomb()!=null)return arena.bomb().preparationSeconds();
         Integer custom=options().game().preparation(activeMode);
         return custom!=null?custom:arena.normandy()==null?30:45;
     }
     /** The mode of the match being prepared or played (the lobby's selection may differ once it closes). */
     private static String activeMode="CONTROL";
+    static boolean defenseMode(){return activeMode.equals(BaseDefenseMatch.MODE);}
+    /** 기지방어 in the lobby's selection (lobby) or the match being prepared or played: every bot defends on ALPHA. */
+    static boolean defenseBots(){return (phase.equals("LOBBY")?selectedMode:activeMode).equals(BaseDefenseMatch.MODE);}
     /**
      * Whether the current match plays 랜덤 무기 (weapons change every few minutes). True from preparation on, before
      * WeaponRotation starts, so loadouts handed out at match start already know it.
@@ -781,6 +828,7 @@ public final class LobbyManager {
     static boolean randomWeaponMatch(){return WeaponRotation.active()||activeMap!=null&&options().game().randomWeapons(activeMode);}
     /** The selected map as the chosen mode plays it, before lobby overrides. */
     private static ArenaMap modeArena(ArenaMap arena,String mode,GameOptions game){
+        if(mode.equals(BaseDefenseMatch.MODE))return BaseDefenseMatch.arena(arena);
         if(mode.equals("PROP_HUNT"))arena=PropHuntRules.arena(arena);
         if(mode.equals("DEATHMATCH"))arena=game.deathmatch(options().deathmatch()).arena(arena);
         if(mode.equals("ESCORT"))arena=arena.escortStart();
@@ -831,7 +879,7 @@ public final class LobbyManager {
         RESPAWNING.clear();GadgetManager.clearAll(server);CombatGadgets.reset(server);GimmickEpoch.reset(server);
         for(var p:server.getPlayerList().getPlayers()){
             var e=PLAYERS.get(p.getUUID());if(e==null)continue;
-            p.stopUsingItem();p.setCamera(p);teleportSpawn(p,e);p.removeAllEffects();Bleeding.clear(p);p.clearFire();p.setAbsorptionAmount(0);p.setAirSupply(p.getMaxAirSupply());
+            p.stopUsingItem();p.setCamera(p);teleportSpawn(p,e);p.removeAllEffects();Bleeding.clear(p);Neurotoxin.cure(p);Cryo.clear(p);p.clearFire();p.setAbsorptionAmount(0);p.setAirSupply(p.getMaxAirSupply());
             p.getFoodData().setFoodLevel(SprintStamina.FOOD);p.getFoodData().setSaturation(0);SecondaryRuntime.clear(p);
             p.setGameMode(e.team.equals("ALPHA")||e.team.equals("BRAVO")?GameType.byName(activeMap.gameMode()):GameType.SPECTATOR);
             resetMatchEquipment(p,e);p.setHealth(p.getMaxHealth());equipment(p,false);
@@ -854,6 +902,7 @@ public final class LobbyManager {
     }
     private static void giveSlot9(ServerPlayer p) {
         if(loadouts==null||loadouts.slot9()==null)return;
+        if(MatchManager.baseDefense()!=null)return; // 기지방어 rations bought ammunition: no infinite ammo box
         for(int i=0;i<p.getInventory().getContainerSize();i++) {
             var stack=p.getInventory().getItem(i);var tag=stack.getTag();
             if(tag!=null&&((tag.contains(TAG)&&tag.getInt(TAG)==8)||(tag.contains("GunGangFreeSlot")&&tag.getInt("GunGangFreeSlot")==8)))p.getInventory().setItem(i,ItemStack.EMPTY);
@@ -861,6 +910,7 @@ public final class LobbyManager {
         if(phase.equals("LOBBY"))grantFree(p,loadouts.slot9(),8);else grant(p,loadouts.slot9(),8,false);
     }
     private static void resetMatchEquipment(ServerPlayer p,Entry e) {
+        if(MatchManager.baseDefense()!=null){MatchManager.baseDefense().equip(p);return;}
         if(MatchManager.realPropHunt()!=null){MatchManager.realPropHunt().equip(p);return;}
         clearInventory(p,e);
         if(e.team.equals("ALPHA")||e.team.equals("BRAVO")) {
@@ -968,7 +1018,7 @@ public final class LobbyManager {
         }
         if (phase.equals("PREPARING")&&MatchManager.bomb()==null) {
             for (var p : server.getPlayerList().getPlayers()) { var e = PLAYERS.get(p.getUUID()); if (e != null && !e.team.equals("SPECTATOR") && p.isAlive()&&!p.isSpectator()
-                    && activeMap.freeForAll()==null && !(activeMap.normandy()!=null&&e.team.equals("ALPHA"))
+                    && activeMap.freeForAll()==null && MatchManager.baseDefense()==null && !(activeMap.normandy()!=null&&e.team.equals("ALPHA"))
                     && !(activeMap.escort()!=null&&e.team.equals("BRAVO")) && !inSpawn(p)) teleportSpawn(p, e); } // escort defenders set up early
             if (now >= deadline) {
                 phase = "RUNNING"; deadline = now + activeMap.timeLimitSeconds() * 20; MatchManager.start();
@@ -1059,6 +1109,8 @@ public final class LobbyManager {
     private static void grant(ServerPlayer p, Loadouts.Weapon weapon, int slot, boolean remember) {
         if(slot==40)GadgetManager.changingSecondary(p,weapon);
         Entry e = PLAYERS.get(p.getUUID());
+        // 60 방탄복: +25 % max health while it is the secondary (none when the head-count handicap bans secondaries).
+        if(slot==40)LoadoutAttributes.secondary(p,e!=null&&secondaryBanned(e.team)?null:weapon);
         if (remember) e.displaced.putIfAbsent(slot, p.getInventory().getItem(slot).copy());
         for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
             ItemStack old = p.getInventory().getItem(i);
@@ -1075,6 +1127,14 @@ public final class LobbyManager {
         if (!remember) LoadoutSlots.preserve(p,displaced);
         CompoundBow.syncAmmo(p);
         p.inventoryMenu.broadcastChanges();
+    }
+    /** The issued stack of a loadout slot (0 primary, 40 secondary), wherever the player moved it; empty if none. */
+    static ItemStack issuedStack(ServerPlayer p,int slot){
+        for(int i=0;i<p.getInventory().getContainerSize();i++){var s=p.getInventory().getItem(i);if(issued(s)&&s.getTag().getInt(TAG)==slot)return s;}
+        return ItemStack.EMPTY;
+    }
+    static void grantDefenseWeapon(ServerPlayer p,Loadouts.Weapon weapon,int slot){
+        grant(p,weapon,slot,false);var e=PLAYERS.get(p.getUUID());if(e!=null){if(slot==0)e.primary=weapon.id();else if(slot==40)e.secondary=weapon.id();}
     }
     /**
      * Individual mode has no teammates; opposing teams may use the same weapon. 근접전 always allows duplicates (only
@@ -1131,7 +1191,7 @@ public final class LobbyManager {
     }
     private static Map<UUID,String[]> allocateLoadouts(){
         var result=new LinkedHashMap<UUID,String[]>();var used=new HashMap<String,Set<String>>();
-        if(selectedMode.equals("PROP_HUNT"))return result;
+        if(selectedMode.equals("PROP_HUNT")||selectedMode.equals(BaseDefenseMatch.MODE))return result;
         for(var row:PLAYERS.entrySet()){
             var e=row.getValue();var p=server.getPlayerList().getPlayer(row.getKey());
             if(p==null||!Set.of("ALPHA","BRAVO").contains(e.team))continue;
@@ -1207,6 +1267,7 @@ public final class LobbyManager {
         equipment(p, true); refreshTeammates(p);
     }
     private static void equipment(ServerPlayer p, boolean show) {
+        if(show&&MatchManager.baseDefense()!=null&&MatchManager.baseDefense().participant(p)){MatchManager.baseDefense().shop(p);return;}
         var e = PLAYERS.get(p.getUUID());
         boolean allowed = loadouts != null && canChoose(p);
         if (show && allowed) {
@@ -1249,6 +1310,7 @@ public final class LobbyManager {
         return false;
     }
     private static boolean canChoose(ServerPlayer p) {
+        if(MatchManager.baseDefense()!=null)return false;
         if(MatchManager.realPropHunt()!=null||PropHuntMatch.testing(p.getUUID()))return false;
         // 랜덤 무기: the rotation hands out every loadout.
         if(WeaponRotation.active())return false;
@@ -1258,7 +1320,7 @@ public final class LobbyManager {
         return LoadoutRules.allowed(phase,p.isAlive(),team,inSpawn(p)||RESPAWNING.containsKey(p.getUUID())||nearArmory(p));
     }
     private static void grantFree(ServerPlayer p,Loadouts.Weapon weapon,int slot) {
-        if(slot==40)GadgetManager.changingSecondary(p,weapon);
+        if(slot==40){GadgetManager.changingSecondary(p,weapon);LoadoutAttributes.secondary(p,weapon);}
         String tag="GunGangFreeSlot";
         for(int i=0;i<p.getInventory().getContainerSize();i++) {
             var old=p.getInventory().getItem(i);
@@ -1295,6 +1357,7 @@ public final class LobbyManager {
             return;
         }
         if(MatchManager.bomb()!=null){MatchManager.bomb().lateJoin(p);return;}
+        if(MatchManager.baseDefense()!=null){server.execute(()->{var entry=PLAYERS.get(p.getUUID());var defense=MatchManager.baseDefense();if(entry!=null&&defense!=null){teleportSpawn(p,entry);if(defense.dead(p.getUUID()))p.setGameMode(GameType.SPECTATOR);else defense.equip(p);}});return;}
         var e = PLAYERS.get(p.getUUID()); if (e == null) return;
         server.execute(() -> { teleportSpawn(p, e); if (!e.team.equals("SPECTATOR")) {
             catalog().primary().stream().filter(w -> w.id().equals(e.primary)).findFirst().ifPresent(w -> grant(p, w, 0, false));
@@ -1327,7 +1390,7 @@ public final class LobbyManager {
     private static void send(ServerPlayer p, boolean show) {
         var mapViews = files == null ? List.<LobbySnapshot.MapView>of() : files.maps().stream().map(m -> new LobbySnapshot.MapView(m.id(),m.name(),m.description(),
                 m.id().equals(selected)?selectedSeconds(m):selectedMode.equals("DEATHMATCH")&&DeathmatchRules.supported(m)?options().deathmatch().timeLimitSeconds():m.timeLimitSeconds(),
-                m.propHunt()!=null?"숨바꼭질":m.freeForAll()!=null&&(m.bomb()==null||m.id().equals(selected)&&selectedMode.equals("FREE_FOR_ALL"))?"개인전":m.escort()!=null?"호위":m.normandy()!=null?"이동점령":(DeathmatchRules.exclusive(m)||selectedMode.equals("DEATHMATCH")&&DeathmatchRules.supported(m))?"팀 데스매치":m.bomb()!=null?"폭탄전":"쟁탈전",DeathmatchRules.supported(m),m.previewArea()!=null?"@generated":m.previewImage(),m.bomb()!=null,DeathmatchRules.exclusive(m),m.weather(),m.timeOfDay(),m.releaseDate(),modes(m))).toList();
+                m.id().equals(selected)&&selectedMode.equals(BaseDefenseMatch.MODE)?"기지방어":m.propHunt()!=null?"숨바꼭질":m.freeForAll()!=null&&(m.bomb()==null||m.id().equals(selected)&&selectedMode.equals("FREE_FOR_ALL"))?"개인전":m.escort()!=null?"호위":m.normandy()!=null?"이동점령":(DeathmatchRules.exclusive(m)||selectedMode.equals("DEATHMATCH")&&DeathmatchRules.supported(m))?"팀 데스매치":m.bomb()!=null?"폭탄전":"쟁탈전",DeathmatchRules.supported(m),m.previewArea()!=null?"@generated":m.previewImage(),m.bomb()!=null,DeathmatchRules.exclusive(m),m.weather(),m.timeOfDay(),m.releaseDate(),modes(m))).toList();
         List<LobbySnapshot.Member> members = new ArrayList<>();
         for (var entry : PLAYERS.entrySet()) { var player = server.getPlayerList().getPlayer(entry.getKey()); if (player != null) members.add(new LobbySnapshot.Member(entry.getKey().toString(),ProgressionService.name(player),entry.getValue().team,entry.getValue().ready)); }
         if(LobbyRules.bots(selectedMode))for(var bot:BotManager.lobbyIds())members.add(new LobbySnapshot.Member(bot.toString(),BotManager.name(bot),BotManager.team(bot),true,BotManager.skin(bot)));
@@ -1365,6 +1428,7 @@ public final class LobbyManager {
     static boolean beginRespawn(ServerPlayer victim, net.minecraft.world.entity.LivingEntity killer,boolean suicide) {
         var entry=PLAYERS.get(victim.getUUID());
         if((!phase.equals("RUNNING")&&!(suicide&&phase.equals("PREPARING")))||entry==null||(!entry.team.equals("ALPHA")&&!entry.team.equals("BRAVO"))||RESPAWNING.containsKey(victim.getUUID())) return false;
+        if(MatchManager.baseDefense()!=null){MatchManager.baseDefense().count(victim.getUUID(),"deaths",1);MatchManager.baseDefense().died(victim);}
         var message=suicide?MatchManager.deathZoneMessage(victim):MatchManager.deathMessage(victim,killer);
         int duration=respawnTicks();
         boolean self=suicide||killer==null||killer==victim;
@@ -1373,28 +1437,39 @@ public final class LobbyManager {
         RESPAWNING.put(victim.getUUID(),new Respawning(server.getTickCount()+duration,duration,killer==null?null:killer.getUUID(),victim.level().dimension(),spot));
         ToeWeapon.reset(victim);
         DarkMoon.reset(victim);
-        victim.setHealth(victim.getMaxHealth()); victim.removeAllEffects();Bleeding.clear(victim); victim.clearFire(); victim.fallDistance=0;
+        victim.setHealth(victim.getMaxHealth()); victim.removeAllEffects();Bleeding.clear(victim);Neurotoxin.cure(victim);Cryo.clear(victim); victim.clearFire(); victim.fallDistance=0;
         victim.setGameMode(GameType.SPECTATOR);
+        if(MatchManager.baseDefense()!=null)victim.sendSystemMessage(Component.literal("기지방어 · 현재 웨이브가 끝나면 선택한 팀 기지에서 부활합니다."));
         if(killer!=null&&killer!=victim&&killer.isAlive()&&!killer.isSpectator()&&killer.level()==victim.level()) victim.setCamera(killer);
         for(var player:server.getPlayerList().getPlayers()) player.sendSystemMessage(message);
         equipment(victim,false);
         return true;
     }
+    static void reviveDefense(ServerPlayer p){
+        var entry=PLAYERS.get(p.getUUID());if(entry==null||activeMap==null)return;
+        RESPAWNING.remove(p.getUUID());p.setCamera(p);teleportSpawn(p,entry);
+        p.setHealth(p.getMaxHealth());p.removeAllEffects();Bleeding.clear(p);Neurotoxin.cure(p);Cryo.clear(p);p.clearFire();p.fallDistance=0;
+        p.setGameMode(GameType.byName(activeMap.gameMode()));MatchManager.baseDefense().equip(p);equipment(p,false);
+    }
     private static void tickRespawns(int now) {
         for(var id:List.copyOf(RESPAWNING.keySet())) {
             var wait=RESPAWNING.get(id); var p=server.getPlayerList().getPlayer(id); var entry=PLAYERS.get(id);
             if(p==null||entry==null||activeMap==null||(!phase.equals("RUNNING")&&!phase.equals("PREPARING"))) { RESPAWNING.remove(id); continue; }
+            if(MatchManager.baseDefense()!=null&&MatchManager.baseDefense().dead(id)){p.setCamera(p);p.setGameMode(GameType.SPECTATOR);continue;}
             if(now>=wait.deadline()) {
                 RESPAWNING.remove(id); p.setCamera(p); teleportSpawn(p,entry);
                 if(MatchManager.freeForAll()!=null)MatchManager.freeForAll().protect(p);
-                p.setHealth(p.getMaxHealth()); p.removeAllEffects();Bleeding.clear(p); p.clearFire(); p.setAirSupply(p.getMaxAirSupply());
+                p.setHealth(p.getMaxHealth()); p.removeAllEffects();Bleeding.clear(p);Neurotoxin.cure(p);Cryo.clear(p); p.clearFire(); p.setAirSupply(p.getMaxAirSupply());
                 p.getFoodData().setFoodLevel(SprintStamina.FOOD); p.getFoodData().setSaturation(0); p.setAbsorptionAmount(0);
                 p.setGameMode(GameType.byName(activeMap.gameMode()));
                 if(activeMap.normandy()!=null&&entry.team.equals("BRAVO"))
                     p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE,60,5,false,false));
-                catalog().primary().stream().filter(w->w.id().equals(entry.primary)).findFirst().ifPresent(w->grant(p,w,0,false));
-                catalog().secondary().stream().filter(w->w.id().equals(entry.secondary)).findFirst().ifPresent(w->grant(p,w,40,false));
-                if(loadouts.slot9()!=null) grant(p,loadouts.slot9(),8,false);
+                if(MatchManager.baseDefense()!=null)MatchManager.baseDefense().equip(p);
+                else {
+                    catalog().primary().stream().filter(w->w.id().equals(entry.primary)).findFirst().ifPresent(w->grant(p,w,0,false));
+                    catalog().secondary().stream().filter(w->w.id().equals(entry.secondary)).findFirst().ifPresent(w->grant(p,w,40,false));
+                    if(loadouts.slot9()!=null) grant(p,loadouts.slot9(),8,false);
+                }
                 p.setHealth(p.getMaxHealth());
                 equipment(p,false);
             } else {
@@ -1415,12 +1490,15 @@ public final class LobbyManager {
         }
     }
     public static List<MatchSnapshot.Respawn> respawns() {
-        return RESPAWNING.entrySet().stream().map(e->new MatchSnapshot.Respawn(e.getKey().toString(),Math.max(0,e.getValue().deadline()-server.getTickCount()),e.getValue().duration())).toList();
+        var defense=MatchManager.baseDefense();
+        return RESPAWNING.entrySet().stream().map(e->defense!=null&&defense.dead(e.getKey())
+            ?new MatchSnapshot.Respawn(e.getKey().toString(),defense.seconds()*20,BaseDefenseMatch.WAVE_TICKS)
+            :new MatchSnapshot.Respawn(e.getKey().toString(),Math.max(0,e.getValue().deadline()-server.getTickCount()),e.getValue().duration())).toList();
     }
     private static void resetPlayer(ServerPlayer p) {
         LoadoutAttributes.clear(p);GadgetManager.clear(p);SecondaryRuntime.clear(p);
         RESPAWNING.remove(p.getUUID());FREE_SELECTION.remove(p.getUUID());LAST_EQUIPMENT.remove(p.getUUID());
-        p.setCamera(p);p.stopRiding();p.removeAllEffects();Bleeding.clear(p);p.clearFire();p.fallDistance=0;
+        p.setCamera(p);p.stopRiding();p.removeAllEffects();Bleeding.clear(p);Neurotoxin.cure(p);Cryo.clear(p);p.clearFire();p.fallDistance=0;
         clearPlayerInventory(p);
         p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(100);
         p.setHealth(100);p.setAbsorptionAmount(0);p.setGameMode(GameType.ADVENTURE);

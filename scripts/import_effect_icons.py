@@ -2,7 +2,7 @@
 
 Usage: python scripts/import_effect_icons.py   (requires Pillow)
 Writes assets/gungang/textures/gui/effect/<name>.png for heal, flag, swift, invisible, burn, poison, shock, bleed,
-exposure and nausea (StatusIcons draws them inside the health bar).
+exposure, nausea and frozen (StatusIcons draws them inside the health bar).
 """
 from pathlib import Path
 from PIL import Image
@@ -10,7 +10,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'design/logo'
 TARGET = ROOT / 'src/main/resources/assets/gungang/textures/gui/effect'
-NAMES = ['heal', 'flag', 'swift', 'invisible', 'burn', 'poison', 'shock', 'bleed', 'exposure', 'nausea']
+NAMES = ['heal', 'flag', 'swift', 'invisible', 'burn', 'poison', 'shock', 'bleed', 'exposure', 'nausea', 'frozen']
 SIZE = 64
 
 TARGET.mkdir(parents=True, exist_ok=True)

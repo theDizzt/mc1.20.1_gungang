@@ -255,8 +255,8 @@ public final class PropAbilities {
         // A new block, leaving the match or being found puts the map's time back.
         if(p.getUUID().equals(dayOwner))restoreDay();
     }
-    public void clear(){for(var p:match.bodies())remove(p);states.values().forEach(r->{r.mobs.forEach(Entity::discard);r.clearDiscs();});states.clear();clearTemps();restoreDay();}
-    public void resetTransient(){for(var p:match.bodies()){var r=states.get(p.getUUID());if(r!=null){r.mobs.forEach(Entity::discard);r.mobs.clear();r.crystal.clear();r.crystalUntil=0;var prop=match.prop(p.getUUID());if(prop!=null&&(prop.item().equals("minecraft:end_crystal")||prop.item().equals(EUNBI)))prop.text("");r.clearDiscs();r.active=0;r.stun=0;r.erupt=0;r.eyeLand=null;r.cry=0;r.storm=0;r.burst=0;r.primary=false;r.cloak=false;modifier(p,CLOAK,0);stopFlight(p,r);unhang(p,r);r.rainUntil=0;r.rain.clear();r.jackpotUntil=0;r.jackpot.clear();r.slotAt=-1;r.diceUntil=0;}}clearTemps();}
+    public void clear(){clearInfested();for(var p:match.bodies())remove(p);states.values().forEach(r->{r.mobs.forEach(Entity::discard);r.clearDiscs();});states.clear();clearTemps();restoreDay();}
+    public void resetTransient(){clearInfested();for(var p:match.bodies()){var r=states.get(p.getUUID());if(r!=null){r.mobs.forEach(Entity::discard);r.mobs.clear();r.crystal.clear();r.crystalUntil=0;var prop=match.prop(p.getUUID());if(prop!=null&&(prop.item().equals("minecraft:end_crystal")||prop.item().equals(EUNBI)))prop.text("");r.clearDiscs();r.active=0;r.stun=0;r.erupt=0;r.eyeLand=null;r.cry=0;r.storm=0;r.burst=0;r.primary=false;r.cloak=false;modifier(p,CLOAK,0);stopFlight(p,r);unhang(p,r);r.rainUntil=0;r.rain.clear();r.jackpotUntil=0;r.jackpot.clear();r.slotAt=-1;r.diceUntil=0;}}clearTemps();}
     private void clearTemps(){temps.forEach(t->t.entity().discard());temps.clear();}
     private void restoreDay(){if(dayOwner!=null){dayOwner=null;MapEnvironment.override(null);}}
     private static void stopFlight(LivingEntity p,Runtime r){if(!r.flight)return;r.flight=false;p.setNoGravity(false);p.fallDistance=0;if(p instanceof ServerPlayer sp){sp.getAbilities().mayfly=r.mayfly;sp.getAbilities().flying=r.flying;sp.onUpdateAbilities();}}
@@ -301,7 +301,7 @@ public final class PropAbilities {
                 var labels=List.of(match.name(p.getUUID()),"(●´꒳`●)","(｡>﹏<｡)","(❀╹◡╹)","凸(｀0´)凸","٩( ᐛ )و","Σ(￣□￣;)",pos.getX()+", "+pos.getY()+", "+pos.getZ());prop.text(labels.get(p.getRandom().nextInt(labels.size())));
             }
             case "minecraft:infested_stone"->{
-                if((match.hunting()||match.hiding())&&match.seekers().isEmpty()&&r.mobs.stream().noneMatch(m->m.isAlive()&&!m.isRemoved()))found(p,prop);
+                if((match.hunting()||match.hiding())&&match.seekers().isEmpty()&&!infestedAlive(p.getUUID()))found(p,prop);
             }
             case "gungang:mannequin",EUNBI,HANBI,PartyBlocks.SANGA->prop.mode((prop.mode()+1)%6);
             // 245: the die tumbles for a second (a little hop), then its top face pops up as text.
@@ -1120,8 +1120,24 @@ public final class PropAbilities {
         if(owner.getUUID().equals(dayOwner))restoreDay();
         var state=states.get(owner.getUUID());if(state!=null){state.cloak=false;state.primary=false;modifier(owner,CLOAK,0);}
         if(prop==null||!prop.item().equals("minecraft:infested_stone"))return;
-        var r=data(owner.getUUID());for(int i=0;i<3;i++){var mob=PropSummons.spawn(level(owner),PropSummonEntity.Kind.SILVERFISH,owner.getUUID(),prop.position().add((i-1)*.4,0,0),50,25,false);if(mob!=null)r.mobs.add(mob);}
+        // As the 111 bee nest places its bees: three slots in a ring round the block (the block's own spot when a slot
+        // is walled in). They go to a list of their own, not the hider's state, so removing a found bot's abilities
+        // straight after this (eliminateBot) does not take them away with it.
+        var level=level(owner);var list=infested.computeIfAbsent(owner.getUUID(),id->new ArrayList<>());
+        for(int i=0;i<3;i++){
+            var at=prop.position().add(Math.cos(i*2.1)*.8,.1,Math.sin(i*2.1)*.8);
+            if(!level.noCollision(net.minecraft.world.phys.AABB.ofSize(at.add(0,.15,0),.4,.3,.4)))at=prop.position().add(0,.1,0);
+            var mob=PropSummons.spawn(level,PropSummonEntity.Kind.SILVERFISH,owner.getUUID(),at,50,25,false);if(mob!=null)list.add(mob);
+        }
     }
+    /** 113: silverfish of found infested blocks, by owner; they keep attacking until review/reset. */
+    private final Map<UUID,List<PropSummonEntity>> infested=new HashMap<>();
+    boolean infestedAlive(UUID owner){return infested.getOrDefault(owner,List.of()).stream().anyMatch(m->m.isAlive()&&!m.isRemoved());}
+    private void clearInfested(){infested.values().forEach(list->list.forEach(Entity::discard));infested.clear();}
     /** Found infested-block minions keep attacking until review/reset. */
-    public void orphanTick(){tickTemps();for(var entry:states.entrySet())if(match.prop(entry.getKey())==null){var r=entry.getValue();r.mobs.removeIf(Entity::isRemoved);for(var mob:r.mobs)PropSummons.tick(match,mob,mob.position(),0);}}
+    public void orphanTick(){
+        tickTemps();
+        for(var entry:states.entrySet())if(match.prop(entry.getKey())==null){var r=entry.getValue();r.mobs.removeIf(Entity::isRemoved);for(var mob:r.mobs)PropSummons.tick(match,mob,mob.position(),0);}
+        infested.values().removeIf(list->{list.removeIf(Entity::isRemoved);for(var mob:list)PropSummons.tick(match,mob,mob.position(),0);return list.isEmpty();});
+    }
 }

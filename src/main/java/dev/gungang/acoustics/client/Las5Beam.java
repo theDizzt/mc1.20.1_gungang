@@ -22,7 +22,7 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid=GungangAcoustics.ID,value=Dist.CLIENT)
 public final class Las5Beam {
     /** {@code colors}: the shooter's effect colours (las5 or m95, {@link dev.gungang.acoustics.server.EffectColors}). */
-    private record Beam(Vec3 from,Vec3 to,long born,boolean m95,int[] colors){}
+    private record Beam(Vec3 from,Vec3 to,long born,boolean m95,int[] colors,int life){}
     private static final List<Beam> BEAMS=new ArrayList<>();
     /** Beam life in ticks. */
     private static final int LIFE=3;
@@ -37,7 +37,7 @@ public final class Las5Beam {
         var start=new Vec3(shot.fx(),shot.fy(),shot.fz());var end=new Vec3(shot.tx(),shot.ty(),shot.tz());
         var dir=end.subtract(start);if(dir.lengthSqr()<1e-6)return;
         var owner=shot.owner()<0?null:mc.level.getEntity(shot.owner());
-        BEAMS.add(new Beam(muzzle(owner,start,dir.normalize()),end,mc.level.getGameTime(),false,colors(owner,"las5")));
+        BEAMS.add(new Beam(muzzle(owner,start,dir.normalize()),end,mc.level.getGameTime(),false,colors(owner,"las5"),LIFE+1));
         if(BEAMS.size()>64)BEAMS.remove(0);
     }
     public static void receive(dev.gungang.acoustics.server.GungangNetwork.M95Shot shot){
@@ -45,8 +45,47 @@ public final class Las5Beam {
         Vec3 from=new Vec3(shot.fx(),shot.fy(),shot.fz()),to=new Vec3(shot.tx(),shot.ty(),shot.tz());
         if(from.distanceToSqr(to)<1e-8)return;
         var owner=mc.level.getEntity(shot.owner());
-        BEAMS.add(new Beam(muzzle(owner,from,to.subtract(from).normalize()),to,mc.level.getGameTime(),true,colors(owner,"m95")));
+        BEAMS.add(new Beam(muzzle(owner,from,to.subtract(from).normalize()),to,mc.level.getGameTime(),true,colors(owner,"m95"),M95_LIFE));
         if(BEAMS.size()>64)BEAMS.remove(0);
+    }
+    public static void receive(dev.gungang.acoustics.server.GungangNetwork.TridentShot shot){
+        var mc=Minecraft.getInstance();if(mc.level==null)return;
+        Vec3 from=new Vec3(shot.fx(),shot.fy(),shot.fz()),to=new Vec3(shot.tx(),shot.ty(),shot.tz());
+        if(from.distanceToSqr(to)<1e-8)return;
+        var owner=mc.level.getEntity(shot.owner());
+        // The owner's own colours (무기 선택 > 프리셋 > 이펙트 색상) when picked, otherwise the server's beamColor.
+        int[] colors=owner!=null&&dev.gungang.acoustics.server.EffectColors.customized(owner.getUUID(),"trident")?colors(owner,"trident"):new int[]{shot.color()&0xFFFFFF,-1};
+        BEAMS.add(new Beam(muzzle(owner,from,to.subtract(from).normalize()),to,mc.level.getGameTime(),false,colors,Math.max(1,Math.min(40,shot.ticks()))));
+        if(BEAMS.size()>256)BEAMS.remove(0);
+    }
+    /** 42 Z-150: a white core with a blue glow, in the shooter's own first-person view as well (the pack beam is stripped). */
+    public static void receive(dev.gungang.acoustics.server.GungangNetwork.CryoShot shot){
+        var mc=Minecraft.getInstance();if(mc.level==null)return;
+        Vec3 from=new Vec3(shot.fx(),shot.fy(),shot.fz()),to=new Vec3(shot.tx(),shot.ty(),shot.tz());
+        if(from.distanceToSqr(to)<1e-8)return;
+        var owner=shot.owner()<0?null:mc.level.getEntity(shot.owner());
+        BEAMS.add(new Beam(muzzle(owner,from,to.subtract(from).normalize()),to,mc.level.getGameTime(),false,CRYO,LIFE));
+        if(BEAMS.size()>256)BEAMS.remove(0);
+    }
+    private static final int[] CRYO={0x7CC8FF,-1};
+    /** 41 moon staff heal beam: from the staff's head to the ally's chest, in the caster's colours (white by default). */
+    public static void receive(dev.gungang.acoustics.server.GungangNetwork.StaffBeam beam){
+        var mc=Minecraft.getInstance();if(mc.level==null)return;
+        var owner=mc.level.getEntity(beam.owner());var target=mc.level.getEntity(beam.target());
+        if(!(owner instanceof LivingEntity caster)||target==null)return;
+        var to=target.getBoundingBox().getCenter();var look=caster.getLookAngle();
+        Vec3 from;
+        if(caster==mc.player&&mc.getCameraEntity()==mc.player&&mc.options.getCameraType().isFirstPerson()){
+            var right=new Vec3(-look.z,0,look.x);right=right.lengthSqr()<1e-6?Vec3.ZERO:right.normalize();
+            from=caster.getEyePosition().add(right.scale(.32)).add(look.scale(.7)).add(0,-.12,0);
+        }else{
+            // The staff stands up from the right hand: its crescent head is about level with the caster's head.
+            float yaw=(float)Math.toRadians(caster.yBodyRot);var right=new Vec3(-Math.cos(yaw),0,-Math.sin(yaw));
+            from=caster.position().add(right.scale(.38)).add(0,caster.getBbHeight()*.95,0).add(look.multiply(1,0,1).scale(.3));
+        }
+        if(from.distanceToSqr(to)<1e-4)return;
+        BEAMS.add(new Beam(from,to,mc.level.getGameTime(),false,colors(owner,"moon_staff"),3));
+        if(BEAMS.size()>256)BEAMS.remove(0);
     }
     private static int[] colors(Entity owner,String key){return dev.gungang.acoustics.server.EffectColors.client(owner==null?null:owner.getUUID(),key);}
     /** Roughly the gun's muzzle in the shooter's right hand, not the eye the bullet starts from. */
@@ -59,13 +98,13 @@ public final class Las5Beam {
         if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS||BEAMS.isEmpty())return;
         var mc=Minecraft.getInstance();if(mc.level==null){BEAMS.clear();return;}
         long now=mc.level.getGameTime();float partial=event.getPartialTick();
-        BEAMS.removeIf(b->now-b.born()>=(b.m95()?M95_LIFE:LIFE+1)||now<b.born());
+        BEAMS.removeIf(b->now-b.born()>=b.life()||now<b.born());
         if(BEAMS.isEmpty())return;
         var camera=event.getCamera().getPosition();var pose=event.getPoseStack();
         var buffers=mc.renderBuffers().bufferSource();var buffer=buffers.getBuffer(RenderType.lightning());var matrix=pose.last().pose();
         var eye=new org.joml.Vector3f();
         for(var beam:BEAMS){
-            float fade=Math.max(0,1-(now-beam.born()+partial)/(beam.m95()?M95_LIFE:LIFE+1));
+            float fade=Math.max(0,1-(now-beam.born()+partial)/beam.life());
             var from=new org.joml.Vector3f((float)(beam.from().x-camera.x),(float)(beam.from().y-camera.y),(float)(beam.from().z-camera.z));
             var to=new org.joml.Vector3f((float)(beam.to().x-camera.x),(float)(beam.to().y-camera.y),(float)(beam.to().z-camera.z));
             var dir=new org.joml.Vector3f(to).sub(from);if(dir.lengthSquared()<1e-4f)continue;dir.normalize();

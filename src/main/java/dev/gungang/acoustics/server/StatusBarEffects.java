@@ -3,9 +3,9 @@ package dev.gungang.acoustics.server;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 
-/** Only these five ailments have a health-bar design. */
+/** These ailments have a health-bar design. */
 public final class StatusBarEffects {
-    public static final int BURN=1,POISON=2,BLEED=4,EXPOSURE=8,SHOCK=16;
+    public static final int BURN=1,POISON=2,BLEED=4,EXPOSURE=8,SHOCK=16,NEUROTOXIN=32,FROZEN=64;
     static int of(LivingEntity body){
         if(!body.isAlive())return 0;
         int mask=0;
@@ -14,6 +14,8 @@ public final class StatusBarEffects {
         if(body.hasEffect(GimmickBlocks.BLEEDING.get()))mask|=BLEED;
         if(Fallout.exposed(body))mask|=EXPOSURE;
         if(ArcShock.shocked(body))mask|=SHOCK;
+        if(Neurotoxin.infected(body))mask|=NEUROTOXIN;
+        if(Cryo.frozen(body))mask|=FROZEN;
         return mask;
     }
     private StatusBarEffects(){}

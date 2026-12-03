@@ -44,6 +44,11 @@ record BotObjective(String label,AABB area,Vec3 centre,double radius,Stance stan
         return new BotObjective(name+" 거점",new AABB(centre,centre).inflate(radius),centre,radius,stance,true,
                 switch(stance){case TAKE->"공격";case HOLD->"방어";case CONTEST->attacking?"공격·교전":"저지·교전";},Act.NONE,null);
     }
+    /** 기지방어: every bot guards the base, contesting it while soldiers are inside the radius. */
+    static BotObjective guard(Vec3 base,double radius,boolean attacked){
+        Stance stance=attacked?Stance.CONTEST:Stance.HOLD;
+        return new BotObjective("기지",new AABB(base,base).inflate(radius),base,radius,stance,true,attacked?"기지 교전":"기지 방어",Act.NONE,null);
+    }
     /**
      * 호위 cart (ALPHA escorts, BRAVO stops it), a zone moving with the cart. Escorts push while no defender is near
      * and must keep touching it in overtime; defenders stop it by standing near it, and alone at the cart push it

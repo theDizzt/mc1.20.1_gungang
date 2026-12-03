@@ -69,6 +69,7 @@ final class BotPerception {
         hazards(bot,team,now);
         turrets(bot,settings,now);
         var everyone=new ArrayList<LivingEntity>(level.players());everyone.addAll(BotManager.entities());
+        var defense=MatchManager.baseDefense();if(defense!=null)everyone.addAll(defense.soldiers());
         for(var player:everyone) {
             if(player==bot||!player.isAlive()||player.isSpectator()||player.level()!=level||player instanceof ServerPlayer p&&(LobbyManager.respawning(p.getUUID())||p.isCreative()&&!BotManager.side(p).equals(team)))continue;
             String side=BotManager.side(player);
@@ -81,7 +82,7 @@ final class BotPerception {
             if(scan&&distanceSqr<=SCAN_RANGE*SCAN_RANGE)note(bot,player,Cue.SCAN,now,.5);
             if(distanceSqr>range*range)continue;
             boolean inView=distanceSqr<=PERIPHERAL*PERIPHERAL||inCone(bot,player.getEyePosition(),settings.fov());
-            if(inView&&bot.hasLineOfSight(player)&&!SpawnGateProtection.separates(bot,player)&&!SmokeScreen.blocks(bot,player)) {
+            if(inView&&(!(player instanceof BaseDefenseSoldier)||!player.isInvisible()||player.hasGlowingTag()||scan)&&bot.hasLineOfSight(player)&&!SpawnGateProtection.separates(bot,player)&&!SmokeScreen.blocks(bot,player)) {
                 var contact=contacts.computeIfAbsent(player.getUUID(),Contact::new);
                 if(contact.position!=null&&contact.cue==Cue.SEEN&&now>contact.updated)
                     contact.velocity=player.position().subtract(contact.position).scale(1.0/(now-contact.updated));

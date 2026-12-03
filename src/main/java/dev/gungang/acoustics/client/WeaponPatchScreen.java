@@ -26,7 +26,7 @@ public final class WeaponPatchScreen extends ArenaScreen {
             Map.entry("block", "GunGang 블록 능력치 · 로비에서 적용, 즉시 반영"),
             Map.entry("tacz", "TaCZ 총기 데이터 · 실제 성능 (총기팩 파일)"));
     /** Tab row above the weapon list. */
-    private static final int TABS = 22;
+    private static final int TABS = 44;
     private WeaponPatch.View view;
     /** Typed values by row key; rows without an entry show the server's value. */
     private final Map<String, String> edits = new HashMap<>();
@@ -97,8 +97,11 @@ public final class WeaponPatchScreen extends ArenaScreen {
         curveInput.put("start", round(start)); curveInput.put("startValue", round(vs));
         curveInput.put("end", round(end)); curveInput.put("endValue", round(ve));
         curveInput.put("k", "4"); curveInput.put("expression", "vs+(ve-vs)*t");
+        // No list, or one that deals the base damage everywhere: falloff is off for this gun.
+        if (DamageFalloff.flat(bands, base)) curveIndex = DamageFalloff.CURVES.indexOf(DamageFalloff.NONE);
     }
     private String curve() { return DamageFalloff.CURVES.get(curveIndex); }
+    private boolean curveOff() { return curve().equals(DamageFalloff.NONE); }
     private double input(String key) {
         try { return Double.parseDouble(curveInput.getOrDefault(key, "").strip()); }
         catch (NumberFormatException e) { throw new IllegalArgumentException(Lang.tr("숫자를 입력하세요: ") + switch (key) { case "start" -> Lang.tr("시작 거리"); case "end" -> Lang.tr("끝 거리"); case "startValue" -> Lang.tr("시작 값"); case "endValue" -> Lang.tr("임계 값"); default -> Lang.tr("강도 k"); }); }
@@ -106,6 +109,7 @@ public final class WeaponPatchScreen extends ArenaScreen {
     /** The typed falloff, validated; throws with the reason. */
     private DamageFalloff spec() {
         String curve = curve();
+        if (curveOff()) return DamageFalloff.off();
         double k = curve.equals("linear") || curve.equals("z") || curve.equals("custom") ? 1 : input("k");
         var spec = new DamageFalloff(curve, curveMode, input("start"), input("startValue"), input("end"), input("endValue"), k, curveInput.getOrDefault("expression", ""));
         spec.validate();
@@ -142,23 +146,25 @@ public final class WeaponPatchScreen extends ArenaScreen {
     private void curveWidgets(Object line, int x, int y, int w) {
         if (line == CURVE_TYPE) {
             button(Lang.tr("곡선: ") + DamageFalloff.CURVE_NAMES.get(curve()) + " ▸", x + 7, y, 120, 18, !waiting, ACCENT, () -> { curveIndex = (curveIndex + 1) % DamageFalloff.CURVES.size(); curveNote = ""; rebuildWidgets(); });
-            button(curveMode.equals(DamageFalloff.DAMAGE) ? Lang.tr("값: 피해량 ▸") : Lang.tr("값: 감소율 % ▸"), x + 131, y, 100, 18, !waiting, ACCENT, () -> { toggleMode(); rebuildWidgets(); });
+            if (!curveOff()) button(curveMode.equals(DamageFalloff.DAMAGE) ? Lang.tr("값: 피해량 ▸") : Lang.tr("값: 감소율 % ▸"), x + 131, y, 100, 18, !waiting, ACCENT, () -> { toggleMode(); rebuildWidgets(); });
             button(Lang.tr("현재값 불러오기"), x + w - 96, y, 96, 18, !waiting, MUTED, () -> { resetCurve(); pendingFalloff = null; rebuildWidgets(); });
         } else if (line == CURVE_RANGE) {
+            if (curveOff()) return;
             int seg = (w - 7) / 4, box = Math.min(48, seg - 8);
             String[] keys = {"start", "startValue", "end", "endValue"};
             for (int i = 0; i < 4; i++) curveBox(keys[i], x + 7 + seg * (i + 1) - box - 4, y, box, true, "");
         } else if (line == CURVE_SHAPE) {
             int fill = 64, room = w - 7 - fill - 8 - (pendingFalloff != null ? 48 : 0);
             if (curve().equals("custom")) curveBox("expression", x + 50, y, room - 43, false, "d t base vs ve k start end");
-            else if (!curve().equals("linear") && !curve().equals("z")) curveBox("k", x + 50, y, 48, true, "4");
+            else if (!curve().equals("linear") && !curve().equals("z") && !curveOff()) curveBox("k", x + 50, y, 48, true, "4");
             if (pendingFalloff != null) button(Lang.tr("해제"), x + w - fill - 52, y, 48, 18, !waiting, MUTED, () -> { pendingFalloff = null; curveNote = ""; rebuildWidgets(); });
             button(Lang.tr("채우기"), x + w - fill, y, fill, 18, !waiting, ACCENT, () -> {
                 try {
                     var spec = spec();
                     int bands = spec.bands(base()).size();
                     pendingFalloff = ServerFiles.GSON.toJson(spec);
-                    curveNote = Lang.tr("채움 대기 · ") + bands + Lang.tr("개 구간 · 적용을 누르면 TaCZ 데이터에 저장");
+                    curveNote = curveOff() ? Lang.tr("사용 안 함 대기 · 적용을 누르면 거리별 피해 감소를 끕니다")
+                            : Lang.tr("채움 대기 · ") + bands + Lang.tr("개 구간 · 적용을 누르면 TaCZ 데이터에 저장");
                 } catch (IllegalArgumentException invalid) { pendingFalloff = null; curveNote = "! " + invalid.getMessage(); }
                 rebuildWidgets();
             });
@@ -166,16 +172,19 @@ public final class WeaponPatchScreen extends ArenaScreen {
     }
     /** Labels of one panel line; the graph itself is drawn by {@link #drawGraph}. */
     private void curveLabels(GuiGraphics g, Object line, int x, int y, int w) {
-        if (line == CURVE_RANGE) {
+        if (line == CURVE_RANGE && curveOff()) {
+            Marquee.draw(g,font,Lang.tr("거리와 상관없이 기본 피해 그대로 · 기본 피해를 바꾸면 자동으로 따라갑니다"),x + 7,y + 5,w - 14,MUTED,false);
+        } else if (line == CURVE_RANGE) {
             int seg = (w - 7) / 4;
             boolean reduction = curveMode.equals(DamageFalloff.REDUCTION);
             String[] labels = {Lang.tr("시작 거리"), reduction ? Lang.tr("시작 감소%") : Lang.tr("시작 피해"), Lang.tr("끝 거리"), reduction ? Lang.tr("임계 감소%") : Lang.tr("임계 피해")};
             for (int i = 0; i < 4; i++) g.drawString(font, labels[i], x + 7 + seg * i, y + 5, MUTED, false);
         } else if (line == CURVE_SHAPE) {
-            String label = curve().equals("custom") ? "f(d) =" : curve().equals("linear") || curve().equals("z") ? "" : Lang.tr("강도 k");
+            boolean plain = curve().equals("linear") || curve().equals("z") || curveOff();
+            String label = curve().equals("custom") ? "f(d) =" : plain ? "" : Lang.tr("강도 k");
             g.drawString(font, label, x + 7, y + 5, MUTED, false);
-            String note = !curveNote.isEmpty() ? curveNote : curve().equals("custom") ? "" : curve().equals("linear") || curve().equals("z") ? Lang.tr("강도 없음 · 채우기로 1블록 단위 구간 생성") : "";
-            int noteX = curve().equals("custom") ? x + w - 64 - (pendingFalloff != null ? 56 : 8) - font.width(note) : x + (curve().equals("linear") || curve().equals("z") ? 7 : 104);
+            String note = !curveNote.isEmpty() ? curveNote : curve().equals("custom") ? "" : curveOff() ? Lang.tr("채우기 후 적용하면 이 무기의 거리별 피해 감소를 끕니다") : plain ? Lang.tr("강도 없음 · 채우기로 1블록 단위 구간 생성") : "";
+            int noteX = curve().equals("custom") ? x + w - 64 - (pendingFalloff != null ? 56 : 8) - font.width(note) : x + (plain ? 7 : 104);
             if (!note.isEmpty() && !curve().equals("custom")) Marquee.draw(g,font,note,noteX,y + 5,x + w - 64 - (pendingFalloff != null ? 56 : 8) - noteX,note.startsWith("!") ? 0xFFFF6666 : pendingFalloff != null ? READY : DIM,false);
         }
     }
@@ -200,7 +209,7 @@ public final class WeaponPatchScreen extends ArenaScreen {
             String label = number(Math.round(top * i / 4));
             g.drawString(font, label, gx - 4 - font.width(label), ly - 4, DIM, false);
         }
-        for (double mark : new double[]{startD, endD}) if (spec != null) {
+        for (double mark : new double[]{startD, endD}) if (spec != null && !spec.disabled()) {
             int px = gx + (int) Math.round(mark / blocks * gw);
             g.fill(px, gy, px + 1, gy + gh, 0x40FFFFFF);
         }
@@ -281,7 +290,7 @@ public final class WeaponPatchScreen extends ArenaScreen {
     }
 
     /** "weapon" or "secondary"; views from an older server are primaries. */
-    private static String kind(String kind) { return WeaponPatch.SECONDARY.equals(kind) || WeaponPatch.GENERAL.equals(kind) || WeaponPatch.MAP.equals(kind) ? kind : WeaponPatch.PRIMARY; }
+    private static String kind(String kind) { return WeaponPatch.DEFENSE.equals(kind) || WeaponPatch.SECONDARY.equals(kind) || WeaponPatch.GENERAL.equals(kind) || WeaponPatch.MAP.equals(kind) ? kind : WeaponPatch.PRIMARY; }
     private boolean map() { return kind(view).equals(WeaponPatch.MAP); }
     private static String kind(WeaponPatch.View view) { return kind(view.kind()); }
     private static String kind(WeaponPatch.Entry entry) { return kind(entry.kind()); }
@@ -289,6 +298,24 @@ public final class WeaponPatchScreen extends ArenaScreen {
     private boolean secondary() { return !kind(view).equals(WeaponPatch.PRIMARY); }
     /** The current tab's weapons. */
     private List<WeaponPatch.Entry> listed() { return view.weapons().stream().filter(w -> kind(w).equals(kind(view))).toList(); }
+    /** The 기지방어 category whose pages are shown; null follows the selected page, "" means all are folded. */
+    private static String defenseOpen;
+    private boolean defense() { return kind(view).equals(WeaponPatch.DEFENSE); }
+    private String openCategory() {
+        if (defenseOpen != null) return defenseOpen;
+        var s = selected(); return s == null ? "" : s.category();
+    }
+    /** Left list lines: entries, and on the 기지방어 tab a category header (String) before each category's pages, which show only under the open one. */
+    private List<Object> listRows() {
+        var entries = listed();
+        if (!defense()) return new ArrayList<>(entries);
+        var rows = new ArrayList<Object>(); String category = null, open = openCategory();
+        for (var e : entries) {
+            if (!e.category().equals(category)) { category = e.category(); rows.add(category); }
+            if (category.equals(open)) rows.add(e);
+        }
+        return rows;
+    }
     private WeaponPatch.Entry selected() {
         return listed().stream().filter(w -> w.id().equals(view.id())).findFirst().orElse(null);
     }
@@ -313,7 +340,7 @@ public final class WeaponPatchScreen extends ArenaScreen {
         return tacz + " · GunGang " + number(speed) + Lang.tr("% → 최종 약 ") + Math.round(Math.max(0, 1 - loss) * speed) + "%";
     }
     private String current(WeaponPatch.Row row) { return edits.getOrDefault(row.key(), row.value()); }
-    private boolean changed(WeaponPatch.Row row) { var v = edits.get(row.key()); return v != null && !v.isBlank() && !v.strip().equals(row.value()); }
+    private boolean changed(WeaponPatch.Row row) { var v = edits.get(row.key()); return v != null && (!v.isBlank() || row.key().startsWith("defense:")) && !v.strip().equals(row.value()); }
     private Map<String, String> changes() {
         var result = new LinkedHashMap<String, String>();
         for (var row : view.rows()) if (changed(row)) result.put(row.key(), edits.get(row.key()).strip());
@@ -340,7 +367,7 @@ public final class WeaponPatchScreen extends ArenaScreen {
     private int boxX() { return formX() + formW() - BOX - 64; }
     private int maxScroll() { return Math.max(0, lines.size() * ROW - (viewBottom() - TOP)); }
     private int listTop() { return TOP + TABS; }
-    private int maxListScroll() { return Math.max(0, listed().size() * 20 - (viewBottom() - listTop())); }
+    private int maxListScroll() { return Math.max(0, listRows().size() * 20 - (viewBottom() - listTop())); }
 
     private void buildLines() {
         lines.clear();
@@ -371,13 +398,25 @@ public final class WeaponPatchScreen extends ArenaScreen {
         tab(Lang.tr("보조"), WeaponPatch.SECONDARY, listX() + tabW + 3, tabW);
         tab(Lang.tr("전역"), WeaponPatch.GENERAL, listX() + (tabW + 3) * 2, tabW);
         tab(Lang.tr("맵"), WeaponPatch.MAP, listX() + (tabW + 3) * 3, LIST - (tabW + 3) * 3);
-        var weapons = listed();
-        for (int i = 0; i < weapons.size(); i++) {
+        tab(Lang.tr("기지방어"), WeaponPatch.DEFENSE, listX(), LIST);
+        var listRows = listRows();
+        for (int i = 0; i < listRows.size(); i++) {
             int y = listTop() + i * 20 - listScroll;
             if (y < listTop() || y + 18 > viewBottom()) continue;
-            var weapon = weapons.get(i);
+            if (listRows.get(i) instanceof String category) {
+                boolean open = category.equals(openCategory());
+                var current = selected();
+                boolean holds = current != null && current.category().equals(category);
+                listButton(Component.literal((open ? "▼ " : "▶ ") + category).withStyle(ChatFormatting.BOLD), listX(), y, LIST, 18, !waiting, holds ? ACCENT : MUTED, 6, 6, () -> {
+                    defenseOpen = open ? "" : category;
+                    listScroll = Math.max(0, Math.min(listScroll, maxListScroll()));
+                    rebuildWidgets();
+                });
+                continue;
+            }
+            var weapon = (WeaponPatch.Entry) listRows.get(i);
             boolean selected = weapon.id().equals(view.id());
-            var label = Component.literal((kind(weapon).equals(WeaponPatch.GENERAL) ? weapon.name() : weapon.id() + " · " + weapon.name()));
+            var label = Component.literal(kind(weapon).equals(WeaponPatch.DEFENSE) ? "  · " + weapon.name() : kind(weapon).equals(WeaponPatch.GENERAL) ? weapon.name() : weapon.id() + " · " + weapon.name());
             if (weapon.disabled()) label = Component.literal(Lang.tr("OFF ")).withStyle(ChatFormatting.RED).append(label.withStyle(ChatFormatting.DARK_GRAY));
             listButton(label, listX(), y, LIST, 18, !waiting, selected ? ACCENT : MUTED, 9, 40, () -> {
                 if (weapon.id().equals(view.id())) return;
@@ -400,7 +439,7 @@ public final class WeaponPatchScreen extends ArenaScreen {
             }
             if (!(line instanceof WeaponPatch.Row row)) continue;
             var box = new TacticalEditBox(font, boxX(), y, BOX, 18, Component.literal(row.label()));
-            box.setMaxLength(row.numeric() ? 16 : row.key().endsWith("description") || row.key().endsWith("usage") ? 1000 : 200);
+            box.setMaxLength(row.key().startsWith("defense:")&&!row.numeric()?4096:row.numeric() ? 16 : row.key().endsWith("description") || row.key().endsWith("usage") ? 1000 : 200);
             if (row.numeric()) box.setFilter(s -> s.matches("-?[0-9]*\\.?[0-9]*"));
             box.setValue(current(row));
             box.setHint(Component.literal(row.value()).withStyle(ChatFormatting.DARK_GRAY));
@@ -524,7 +563,7 @@ public final class WeaponPatchScreen extends ArenaScreen {
     /** Switches the list to primaries or secondaries (opening that tab's first weapon), unless edits are pending. */
     private void tab(String label, String kind, int x, int w) {
         boolean active = kind(view).equals(kind);
-        button(label, x, TOP, w, 18, !waiting, active ? ACCENT : MUTED, () -> {
+        button(label, x, kind.equals(WeaponPatch.DEFENSE)?TOP+22:TOP, w, 18, !waiting, active ? ACCENT : MUTED, () -> {
             if (active) return;
             if (!changes().isEmpty()) { status(Lang.tr("적용하지 않은 변경이 있습니다. 적용하거나 변경 취소 후 전환하세요.")); rebuildWidgets(); return; }
             listScroll = 0;
@@ -542,7 +581,7 @@ public final class WeaponPatchScreen extends ArenaScreen {
         return true;
     }
     @Override public void render(GuiGraphics g, int mx, int my, float partial) {
-        String gun = kind(view).equals(WeaponPatch.GENERAL) ? Lang.tr("전역 설정") : map() ? Lang.tr("맵 설정") : view.gunId() == null || view.gunId().isEmpty() ? Lang.tr("TaCZ 총기 아님") : view.gunId();
+        String gun = kind(view).equals(WeaponPatch.DEFENSE) ? "기지방어 · 다음 경기부터 적용" : kind(view).equals(WeaponPatch.GENERAL) ? Lang.tr("전역 설정") : map() ? Lang.tr("맵 설정") : view.gunId() == null || view.gunId().isEmpty() ? Lang.tr("TaCZ 총기 아님") : view.gunId();
         String file = view.file() == null || view.file().isEmpty() ? "" : " · " + view.file();
         shell(g, view.name() + " · " + gun + file + (view.phase().equals("LOBBY") ? "" : Lang.tr(" · 경기 중 패치")));
         int x = formX(), w = formW();
@@ -602,6 +641,7 @@ public final class WeaponPatchScreen extends ArenaScreen {
         if (view.error() != null && !view.error().isEmpty()) Marquee.draw(g,font,view.error(),listX(),statusY,statusW,0xFFFF6666,false);
         else if (waiting) g.drawString(font, Lang.tr("서버에 적용하는 중..."), listX(), statusY, MUTED, false);
         else if (!notice.isEmpty()) Marquee.draw(g,font,notice,listX(),statusY,statusW,READY,false);
+        else if (count > 0 && kind(view).equals(WeaponPatch.DEFENSE)) g.drawString(font,"변경 "+count+"개 · 로비에서 저장, 다음 경기부터 적용",listX(),statusY,ACCENT,false);
         else if (count > 0 && map()) g.drawString(font, Lang.tr("변경 ") + count + Lang.tr("개 · 로비에서 적용하면 맵 파일에 저장하고 맵을 다시 불러옵니다."), listX(), statusY, ACCENT, false);
         else if (count > 0) g.drawString(font, secondary() ? Lang.tr("변경 ") + count + Lang.tr("개 · 로비에서 적용하면 저장되고 다음 지급부터 반영됩니다.") : Lang.tr("변경 ") + count + Lang.tr("개 · 실시간 적용을 누르면 저장 후 바로 반영됩니다."), listX(), statusY, ACCENT, false);
         else if (view.message() != null && !view.message().isEmpty()) Marquee.draw(g,font,view.message(),listX(),statusY,statusW,READY,false);
@@ -611,11 +651,11 @@ public final class WeaponPatchScreen extends ArenaScreen {
         helpTooltip(g, mx, my);
         // Each weapon's TaCZ weight beside its name; a non-zero weight slows the player on top of GunGang's speed.
         g.enableScissor(listX(), listTop(), listX() + LIST, viewBottom());
-        var weapons = listed();
-        for (int i = 0; i < weapons.size(); i++) {
+        var listRows = listRows();
+        for (int i = 0; i < listRows.size(); i++) {
             int y = listTop() + i * 20 - listScroll;
-            if (y < listTop() || y + 18 > viewBottom()) continue;
-            var weight = weapons.get(i).weight();
+            if (y < listTop() || y + 18 > viewBottom() || !(listRows.get(i) instanceof WeaponPatch.Entry entry) || defense()) continue;
+            var weight = entry.weight();
             String text = weight == null ? "-" : kg(weight);
             int color = weight == null ? DIM : weight != 0 ? 0xFFFFAA44 : MUTED;
             g.drawString(font, text, listX() + LIST - 6 - font.width(text), y + 5, color, false);

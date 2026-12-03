@@ -10,6 +10,9 @@ final class MissionHud {
 
     /** Draws the mission card and returns the y where the kill log may start. */
     static int render(GuiGraphics g, int width) {
+        var state = MatchHud.state();
+        if (state != null && state.active() && !state.result() && state.defense() != null && state.point() != null
+                && "BASE_DEFENSE".equals(state.point().mode())) return defense(g, width, state.defense());
         String mission = mission();
         if (mission == null) return TOP;
         var mc = Minecraft.getInstance();var font = mc.font;
@@ -28,6 +31,34 @@ final class MissionHud {
         return TOP + HEIGHT + 6;
     }
 
+    /** All defense missions share one list, progress display and team reward. */
+    private static int defense(GuiGraphics g, int width, dev.gungang.acoustics.server.BaseDefenseMatch.View v) {
+        var font = Minecraft.getInstance().font;
+        var missions = v.missions() == null ? java.util.List.<dev.gungang.acoustics.server.BaseDefenseMissions.View>of() : v.missions();
+        String main = Lang.tr("송신탑을 끝까지 사수하라");
+        String mode = LobbyScreen.modeName("BASE_DEFENSE");
+        var lines = missions.stream().map(m -> HudText.gungang(m.name()+" "+m.progressText()+" · +$"+m.reward()+m.outcome())).toList();
+        int textWidth = Math.max(font.width(main), font.width("MISSION") + 6 + font.width(mode));
+        for(var line:lines)textWidth=Math.max(textWidth,font.width(line));
+        textWidth=Math.min(textWidth,Math.max(60,width/2-2*PAD));
+        int h=HEIGHT+missions.size()*25,w=textWidth+2*PAD,x=width-8-w;
+        ShooterHud.card(g,x,TOP,w,h,0xA055564C,0x70141511,0xFFD0B75E);
+        g.drawString(font,"MISSION",x+PAD,TOP+3,0xFFFFD84A,false);
+        g.drawString(font,mode,x+PAD+font.width("MISSION")+6,TOP+3,0xFFB8BCC4,false);
+        g.drawString(font,main,x+PAD,TOP+13,0xFFF2F2EA,false);
+        for(int i=0;i<missions.size();i++){
+            var mission=missions.get(i);int y=TOP+24+i*25,color=mission.done()?0xFF7BE08A:mission.failed()?0xFFFF6A6A:0xFFE9E5D8;
+            g.pose().pushPose();g.pose().translate(x+PAD,y,0);
+            Marquee.draw(g,font,lines.get(i),0,0,textWidth,color,false);g.pose().popPose();
+            float share=mission.target()<=0?0:Math.min(1,mission.progress()/(float)mission.target());
+            g.fill(x+PAD,y+10,x+PAD+textWidth,y+11,0xFF23241D);
+            g.fill(x+PAD,y+10,x+PAD+Math.round(textWidth*share),y+11,mission.done()?0xFF7BE08A:0xFFD0B75E);
+            g.pose().pushPose();g.pose().translate(x+PAD,y+13,0);
+            Marquee.draw(g,font,HudText.gungang(mission.description()==null?"":mission.description()),0,0,textWidth,0xFFAAA99E,false);
+            g.pose().popPose();
+        }
+        return TOP+h+6;
+    }
     /** The objective line for this viewer, or null when no match is shown. */
     static String mission() {
         MatchSnapshot s = MatchHud.state();

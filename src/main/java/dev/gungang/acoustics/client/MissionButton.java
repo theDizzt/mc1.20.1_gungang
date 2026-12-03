@@ -7,7 +7,7 @@ import net.minecraft.network.chat.Component;
 
 /** Small, texture-independent pixel emblems: readable at every GUI scale. */
 final class MissionButton extends Button {
-    static final java.util.List<String> MODES=java.util.List.of("CONTROL","DEATHMATCH","BOMB","ESCORT","FREE_FOR_ALL","NORMANDY","PROP_HUNT");
+    static final java.util.List<String> MODES=java.util.List.of("CONTROL","DEATHMATCH","BOMB","ESCORT","FREE_FOR_ALL","NORMANDY","PROP_HUNT","BASE_DEFENSE");
     private final String mode;
     private final boolean selected,supported;
     MissionButton(int x,int y,int size,String mode,String name,boolean selected,boolean supported,boolean editable,Runnable action){
@@ -21,6 +21,7 @@ final class MissionButton extends Button {
         TacticalStyle.surface(g,getX(),getY(),width,height,!supported?0xFF151611:0xFF292C22,ArenaScreen.PANEL,edge);
         if(selected)g.fill(getX()+3,getY()+height-3,getX()+width-3,getY()+height-2,color);
         var pixels=switch(mode){
+            case "BASE_DEFENSE"->new String[]{"##..####..##","##..####..##","############",".##########.",".##......##.",".##..##..##.",".##..##..##.",".##..##..##.",".##########.","..########..","...######...","....####...."};
             case "CONTROL"->new String[]{"..##........","..########..","..##....##..","..##....##..","..########..","..##........","..##........","..##........","..##........",".######.....",".######.....","............"};
             case "DEATHMATCH"->new String[]{"##........##","###......###",".###....###.","..###..###..","...######...","....####....","...######...","..###..###..",".###....###.","###......###","##........##","............"};
             case "BOMB"->new String[]{".......##.#.","......##.#..",".....##.....","....####....","..########..",".##########.",".##..######.",".##..######.",".##########.","..########..","...######...","............"};

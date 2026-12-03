@@ -27,6 +27,8 @@ public final class MatchManager {
     private static DeathmatchRules deathmatch;
     private static FreeForAllMatch freeForAll;
     private static PropHuntMatch propHunt;
+    private static BaseDefenseMatch baseDefense;
+    public static BaseDefenseMatch baseDefense(){return baseDefense;}
     /** The running prop hunt, or else the /gungang debug prop session, so every prop hook serves both. */
     public static PropHuntMatch propHunt(){return propHunt!=null?propHunt:PropHuntMatch.testMatch();}
     /** Only a real prop hunt match (no debug session). */
@@ -42,7 +44,7 @@ public final class MatchManager {
      * (escort BRAVO, Normandy ALPHA, bomb defenders); "" shuts every gate, null leaves gates as in play.
      */
     public static String preparationGate(){
-        if(map==null||propHunt!=null||freeForAll!=null)return null;
+        if(map==null||propHunt!=null||freeForAll!=null||baseDefense!=null)return null;
         if(bomb!=null)return bomb.game.phase()==BombGame.Phase.PREPARING?bomb.game.defender():null;
         if(running)return null;
         return escort!=null?"BRAVO":normandy!=null?"ALPHA":"";
@@ -50,7 +52,7 @@ public final class MatchManager {
     public static boolean active(){return map!=null;}
     private static long learningMatch;
     static long learningMatch(){return learningMatch;}
-    static String learningMode(){return map==null?"NONE":propHunt!=null?"PROP_HUNT":freeForAll!=null?"FREE_FOR_ALL":bomb!=null?"BOMB":escort!=null?"ESCORT":normandy!=null?"NORMANDY":deathmatch!=null?"DEATHMATCH":"CONTROL";}
+    static String learningMode(){return map==null?"NONE":baseDefense!=null?BaseDefenseMatch.MODE:propHunt!=null?"PROP_HUNT":freeForAll!=null?"FREE_FOR_ALL":bomb!=null?"BOMB":escort!=null?"ESCORT":normandy!=null?"NORMANDY":deathmatch!=null?"DEATHMATCH":"CONTROL";}
     public static void deathZone(ServerPlayer player){
         if(map==null||!java.util.Set.of("ALPHA","BRAVO").contains(LobbyManager.team(player.getUUID()))||player.isSpectator()||!player.isAlive())return;
         if(freeForAll!=null&&freeForAll.opening()){freeForAll.openingDeath(player);return;}
@@ -85,6 +87,10 @@ public final class MatchManager {
         prepare(s,arena,teamDeathmatch,null);
     }
     static void prepare(MinecraftServer s,ArenaMap arena,DeathmatchRules teamDeathmatch,EscortRoute escortRoute){
+        prepare(s,arena,teamDeathmatch,escortRoute,LobbyManager.defenseMode()?new BaseDefenseMatch(s,arena):null);
+    }
+    static void prepare(MinecraftServer s,ArenaMap arena,DeathmatchRules teamDeathmatch,EscortRoute escortRoute,BaseDefenseMatch preparedDefense){
+        baseDefense=preparedDefense;
         if(arena.escort()!=null)EscortMatch.validate(arena,Objects.requireNonNull(escortRoute));
         PAYLOADS.clear();SENT.clear();
         learningMatch++;
@@ -97,11 +103,15 @@ public final class MatchManager {
         EscortSpawnGateBlock.deactivate(s);
         GimmickEpoch.reset(s);
         MapEnvironment.begin(s,arena);
+        if(baseDefense!=null){MapEnvironment.override(6000L);baseDefense.install();}
         deathmatch=teamDeathmatch;
         if(arena.propHunt()!=null)try {propHunt=new PropHuntMatch(s,arena,PropHuntMatch.validate(s,arena,Loadouts.load()));}catch(java.io.IOException e){throw new IllegalStateException(e);}
         freeForAll=arena.freeForAll()==null?null:new FreeForAllMatch(s,arena);
         if(freeForAll!=null)for(var p:s.getPlayerList().getPlayers())if(java.util.Set.of("ALPHA","BRAVO").contains(LobbyManager.team(p.getUUID())))freeForAll.add(p);
         server=s; map=arena; ledger=new MatchLedger(); capture=new CaptureGame(); ticks=0; running=false;
+        if(baseDefense!=null)for(var p:s.getPlayerList().getPlayers())if(LobbyManager.team(p.getUUID()).equals("ALPHA"))baseDefense.add(p);
+        // Defending bots take part as players do: head count, starting money, stats and experience.
+        if(baseDefense!=null)for(var id:BotManager.lobbyIds())if(BotManager.team(id).equals("ALPHA"))baseDefense.addBot(id,BotManager.name(id));
         normandy=arena.normandy()==null?null:new NormandyGame(arena.normandy(),LobbyManager.options().game().normandyTicks(arena.normandy()));
         bomb=arena.bomb()==null?null:new BombMatch(s,arena);
         escort=escortRoute==null?null:new EscortMatch(s,arena,escortRoute);
@@ -109,7 +119,7 @@ public final class MatchManager {
         started=ZonedDateTime.now();
         for (var p:s.getPlayerList().getPlayers()) ledger.add(p.getUUID(),ProgressionService.name(p),freeForAll!=null&&freeForAll.participant(p.getUUID())?p.getUUID().toString():LobbyManager.team(p.getUUID()));
         alphaOnPoint=bravoOnPoint=false;
-        bots=deathmatch!=null||freeForAll!=null||normandy!=null||escort!=null||bomb!=null||propHunt!=null||arena.capture()!=null&&normandy==null&&bomb==null&&escort==null&&freeForAll==null;
+        bots=baseDefense!=null||deathmatch!=null||freeForAll!=null||normandy!=null||escort!=null||bomb!=null||propHunt!=null||arena.capture()!=null&&normandy==null&&bomb==null&&escort==null&&freeForAll==null;
         if(bots)BotManager.prepare(s,arena);else BotManager.close();
         floor.prepare(s,arena);
         NormandyBeacon.get(s).activate(s,arena,0);
@@ -119,6 +129,16 @@ public final class MatchManager {
     public static void start() { if(bots&&normandy!=null)BotManager.launchAttackers(map.normandy().attackLaunch()); TeamPoints.clear(server);if(freeForAll!=null)freeForAll.start(); BombDrops.clear(server);GimmickEpoch.reset(server);if(!running)started=ZonedDateTime.now();running=true; LogUtils.getLogger().info("[GunGang] MATCH START date={} map={} ({})",started,map.name(),map.id()); }
     public static void tick(int preparationSeconds) {
         if(map==null)return;
+        if(baseDefense!=null){
+            // 기지방어 elapsed time counts from the first preparation tick, not from wave 1.
+            ticks++;
+            if(running){baseDefense.start();for(var p:server.getPlayerList().getPlayers())if(baseDefense.participant(p))ledger.played(p.getUUID());}
+            baseDefense.tick(running);
+            // Defending AI bots, after the match tick (which may have just finished the match).
+            if(bots&&map!=null){BotManager.tick(running);if(running&&map!=null)for(var id:BotManager.activeIds())ledger.played(id);}
+            if(map!=null&&server.getTickCount()%2==0)send(snapshot(false,"",preparationSeconds));
+            return;
+        }
         if(bots){BotManager.tick(running);if(map==null)return;if(running)for(var id:BotManager.activeIds())ledger.played(id);}
         if(propHunt!=null){if(running){if(propHunt.game.phase()==PropHuntGame.Phase.HIDING||propHunt.game.phase()==PropHuntGame.Phase.HUNTING)ticks++;propHunt.tick();}if(map!=null&&server.getTickCount()%4==0)send(snapshot(false,"",preparationSeconds));return;}
         if(escort!=null){
@@ -208,10 +228,11 @@ public final class MatchManager {
         if(deathmatch!=null) point=new MatchSnapshot.Capture("",0,false,0,deathmatch.winningKills(),"DEATHMATCH",0);
         if(escort!=null){point=new MatchSnapshot.Capture("호위",0,false,0,escort.game.checkpoints.size(),"ESCORT",escort.game.completed);if(!result&&running)seconds=(escort.game.remainingTicks+19)/20;}
         if(bomb!=null){point=new MatchSnapshot.Capture("",0,false,0,map.bomb().winsRequired(),"BOMB",bomb.game.round());if(!result)seconds=(bomb.game.remainingTicks()+19)/20;}
-        return new MatchSnapshot(!result,result,map.name(),bomb!=null?bomb.game.phase().name():running?"RUNNING":"PREPARING",seconds,!running||map.timeLimitSeconds()>0,winner,alphaScore(),bravoScore(),propHunt!=null?propHunt.rows(ledger.rows()):freeForAll==null?ledger.rows():freeForAll.rows(ledger.rows()),point,LobbyManager.options(),LobbyManager.respawns(),ticks/20,map.weather(),map.dimension(),bomb==null?null:bomb.view(),MapEnvironment.timeOfDay(map.timeOfDay()),escort==null?null:escort.view());
+        if(baseDefense!=null){point=new MatchSnapshot.Capture(baseDefense.status(),0,false,0,16,BaseDefenseMatch.MODE,baseDefense.wave());if(!result&&running)seconds=baseDefense.seconds();}
+        return new MatchSnapshot(!result,result,map.name(),bomb!=null?bomb.game.phase().name():running?"RUNNING":"PREPARING",seconds,!running||map.timeLimitSeconds()>0,winner,alphaScore(),bravoScore(),propHunt!=null?propHunt.rows(ledger.rows()):freeForAll==null?ledger.rows():freeForAll.rows(ledger.rows()),point,LobbyManager.options(),LobbyManager.respawns(),ticks/20,map.weather(),map.dimension(),bomb==null?null:bomb.view(),MapEnvironment.timeOfDay(map.timeOfDay()),escort==null?null:escort.view(),baseDefense==null?null:baseDefense.view());
     }
-    private static int alphaScore() { return escort!=null?escort.game.completed+(escort.game.winner.equals("ALPHA")?1:0):bomb!=null?bomb.game.alphaScore():deathmatch!=null?ledger.kills("ALPHA"):normandy==null?capture.alphaScore():4-normandy.stage(); }
-    private static int bravoScore() { return escort!=null?(escort.game.winner.equals("BRAVO")?1:0):bomb!=null?bomb.game.bravoScore():deathmatch!=null?ledger.kills("BRAVO"):normandy==null?capture.bravoScore():normandy.stage(); }
+    private static int alphaScore() { return baseDefense!=null?baseDefense.survived():escort!=null?escort.game.completed+(escort.game.winner.equals("ALPHA")?1:0):bomb!=null?bomb.game.alphaScore():deathmatch!=null?ledger.kills("ALPHA"):normandy==null?capture.alphaScore():4-normandy.stage(); }
+    private static int bravoScore() { return baseDefense!=null?0:escort!=null?(escort.game.winner.equals("BRAVO")?1:0):bomb!=null?bomb.game.bravoScore():deathmatch!=null?ledger.kills("BRAVO"):normandy==null?capture.bravoScore():normandy.stage(); }
     public static ArenaMap.Spawn attackSpawn() { return normandy==null?null:normandy.point().attackSpawn(); }
     private static void markObjective() {
         var p=normandy.point(); var c=p.center();
@@ -253,19 +274,32 @@ public final class MatchManager {
         MapEnvironment.restore();
         GimmickEpoch.reset(server);
         var result=snapshot(true,winner,0); var ended=ZonedDateTime.now();
+        // A match stopped part-way (ABORTED) leaves no player/bot statistics, match history or bot-learning data.
+        boolean aborted=aborted(winner);
         BotLearning.matchEnd(winner,alphaScore(),bravoScore());
         BotManager.close();
-        BotManager.finish(result);
-        ProgressionService.finish(server,result);
+        if(aborted)BotManager.broadcastProfiles();
+        else{
+            BotManager.finish(result,baseDefense==null?null:baseDefense.experience());
+            ProgressionService.finish(server,result,baseDefense==null?null:baseDefense.experience());
+        }
         LogUtils.getLogger().info("[GunGang] MATCH END date={} started={} map={} ({}) dimension={} winner={} score={}:{} playTime={}",ended,started,map.name(),map.id(),map.dimension(),winner,alphaScore(),bravoScore(),format(ticks/20));
-        try {
+        if(aborted){
+            LogUtils.getLogger().info("[GunGang] Aborted match: result, statistics and learning data not recorded");
+            for(var p:server.getPlayerList().getPlayers())if(result.players().stream().anyMatch(r->r.id().equals(p.getUUID().toString())))
+                p.sendSystemMessage(net.minecraft.network.chat.Component.literal("[GunGang] 중단된 경기는 전적에 기록되지 않습니다."));
+        } else try {
             Path file=MatchReport.save(ServerFiles.root().resolve("result"),map,result,started,ended);
             LogUtils.getLogger().info("[GunGang] Result saved: {}",file.toAbsolutePath());
         } catch(Exception error) { LogUtils.getLogger().error("[GunGang] Could not save match result",error); }
         if(propHunt!=null)propHunt.close();propHunt=null;
+        if(baseDefense!=null){baseDefense.finish(winner);baseDefense.close();}baseDefense=null;
         if(freeForAll!=null)freeForAll.close();freeForAll=null;
         bots=false;floor.reset();NormandyBeacon.get(server).restore(server);presence.clear(); send(result);if(bomb!=null)bomb.close();bomb=null;if(escort!=null)escort.close();escort=null;EscortTracks.showMarkers(); map=null; running=false;
     }
+    /** The winner a match stopped part-way ends with (lobby reset, admin stop, base defense spawn failure). */
+    static final String ABORTED="ABORTED";
+    static boolean aborted(String winner){return ABORTED.equals(winner);}
     public static String format(int seconds) { return MatchReport.time(seconds); }
     /**
      * A push (blower, knockback shotgun) into a death zone or the void kills without a damage event; the health the
@@ -343,6 +377,7 @@ public final class MatchManager {
             for(var player:server.getPlayerList().getPlayers())player.sendSystemMessage(message);
         }
         ledger.death(bot,killer,server.getTickCount(),deathmatch!=null);
+        if(baseDefense!=null)baseDefense.botDied(bot);
         if(freeForAll!=null)freeForAll.death(bot,killer);
         BotManager.died(bot,killer);
         if(bomb!=null){bomb.botDied(bot);BotManager.bench(bot);return;} // out until the next round, like an eliminated player
@@ -360,6 +395,7 @@ public final class MatchManager {
     /** The mission bots of {@code team} work toward in the running mode, or null (team deathmatch). */
     static BotObjective botObjective(String team,int slot){
         if(map==null||!bots||deathmatch!=null||freeForAll!=null)return null;
+        if(baseDefense!=null)return baseDefense.botObjective(slot);
         if(bomb!=null)return bomb.game.phase()==BombGame.Phase.PREPARING||bomb.activePlay()?bomb.objective(team,slot):null;
         if(escort!=null) {
             if(!escort.game.winner.isEmpty())return null;

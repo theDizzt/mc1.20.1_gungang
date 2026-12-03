@@ -37,7 +37,7 @@ public final class WeaponPatch {
     public record Request(String id, Map<String, String> changes, String kind) {
         public Request(String id, Map<String, String> changes) { this(id, changes, null); }
     }
-    public static final String PRIMARY = "weapon", SECONDARY = "secondary", GENERAL = "general", MAP = "map";
+    public static final String PRIMARY = "weapon", SECONDARY = "secondary", GENERAL = "general", MAP = "map", DEFENSE = "defense";
     private static final String MAP_CATEGORY = "맵";
     /** Map tab: top-level fields shown first, in this order; the rest follow alphabetically. */
     private static final List<String> MAP_TOP = List.of("name", "description", "enabled", "releaseDate", "timeLimitSeconds", "propHuntMinutes",
@@ -135,6 +135,7 @@ public final class WeaponPatch {
             Map.entry("perimeter_barrage.volleyIntervalSeconds", "일제 사격 간격 (초)"), Map.entry("perimeter_barrage.damage", "미사일 1발 폭발 피해"),
             Map.entry("perimeter_barrage.blastRadius", "미사일 폭발 반경 (블록)"), Map.entry("perimeter_barrage.flightSeconds", "미사일 낙하 시간 (초)"),
             Map.entry("perimeter_barrage.range", "포격 지정 최대 거리 (블록)"),
+            Map.entry("trident.directDamage","직격 피해 (탄환 1개)"),Map.entry("trident.toxinInitialDamage","신경독 최초 피해"),Map.entry("trident.toxinDamageStep","신경독 매회 피해 증가량"),Map.entry("trident.toxinIntervalSeconds","신경독 피해 간격 (초)"),Map.entry("trident.range","최대 사거리 (블록 · 거리별 피해 감소 없음)"),Map.entry("trident.beamSeconds","광선 표시 시간 (초)"),Map.entry("trident.beamColor","광선 RGB 색상 (10진수 · 아쿠아 65535)"),
             Map.entry("acid_sprayer.magazine", "탄창 (최대 장탄)"), Map.entry("acid_sprayer.cloudRadius", "산성가스 반경 (블록)"),
             Map.entry("acid_sprayer.cloudSeconds", "산성가스 유지 시간 (초)"), Map.entry("acid_sprayer.damage", "가스 접촉 피해 (1회)"),
             Map.entry("acid_sprayer.damageIntervalSeconds", "가스 피해 간격 (초)"), Map.entry("acid_sprayer.lingerPoisonSeconds", "가스에서 나온 뒤 독 지속 (초)"),
@@ -262,7 +263,7 @@ public final class WeaponPatch {
         if (!GungangNetwork.installed(player)) throw new IllegalArgumentException("패치 화면은 GunGang 모드가 설치된 클라이언트에서만 열 수 있습니다.");
         send(player, kindOf(kind), id, "", "");
     }
-    private static String kindOf(String kind) { return SECONDARY.equals(kind) ? SECONDARY : GENERAL.equals(kind) ? GENERAL : MAP.equals(kind) ? MAP : PRIMARY; }
+    private static String kindOf(String kind) { return DEFENSE.equals(kind) ? DEFENSE : SECONDARY.equals(kind) ? SECONDARY : GENERAL.equals(kind) ? GENERAL : MAP.equals(kind) ? MAP : PRIMARY; }
     /** Server-thread handler for the screen's requests: {@code open} (select a weapon) or {@code apply}. */
     public static void receive(ServerPlayer player, String action, String json) {
         if (player == null) return;
@@ -281,7 +282,7 @@ public final class WeaponPatch {
                     if (now - last < COOLDOWN_MS) throw new IllegalStateException("잠시 후 다시 적용하세요.");
                     LAST_APPLY.put(player.getUUID(), now);
                     var changes = request.changes() == null ? Map.<String, String>of() : request.changes();
-                    send(player, kind, id, kind.equals(SECONDARY) ? applySecondary(player, id, changes) : kind.equals(GENERAL) ? applyGeneral(player, id, changes)
+                    send(player, kind, id, kind.equals(DEFENSE) ? BaseDefenseEditor.apply(id, changes) : kind.equals(SECONDARY) ? applySecondary(player, id, changes) : kind.equals(GENERAL) ? applyGeneral(player, id, changes)
                             : kind.equals(MAP) ? applyMap(player, id, changes) : apply(player, id, changes), "");
                 }
                 default -> throw new IllegalArgumentException("알 수 없는 요청입니다.");
@@ -334,6 +335,10 @@ public final class WeaponPatch {
         for (var w : loadouts.secondary()) entries.add(new Entry(w.id(), w.name(), w.category(), weight(w), w.movementSpeed(), SECONDARY, WeaponToggles.disabled(false, w.id())));
         for (var setting : new TreeMap<>(GENERAL_SETTINGS).entrySet()) entries.add(new Entry(setting.getKey(), setting.getValue(), GENERAL_CATEGORY, null, 100, GENERAL));
         for (var setting : BLOCK_SETTINGS.entrySet()) entries.add(new Entry(setting.getKey(), setting.getValue(), GENERAL_CATEGORY, null, 100, GENERAL));
+        if(kind.equals(DEFENSE)){
+            BaseDefenseEditor.entries(entries,loadouts);
+            GungangNetwork.send(player,new GungangNetwork.WeaponPatchView(ServerFiles.GSON.toJson(BaseDefenseEditor.view(entries,requested,message,error,loadouts))));return;
+        }
         var maps = ConfigModify.maps();
         for (var map : maps.entrySet()) entries.add(new Entry(map.getKey(), map.getValue()[0], MAP_CATEGORY, null, 100, MAP));
         if (kind.equals(MAP)) {
@@ -432,6 +437,8 @@ public final class WeaponPatch {
     static String itemSetting(Loadouts.Weapon weapon) {
         try {
             var stack = weapon.stack();
+            if (Trident.is(stack)) return "trident";
+            if (Cryo.is(stack)) return "cryo_beam";
             if (M95.is(stack)) return "m95";
             if (KatanaSpin.katana(stack)) return "katana";
             if (TwinBlades.is(stack)) return "twin_blades";
@@ -505,6 +512,7 @@ public final class WeaponPatch {
             data = TaczGunFile.find(gunId(weapon));
             patched = tacz.isEmpty() ? data.source() : data.patched(tacz); // throws before anything is saved
             if (falloff != null) patched = withFalloff(data, patched, falloff);
+            else patched = followBase(data, patched);
         }
         TaczGunFile meleeData = null;
         String meleePatched = null;
@@ -700,6 +708,7 @@ public final class WeaponPatch {
             data = TaczGunFile.find(gunId(weapon));
             patched = tacz.isEmpty() ? data.source() : data.patched(tacz); // throws before anything is saved
             if (falloff != null) patched = withFalloff(data, patched, falloff);
+            else patched = followBase(data, patched);
         }
         TaczGunFile meleeData = null;
         String meleePatched = null;
@@ -741,6 +750,21 @@ public final class WeaponPatch {
         String base = edited.current("bullet.damage");
         if (base == null || !new TaczGunFile.Value("", base, 0, 0).number()) throw new IllegalArgumentException("기본 피해(bullet.damage)가 없는 총기입니다.");
         return edited.withFalloff(curve.bands(Double.parseDouble(base)));
+    }
+    /**
+     * A gun whose damage_adjust list leaves every distance at the base damage has falloff turned off ("사용 안 함").
+     * When an edit changes its base damage, the list is rewritten at the new damage so it stays off; TaCZ would
+     * otherwise keep dealing the old damage at every distance.
+     */
+    private static String followBase(TaczGunFile data, String patched) {
+        String before = data.current("bullet.damage");
+        var bands = data.falloff();
+        if (before == null || bands.isEmpty() || !new TaczGunFile.Value("", before, 0, 0).number()) return patched;
+        if (!DamageFalloff.flat(bands, Double.parseDouble(before))) return patched;
+        var edited = TaczGunFile.parse(data.path(), patched);
+        String after = edited.current("bullet.damage");
+        if (after == null || after.equals(before) || !new TaczGunFile.Value("", after, 0, 0).number()) return patched;
+        return edited.withFalloff(DamageFalloff.off().bands(Double.parseDouble(after)));
     }
     /** Backs the original pack file up once, writes the patch, and has TaCZ re-read (and re-sync) its packs. */
     private static void writeTacz(ServerPlayer player, TaczGunFile data, String patched) throws Exception {

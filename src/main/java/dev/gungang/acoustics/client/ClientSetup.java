@@ -25,6 +25,7 @@ public final class ClientSetup {
     }
     @SubscribeEvent public static void renderers(net.minecraftforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(dev.gungang.acoustics.server.HologramBlocks.ENTITY.get(),HologramRenderer::new);
+        event.registerBlockEntityRenderer(dev.gungang.acoustics.server.BroadcastTowerBlock.ENTITY.get(),BroadcastTowerRenderer::new);
         // Only 방벽 판자 among the gimmicks draws through it; the rest keep their block models.
         event.registerBlockEntityRenderer(dev.gungang.acoustics.server.GimmickBlocks.ENTITY.get(),BarrierPlankRenderer::new);
         event.registerBlockEntityRenderer(dev.gungang.acoustics.server.DeskBlocks.CLOCK_ENTITY.get(),DeskClockRenderer::new);
@@ -34,6 +35,9 @@ public final class ClientSetup {
         event.registerBlockEntityRenderer(dev.gungang.acoustics.server.PartyBlocks.ENTITY.get(),PartyRenderer::new);
         event.registerBlockEntityRenderer(dev.gungang.acoustics.server.ShutterBlocks.ENTITY.get(),ShutterRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.BotEntity.TYPE.get(),BotRenderer::new);
+        event.registerEntityRenderer(dev.gungang.acoustics.server.BaseDefenseSoldier.TYPE.get(),BaseDefenseSoldierRenderer::new);
+        event.registerEntityRenderer(dev.gungang.acoustics.server.BaseDefenseSoldier.ARROW.get(),BaseDefenseArrowRenderer::new);
+        event.registerEntityRenderer(dev.gungang.acoustics.server.BaseDefenseFacility.TYPE.get(),BaseDefenseFacilityRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.PropEntity.TYPE.get(),PropRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.PropSummonEntity.TYPE.get(),PropSummonRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.EscortBlocks.CART.get(),EscortRenderer::new);
@@ -113,11 +117,16 @@ public final class ClientSetup {
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "rapier_energy", TaczAmmoHud::rapier);
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "shuriken_ammo", TaczAmmoHud::shuriken);
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "magic_book_mana", TaczAmmoHud::magicBook);
+        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "moon_staff_target", TaczAmmoHud::moonStaff);
+        // 빙결: the frozen player looks out through ice, beneath every HUD element.
+        CryoClient.init();
+        event.registerBelowAll("cryo_frozen_screen", CryoClient::screen);
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "toe_length", TaczAmmoHud::toe);
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "glue_gun_ammo", TaczAmmoHud::glueGun);
     }
     @SubscribeEvent
     public static void setup(FMLClientSetupEvent event) {
+        RapierBodyAnimation.register();
         dev.gungang.acoustics.server.PropDimensions.clientProp=PropHuntClient::prop;
         dev.gungang.acoustics.server.PropEntity.clientBook=PropBook::read;
         dev.gungang.acoustics.server.ToyBlocks.Easel.clientPaint=(pos,pixels)->EaselRenderer.paint(pixels,value->dev.gungang.acoustics.server.GungangNetwork.CHANNEL.sendToServer(new dev.gungang.acoustics.server.GungangNetwork.EaselPaint(pos,value)));

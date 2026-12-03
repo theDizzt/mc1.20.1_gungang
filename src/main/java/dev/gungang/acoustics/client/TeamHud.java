@@ -213,24 +213,26 @@ public final class TeamHud {
             float fraction = layers.absorptionEnd();
             HudHealthBars.render(g, x + 35, y + 17, 78, 12, layers, 0xFFF5F5F0);
             ShooterHud.finish(g, x + 35, y + 17, 78, 12, fraction);
-            HudText.healthNumber(g, HudHealth.label(p.getHealth(), p.getMaxHealth(),p.getAbsorptionAmount()), x + 36, y + 16, 76, 14, 0xFFFFFFFF, 0.78f);
+            HudText.healthNumber(g, HudHealth.label(p.getHealth(), p.getMaxHealth(),p.getAbsorptionAmount()+HudHealth.armor(p)), x + 36, y + 16, 76, 14, 0xFFFFFFFF, 0.78f);
             float scale = (float) (2.0 / mc.getWindow().getGuiScale());
             g.enableScissor(Math.round((x + 35) * scale), Math.round((y + 17) * scale),
                     Math.round((x + 35 + 78 * fraction) * scale), Math.round((y + 29) * scale));
-            HudText.healthNumber(g, HudHealth.label(p.getHealth(), p.getMaxHealth(),p.getAbsorptionAmount()), x + 36, y + 16, 76, 14, 0xFF111820, 0.78f);
+            HudText.healthNumber(g, HudHealth.label(p.getHealth(), p.getMaxHealth(),p.getAbsorptionAmount()+HudHealth.armor(p)), x + 36, y + 16, 76, 14, 0xFF111820, 0.78f);
             g.disableScissor();
             if (!disguise(g, member.id(), x + 118, y + 8)) g.renderItem(p.getMainHandItem(), x + 121, y + 11);
         } else if (TeamPointHud.vital(member.id()) != null) {
             // Out of tracking range: the health the server reports for the team.
             var vital = TeamPointHud.vital(member.id());
-            float maximum = Math.max(1, vital.maximum()), fraction = Math.min(1, (vital.health() + vital.absorption()) / maximum);
-            HudHealthBars.fill(g, x + 35, y + 17, 78, 12, Math.min(1, vital.health() / maximum), 0xFFF5F5F0);
+            float maximum = Math.max(1, vital.maximum());
+            var layers=HudHealthBars.remote(vital.health(),maximum,vital.absorption(),HudHealth.armor(member.id()));
+            float fraction=layers.absorptionEnd();
+            HudHealthBars.render(g, x + 35, y + 17, 78, 12, layers, 0xFFF5F5F0);
             ShooterHud.finish(g, x + 35, y + 17, 78, 12, fraction);
-            String label = HudHealth.label(vital.health(), maximum, vital.absorption());
+            String label = HudHealth.label(vital.health(), maximum, vital.absorption()+HudHealth.armor(member.id()));
             HudText.healthNumber(g, label, x + 36, y + 16, 76, 14, 0xFFFFFFFF, 0.78f);
             float scale = (float) (2.0 / mc.getWindow().getGuiScale());
             g.enableScissor(Math.round((x + 35) * scale), Math.round((y + 17) * scale),
-                    Math.round((x + 35 + 78 * Math.min(1, vital.health() / maximum)) * scale), Math.round((y + 29) * scale));
+                    Math.round((x + 35 + 78 * fraction) * scale), Math.round((y + 29) * scale));
             HudText.healthNumber(g, label, x + 36, y + 16, 76, 14, 0xFF111820, 0.78f);
             g.disableScissor();
         } else {
@@ -290,14 +292,15 @@ public final class TeamHud {
             var layers = HudHealthBars.layers(p, partialTick);
             HudHealthBars.render(g, left + 1, barY + 1, barW - 2, 4, layers, 0xFFF5F5F0);
             ShooterHud.finish(g, left + 1, barY + 1, barW - 2, 4, layers.absorptionEnd());
-            label = HudHealth.label(p.getHealth(), p.getMaxHealth(), p.getAbsorptionAmount());
+            label = HudHealth.label(p.getHealth(), p.getMaxHealth(), p.getAbsorptionAmount()+HudHealth.armor(p));
         } else if (TeamPointHud.vital(member.id()) != null) {
             // Out of tracking range: the health the server reports for the team.
             var vital = TeamPointHud.vital(member.id());
             float maximum = Math.max(1, vital.maximum());
-            HudHealthBars.fill(g, left + 1, barY + 1, barW - 2, 4, Math.min(1, vital.health() / maximum), 0xFFF5F5F0);
-            ShooterHud.finish(g, left + 1, barY + 1, barW - 2, 4, Math.min(1, (vital.health() + vital.absorption()) / maximum));
-            label = HudHealth.label(vital.health(), maximum, vital.absorption());
+            var layers=HudHealthBars.remote(vital.health(),maximum,vital.absorption(),HudHealth.armor(member.id()));
+            HudHealthBars.render(g, left + 1, barY + 1, barW - 2, 4, layers, 0xFFF5F5F0);
+            ShooterHud.finish(g, left + 1, barY + 1, barW - 2, 4, layers.absorptionEnd());
+            label = HudHealth.label(vital.health(), maximum, vital.absorption()+HudHealth.armor(member.id()));
         } else label = null;
         hairline(g, left, barY, barW, 6, ShooterHud.BAR_EDGE);
         if (label != null) {

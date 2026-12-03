@@ -51,6 +51,8 @@ public final class MatchHud {
     static Component resultTitle(MatchSnapshot result) {
         if(result.winner().equals("DRAW"))return Component.literal(Lang.tr("무승부"));
         if(result.winner().equals("ABORTED"))return Component.literal(Lang.tr("경기 종료"));
+        if(result.point()!=null&&"BASE_DEFENSE".equals(result.point().mode()))
+            return result.winner().equals("ALPHA")?Component.literal(Lang.tr("방어 성공")).withStyle(ChatFormatting.GREEN):Component.literal(Lang.tr("방어 실패")).withStyle(ChatFormatting.RED);
         if(FreeForAllHud.is(result)){var row=result.players().stream().filter(r->r.id().equals(result.winner())).findFirst().orElse(null);return Component.literal((row==null?"":row.name())+Lang.tr(" 승리")).withStyle(style->style.withColor(row==null?0xFFFFFF:row.color()));}
         var options=result.options()==null?TeamOptions.defaults():result.options();
         return Component.empty().append(Component.literal("Team "+result.winner()).withStyle(s->s.withColor(options.color(result.winner())&0xFFFFFF)))
@@ -69,6 +71,7 @@ public final class MatchHud {
     /** Gate rule for SpawnGateBlock: FREE_FOR_ALL, the bomb attacker, or null, from the live match snapshot. */
     static String gateRule(){
         var s=state;if(s==null||!s.active())return null;
+        if(s.point()!=null&&"BASE_DEFENSE".equals(s.point().mode()))return "BASE_DEFENSE";
         if(s.point()!=null&&"PROP_HUNT".equals(s.point().mode()))return "PROP_HUNT";
         if(FreeForAllHud.is(s))return dev.gungang.acoustics.server.SpawnGateBlock.FREE_FOR_ALL;
         return s.bomb()==null?null:s.bomb().attacker();
@@ -105,7 +108,8 @@ public final class MatchHud {
         if(state.point()!=null&&"PROP_HUNT".equals(state.point().mode())){PropHuntClient.draw(g);return;}
         boolean deathmatch=state.point()!=null&&(FreeForAllHud.is(state)||"DEATHMATCH".equals(state.point().mode())||"BOMB".equals(state.point().mode()));
         int y;
-        if(state.escort()!=null)y=EscortHud.draw(g,state);
+        if(state.point()!=null&&"BASE_DEFENSE".equals(state.point().mode()))y=BaseDefenseHud.draw(g,state);
+        else if(state.escort()!=null)y=EscortHud.draw(g,state);
         else if(deathmatch)y=DeathmatchHud.draw(g,state);
         else {y=ControlPointHud.draw(g,state)+4;if(state.point()==null)MatchTimerHud.draw(g,state,y);}
         WeaponRollClient.draw(g,y);
@@ -116,7 +120,13 @@ public final class MatchHud {
             g.drawString(mc.font,label,cx+7,y+21,TacticalStyle.MUTED,false);
             HudText.drawTime(g,time,cx+w-7-HudText.timeWidth(time),y+21,0xFFFFFFFF);
             int height=g.guiHeight()-y-48;
-            if(state.bomb()!=null){
+            if(BaseDefenseTab.has(state)){
+                // 기지방어: the defenders' statistics beside a minimap, laid out like the bomb mode's.
+                int map=Math.max(0,Math.min(Math.min(200,height-14),(g.guiWidth()-16)/3)),width=Math.min(480,g.guiWidth()-16-map),left=Math.max(4,(g.guiWidth()-width-8-map)/2);
+                BaseDefenseTab.table(g,state,left,y+35,width,height,page);
+                BaseDefenseTab.minimap(g,state,left+width+8,y+35+13,map);
+            }
+            else if(state.bomb()!=null){
                 // Bomb mode: the scoreboard shares the width with a square minimap on its right.
                 int map=Math.max(0,Math.min(Math.min(180,height-14),(g.guiWidth()-16)/3)),width=Math.min(480,g.guiWidth()-16-map),left=Math.max(4,(g.guiWidth()-width-8-map)/2);
                 table(g,state,left,y+35,width,height,page);
@@ -132,6 +142,7 @@ public final class MatchHud {
     static int table(GuiGraphics g,MatchSnapshot value,int x,int y,int width,int height,int requestedPage) {
         if(value.point()!=null&&"PROP_HUNT".equals(value.point().mode()))return PropHuntClient.table(g,value,x,y,width,height,requestedPage);
         if(FreeForAllHud.is(value))return FreeForAllHud.table(g,value,x,y,width,height,requestedPage);
+        if(BaseDefenseTab.has(value))return BaseDefenseTab.table(g,value,x,y,width,height,requestedPage);
         int capacity=capacity(height),pages=tablePages(value,height),p=Math.min(requestedPage,pages-1);
         int half=(width-GAP)/2,shown=1;
         var options=value.options()==null?TeamOptions.defaults():value.options();
@@ -213,6 +224,7 @@ public final class MatchHud {
     private static int tablePages(MatchSnapshot value,int height) {
         if(value.point()!=null&&"PROP_HUNT".equals(value.point().mode()))return PropHuntClient.pages(value,height);
         if(FreeForAllHud.is(value))return FreeForAllHud.pages(value,height);
+        if(BaseDefenseTab.has(value))return BaseDefenseTab.pages(value,height);
         long count=Math.max(value.players().stream().filter(r->r.team().equals("ALPHA")).count(),value.players().stream().filter(r->r.team().equals("BRAVO")).count());
         int capacity=capacity(height);return Math.max(1,(int)((count+capacity-1)/capacity));
     }
@@ -233,6 +245,10 @@ public final class MatchHud {
                         .append(Component.literal(winner.name()+" "+winner.score()+Lang.tr("점")).withStyle(s->s.withColor(winner.color()&0xFFFFFF)));
                 shell(g,subtitle);
             }
+            else if(result.point()!=null&&"BASE_DEFENSE".equals(result.point().mode()))
+                shell(g,Component.literal(result.map()+Lang.tr(" · 플레이 시간 ")+MatchReport.time(result.seconds())+" · ")
+                        .append(Component.literal((result.winner().equals("ALPHA")?Lang.tr("방어 성공"):Lang.tr("방어 실패"))+" · "+result.alphaScore()+" / 16 "+Lang.tr("웨이브 버팀"))
+                                .withStyle(result.winner().equals("ALPHA")?ChatFormatting.GREEN:ChatFormatting.RED)));
             else shell(g,Component.literal(result.map()+Lang.tr(" · 플레이 시간 ")+MatchReport.time(result.seconds())+" · ")
                     .append(Component.literal("Team ALPHA "+result.alphaScore()).withStyle(s->s.withColor((result.options()==null?TeamOptions.defaults():result.options()).color("ALPHA")&0xFFFFFF)))
                     .append(Component.literal(" : ").withStyle(ChatFormatting.GRAY))

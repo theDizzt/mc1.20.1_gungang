@@ -20,6 +20,7 @@ public final class StationEntity extends BlockEntity {
         var block=(StationBlock)getBlockState().getBlock();long now=level.getGameTime();
         if(block.locked(player))return;
         if(block.healthPack()) {
+            var defense=MatchManager.baseDefense();if(defense!=null&&!defense.packAvailable(level,worldPosition)){if(now-actions.getOrDefault(player.getUUID(),-100L)>=40){actions.put(player.getUUID(),now);player.displayClientMessage(net.minecraft.network.chat.Component.literal("고장난 생명력 팩 · 폭탄 설치 키로 수리 · $"+(block.kind==StationBlock.Kind.SMALL?350:500)),true);}return;}
             if(stepping)heal(player);return;
         }
         if(stepping){Long previous=touches.put(player.getUUID(),now);if(previous!=null&&now-previous<10)return;}
@@ -27,6 +28,7 @@ public final class StationEntity extends BlockEntity {
         actions.put(player.getUUID(),now);LobbyManager.station(player,block.kind,worldPosition);
     }
     boolean availableHealthPack(){
+        var defense=MatchManager.baseDefense();if(defense!=null&&!defense.packAvailable(level,worldPosition))return false;
         if(!(getBlockState().getBlock() instanceof StationBlock block)||!block.healthPack()||remaining()>0)return false;
         return (block.kind==StationBlock.Kind.SMALL?GadgetConfig.smallHealthPack:GadgetConfig.largeHealthPack).heal()>0;
     }
@@ -39,12 +41,12 @@ public final class StationEntity extends BlockEntity {
         var block=(StationBlock)getBlockState().getBlock();
         // The 38 magic book also takes a pack for its mana (small 30, large 50).
         int mana=MagicBook.packMana(entity,block.kind==StationBlock.Kind.SMALL);
-        if(entity.getHealth()>=entity.getMaxHealth()&&!StatusCure.ailing(entity)&&mana<=0)return;
+        if(entity.getHealth()>=entity.getMaxHealth()&&!StatusCure.ailing(entity)&&!Cryo.warmable(entity)&&mana<=0)return;
         var config=block.kind==StationBlock.Kind.SMALL?GadgetConfig.smallHealthPack:GadgetConfig.largeHealthPack;
         float before=entity.getHealth();
         if(entity.getHealth()<entity.getMaxHealth())HealCue.mark(entity,HealCue.GHOST_TICKS);
         entity.heal((float)config.heal());
-        boolean cured=StatusCure.cure(entity);
+        boolean cured=StatusCure.cure(entity);cured=Neurotoxin.cure(entity)||cured;cured=Cryo.warm(entity)||cured; // 냉기, unless already frozen
         if(mana>0&&entity instanceof net.minecraft.world.entity.player.Player player)MagicBook.addMana(player,mana);
         if(entity.getHealth()<=before&&!cured&&mana<=0)return;
         if(entity instanceof ServerPlayer)HealCue.received(entity);
@@ -53,7 +55,10 @@ public final class StationEntity extends BlockEntity {
         level.setBlock(worldPosition,getBlockState().setValue(StationBlock.COOLING,remaining()>0),3);sync();
     }
     public static void tick(Level level,BlockPos pos,BlockState state,StationEntity entity){
-        if(state.getValue(StationBlock.COOLING)&&entity.remaining()==0){level.setBlock(pos,state.setValue(StationBlock.COOLING,false),3);entity.sync();}
+        var defense=MatchManager.baseDefense();
+        boolean broken=state.getBlock() instanceof StationBlock pack&&pack.healthPack()&&defense!=null&&!defense.packAvailable(level,pos);
+        boolean cooling=broken||entity.remaining()>0;
+        if(state.getValue(StationBlock.COOLING)!=cooling){level.setBlock(pos,state.setValue(StationBlock.COOLING,cooling),3);entity.sync();}
         // Also detect stationary players: movement callbacks alone do not cover waiting on a pack.
         var shape=state.getCollisionShape(level,pos);
         double top=shape.isEmpty()?1:shape.max(net.minecraft.core.Direction.Axis.Y);

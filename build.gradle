@@ -86,7 +86,12 @@ minecraft {
     }
 }
 
-repositories { maven { url = 'https://repo.spongepowered.org/repository/maven-public/' } }
+repositories {
+    maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+    // Animation libraries: GeckoLib (models / item & entity animation), Player Animator (player body motions).
+    maven { url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/' }
+    maven { url = 'https://maven.kosmx.dev/' }
+}
 if (project.hasProperty('gungangBowSmoke') || project.hasProperty('gungangIconExport')) repositories { flatDir { dirs 'server_resource/mods' } }
 // Optional local compatibility test dependency; no TaCZ binaries are bundled or required by this mod.
 if (project.hasProperty('taczVersion')) {
@@ -96,9 +101,11 @@ dependencies {
     minecraft 'net.minecraftforge:forge:1.20.1-47.4.0'
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    implementation fg.deobf('software.bernie.geckolib:geckolib-forge-1.20.1:4.8.4')
+    implementation fg.deobf('dev.kosmx.player-anim:player-animation-lib-forge:1.0.2-rc1+1.20')
     if (project.hasProperty('gungangBowSmoke') || project.hasProperty('gungangIconExport')) {
         ['tactical-military-bow-forge-1.20.1:1.0.4','tacz-1.20.1:1.1.8-hotfix2',
-         'lrtactical-1.20.1:0.4.3','geckolib-forge-1.20.1:4.8.4','curios-forge:5.14.1+1.20.1'].each {
+         'lrtactical-1.20.1:0.4.3','curios-forge:5.14.1+1.20.1'].each {
             runtimeOnly fg.deobf("local.bow:${it}")
         }
     }

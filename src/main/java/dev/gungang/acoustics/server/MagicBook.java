@@ -98,7 +98,7 @@ public final class MagicBook {
     }
     private static boolean usable(LivingEntity p){
         return MagicBookItem.is(p.getMainHandItem())&&p.isAlive()&&!p.isSpectator()&&!LobbyManager.respawning(p.getUUID())
-                &&!FreeForAllMatch.blocked(p)&&!SafeZones.contains(p);
+                &&!FreeForAllMatch.blocked(p)&&!SafeZones.contains(p)&&!Cryo.frozen(p);
     }
 
     // ---- tick ----
@@ -244,7 +244,8 @@ public final class MagicBook {
             if(!hit.entity.getUUID().equals(state.beamTarget)){state.beamTarget=hit.entity.getUUID();state.beamTicks=0;}
             int every=Math.max(1,(int)Math.round(20/Math.max(.05,c.holyHealPerSecond())));
             if(++state.beamTicks%every==0&&hit.entity.getHealth()<hit.entity.getMaxHealth()){
-                hit.entity.heal(1);HealCue.mark(hit.entity,HealCue.GHOST_TICKS);
+                float before=hit.entity.getHealth();hit.entity.heal(1);HealCue.mark(hit.entity,HealCue.GHOST_TICKS);
+                BaseDefenseMatch.healCredit(p,hit.entity,hit.entity.getHealth()-before);
                 ((ServerLevel)p.level()).sendParticles(ParticleTypes.HEART,hit.entity.getX(),hit.entity.getY()+hit.entity.getBbHeight()+.3,hit.entity.getZ(),1,.2,.1,.2,0);
             }
         }else state.beamTarget=null;

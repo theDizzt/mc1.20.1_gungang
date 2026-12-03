@@ -48,10 +48,34 @@ public final class BotDatabase {
     private record Data(List<Profile> bots) { }
     private final Path file;
     private final Profile[] profiles=new Profile[PROFILES];
+    /** The file's modification time and size after the last load or write; anything else means a hand edit. */
+    private record Stamp(long modified,long size){}
+    private Stamp known;
+    private Stamp stamp(){
+        try{return Files.exists(file)?new Stamp(Files.getLastModifiedTime(file).toMillis(),Files.size(file)):null;}
+        catch(IOException e){return null;}
+    }
     public BotDatabase(Path file)throws IOException{
         this.file=file;
         for(int i=0;i<PROFILES;i++)profiles[i]=defaults(i);
         if(!Files.exists(file)){tag();write(profiles);return;}
+        load();
+    }
+    /**
+     * A file edited by hand since the last load or write is read again before saving, so a match result updates only
+     * the bots that played and never puts back the values the edit replaced. An unreadable edit is kept as it is.
+     */
+    private void reloadIfEdited()throws IOException{
+        var now=stamp();if(now==null||now.equals(known))return;
+        var before=profiles.clone();
+        try{for(int i=0;i<PROFILES;i++)profiles[i]=defaults(i);load();
+            com.mojang.logging.LogUtils.getLogger().info("[GunGang] Reloaded hand-edited {}",file);}
+        catch(IOException|RuntimeException error){
+            System.arraycopy(before,0,profiles,0,PROFILES);
+            throw new IOException(file+" was edited but cannot be read; not overwriting it: "+error.getMessage(),error);
+        }
+    }
+    private void load()throws IOException{
         if(Files.size(file)>65536)throw new IOException("bot-db.json is too large");
         var root=com.google.gson.JsonParser.parseString(Files.readString(file));
         if(!root.isJsonObject())throw new IOException("Invalid bot-db.json");
@@ -74,6 +98,7 @@ public final class BotDatabase {
             profiles[profile.slot()]=profile;
         }
         // Older files hold fewer profiles, untagged ones or the fields no longer stored: store the filled-in set once.
+        known=stamp();
         if(tag()||stored.size()<PROFILES||redundant)write(profiles);
     }
     /**
@@ -96,6 +121,7 @@ public final class BotDatabase {
     public Profile profile(int slot){return profiles[slot];}
     /** Saves the profile into the slot its statistics id belongs to. */
     public void update(Profile value)throws IOException{
+        reloadIfEdited();
         var next=profiles.clone();next[value.slot()]=value;
         write(next);
         profiles[value.slot()]=value;
@@ -109,6 +135,7 @@ public final class BotDatabase {
         if(Files.exists(file))Files.copy(file,file.resolveSibling(file.getFileName()+".bak"),StandardCopyOption.REPLACE_EXISTING);
         try{Files.move(temp,file,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
         catch(AtomicMoveNotSupportedException e){Files.move(temp,file,StandardCopyOption.REPLACE_EXISTING);}
+        known=stamp();
     }
     public void finish(MatchSnapshot match)throws IOException{finish(match,ExperienceRules.defaults());}
     /**
@@ -116,7 +143,10 @@ public final class BotDatabase {
      * share of the team's contribution, counting the human teammates), kept here only: it never enters player-db.json
      * and players' own rewards are computed without bot rows.
      */
-    public void finish(MatchSnapshot match,ExperienceRules rules)throws IOException{
+    public void finish(MatchSnapshot match,ExperienceRules rules)throws IOException{finish(match,rules,null);}
+    /** {@code fixed}: experience already earned per participant id (기지방어 waves), used instead of the formula. */
+    public void finish(MatchSnapshot match,ExperienceRules rules,Map<String,Integer> fixed)throws IOException{
+        reloadIfEdited(); // results add onto the edited records, not the ones loaded at startup
         var eligible=match.players().stream().filter(r->Set.of("ALPHA","BRAVO").contains(r.team())&&(r.playSeconds()>0||r.kills()>0||r.deaths()>0||r.damage()>0)).toList();
         Map<String,Double> totals=new HashMap<>();
         for(var r:eligible)totals.merge(r.team(),rules.contribution(r),Double::sum);
@@ -124,9 +154,10 @@ public final class BotDatabase {
         for(var row:eligible){
             int slot=slot(row.id());if(slot<0)continue;
             boolean won=row.team().equals(match.winner());
-            int xp=reward?rules.reward(won,rules.contribution(row),totals.getOrDefault(row.team(),0d)):0;
+            int xp=fixed!=null?fixed.getOrDefault(row.id(),0):reward?rules.reward(won,rules.contribution(row),totals.getOrDefault(row.team(),0d)):0;
             var profile=profiles[slot];
-            update(new Profile(profile.name(),profile.skin(),profile.statistics().match(row,xp,won)));
+            // 기지방어 (fixed experience) keeps its kills and deaths out of the career totals, as for players.
+            update(new Profile(profile.name(),profile.skin(),profile.statistics().match(fixed!=null?row.withoutKillsDeaths():row,xp,won)));
         }
     }
 }

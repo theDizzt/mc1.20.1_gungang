@@ -121,9 +121,9 @@ public final class MatchHistoryScreen extends ArenaScreen {
             g.drawString(font,number,rx1+6,y+4,on?ACCENT:INK,false);
             var date=text(m.started());
             g.drawString(font,date,rx2-5-font.width(date),y+4,TacticalStyle.DIM,false);
-            var score=text(m.mode().equals("FREE_FOR_ALL")?"":m.alpha()+" : "+m.bravo());
+            var score=text(m.mode().equals("FREE_FOR_ALL")?"":m.mode().equals("BASE_DEFENSE")?m.alpha()+"/16 웨이브":m.alpha()+" : "+m.bravo());
             int scoreX=rx2-5-font.width(score);
-            String result=result(m.team(),m.winner());
+            String result=result(m.team(),m.winner(),m.mode());
             int chip=0;
             if(!result.isEmpty()){var r=text(result);chip=font.width(r)+4;g.drawString(font,r,scoreX-chip,y+14,resultColor(result),false);}
             g.drawString(font,score,scoreX,y+14,MUTED,false);
@@ -191,6 +191,12 @@ public final class MatchHistoryScreen extends ArenaScreen {
             var w=text("중단된 경기");
             g.drawString(font,w,mid-font.width(w)/2,y+(h-8)/2,MUTED,false);return;
         }
+        if(m.mode().equals("BASE_DEFENSE")){
+            // 기지방어: defended or not, and how many of the 16 waves were held.
+            boolean held=m.winner().equals("ALPHA");
+            var w=text((held?"방어 성공":"방어 실패")+"  ·  "+m.alpha()+" / 16 웨이브 버팀");
+            g.drawString(font,w,mid-font.width(w)/2,y+(h-8)/2,held?WIN:LOSS,false);return;
+        }
         if(m.mode().equals("FREE_FOR_ALL")){
             String name=m.players().stream().filter(p->p.id().equals(m.winner())).map(MatchHistory.Player::name).findFirst().orElse(m.winner());
             var w=text("우승  "+name);
@@ -236,16 +242,18 @@ public final class MatchHistoryScreen extends ArenaScreen {
         return team.equals("ALPHA")?ControlPointHud.ALPHA_TEXT:team.equals("BRAVO")?ControlPointHud.BRAVO_TEXT:MUTED;
     }
     /** The viewed player's result; free-for-all rows carry the player UUID as both team and winner. */
-    private static String result(String team,String winner){
+    private static String result(String team,String winner){return result(team,winner,"");}
+    private static String result(String team,String winner,String mode){
         if(team.isEmpty())return "";
         if(winner.equals("ABORTED"))return "중단";
+        if(mode.equals("BASE_DEFENSE"))return winner.equals("ALPHA")?"성공":"실패";
         if(winner.isEmpty())return "무";
         return team.equals(winner)?"승":"패";
     }
-    private static int resultColor(String result){return result.equals("승")?WIN:result.equals("패")?LOSS:MUTED;}
+    private static int resultColor(String result){return result.equals("승")||result.equals("성공")?WIN:result.equals("패")||result.equals("실패")?LOSS:MUTED;}
     static String mode(String mode){
         return switch(mode){
-            case "PROP_HUNT"->"숨바꼭질";case "FREE_FOR_ALL"->"개인전";case "ESCORT"->"호위";case "BOMB"->"폭탄전";
+            case "BASE_DEFENSE"->"기지방어";case "PROP_HUNT"->"숨바꼭질";case "FREE_FOR_ALL"->"개인전";case "ESCORT"->"호위";case "BOMB"->"폭탄전";
             case "DEATHMATCH"->"팀 데스매치";case "NORMANDY"->"이동점령";case "CUSTOM"->"기타";default->"쟁탈전";
         };
     }

@@ -27,7 +27,7 @@ public final class CommandFlags {
     public static void receiveOwned(boolean exists){clientHasFlag=exists;}
     /** An allied command flag currently heals or protects this body. */
     static boolean buffing(net.minecraft.world.entity.LivingEntity target){return FLAGS.stream().anyMatch(flag->flag.affects(target));}
-    public static boolean hasFlag(Player p){return p.level().isClientSide?clientHasFlag:FLAGS.stream().anyMatch(f->f.isAlive()&&!f.isRemoved()&&p.getUUID().equals(f.owner()));}
+    public static boolean hasFlag(Player p){if(!p.level().isClientSide&&BaseDefenseSupplies.of(p)!=null)return BaseDefenseSupplies.placed(p,"command_flag")>=1;return p.level().isClientSide?clientHasFlag:FLAGS.stream().anyMatch(f->f.isAlive()&&!f.isRemoved()&&p.getUUID().equals(f.owner()));}
     private static java.util.List<ArenaMap.Area> clientSpawnAreas=java.util.List.of();
     public static void receiveSpawnAreas(java.util.List<ArenaMap.Area> areas){clientSpawnAreas=java.util.List.copyOf(areas);}
     public static boolean spawnBlocked(Player p,BlockPos pos){
@@ -47,9 +47,12 @@ public final class CommandFlags {
     }
     private static void heal(net.minecraft.world.entity.LivingEntity target){
         if(!target.isAlive()||target.getHealth()>=target.getMaxHealth())return;
-        float amount=0;
-        for(var flag:FLAGS)if(flag.affects(target))amount=Math.max(amount,flag.healing());
-        if(amount>0)target.heal(amount);
+        float amount=0;CommandFlagEntity from=null;
+        for(var flag:FLAGS)if(flag.affects(target)&&flag.healing()>amount){amount=flag.healing();from=flag;}
+        if(amount>0){
+            float before=target.getHealth();target.heal(amount);
+            if(from!=null&&from.owner()!=null)BaseDefenseMatch.healCredit(from.owner(),target,target.getHealth()-before);
+        }
     }
     @SubscribeEvent(priority=EventPriority.LOWEST) public static void damage(net.minecraftforge.event.entity.living.LivingHurtEvent event){
         var p=event.getEntity();

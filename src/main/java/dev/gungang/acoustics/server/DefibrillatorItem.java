@@ -15,7 +15,7 @@ public final class DefibrillatorItem extends Item {
     public DefibrillatorItem(){super(new Properties().stacksTo(1));}
     @Override public InteractionResultHolder<ItemStack> use(Level level,Player player,InteractionHand hand){
         var stack=player.getItemInHand(hand);
-        if(player.isSpectator()||SecondaryRuntime.remaining(player,stack)>0||player.getCooldowns().isOnCooldown(this))return InteractionResultHolder.fail(stack);
+        if(player.isSpectator()||!SecondaryRuntime.ready(player,stack)||player.getCooldowns().isOnCooldown(this))return InteractionResultHolder.fail(stack);
         player.startUsingItem(hand);
         return InteractionResultHolder.consume(stack);
     }
@@ -23,6 +23,7 @@ public final class DefibrillatorItem extends Item {
     @Override public UseAnim getUseAnimation(ItemStack stack){return UseAnim.NONE;}
     @Override public void releaseUsing(ItemStack stack,Level level,LivingEntity entity,int remaining){
         if(level.isClientSide||!(entity instanceof Player player)||!player.isAlive()||player.isSpectator()||SafeZones.contains(player)||LobbyManager.respawning(player.getUUID()))return;
+        if(!SecondaryRuntime.ready(player,stack))return;
         var target=Defibrillator.release(player);
         if(target==null){player.displayClientMessage(Component.literal("제세동기: 32블록 안에 조준한 아군이 없습니다."),true);return;}
         Defibrillator.grant(player,target);

@@ -53,6 +53,7 @@ public final class GungangNetwork {
     public record TeamPointView(String json) { }
     public record NozzleBurst(net.minecraft.core.BlockPos pos,boolean acid,double height,int count) { }
     public record ThermalBurst(net.minecraft.world.phys.Vec3 start,net.minecraft.world.phys.Vec3 end,boolean scald) { }
+    public record DefenseSafe(net.minecraft.core.BlockPos pos,java.util.UUID session) { }
     public record ConveyorView(net.minecraft.core.BlockPos pos,int speed) { }
     public record ConveyorSet(net.minecraft.core.BlockPos pos,int speed,boolean reverse) { }
     public record SecretBlockSync(boolean full,long[] positions,byte[] modes) { }
@@ -68,7 +69,12 @@ public final class GungangNetwork {
     /** A 74 Hermes' Boots dash: the client replays the fixed-step motion and draws the owner's glow trail. */
     public record HermesDash(int entity,float yaw,float pitch,float distance,int ticks,float trailSeconds) { }
     /** One LAS-5 shot: shooter entity id (-1: none), bullet start and the server-side hit point. */
+    /** 41 moon staff: a short-lived heal beam from the caster's staff to the ally, refreshed every other tick. */
+    public record StaffBeam(int owner,int target) { }
+    public record TridentShot(int owner,double fx,double fy,double fz,double tx,double ty,double tz,int color,int ticks) { }
     public record Las5Shot(int owner,double fx,double fy,double fz,double tx,double ty,double tz) { }
+    /** 42 Z-150: one cryo beam shot, drawn white-blue for everyone (first and third person). */
+    public record CryoShot(int owner,double fx,double fy,double fz,double tx,double ty,double tz) { }
     public record M95Shot(int owner,double fx,double fy,double fz,double tx,double ty,double tz) { }
     public record M95EchoPacket(java.util.List<M95Echo.Target> targets) { }
     public record M95Observed(java.util.List<java.util.UUID> targets) { }
@@ -96,14 +102,35 @@ public final class GungangNetwork {
     public record WeaponPatchRequest(String action, String json) { }
     /** Longest lobby action value: the game options JSON, with room for every mode's section and a long excluded-block list. */
     static final int ACTION_VALUE=8192;
+    public record DefenseShopView(String json){}
+    public record DefenseShopAction(java.util.UUID session,int sequence,String action,String kind,String id){}
     public static void register() {
-        CHANNEL.registerMessage(59,MoonMelee.class,(p,b)->b.writeUtf(ServerFiles.GSON.toJson(p.hit),2048),b->new MoonMelee(ServerFiles.GSON.fromJson(b.readUtf(2048),DarkMoon.MeleeFx.class)),(p,c)->{
+        CHANNEL.registerMessage(62,CryoShot.class,(p,b)->{b.writeVarInt(p.owner+1);b.writeDouble(p.fx);b.writeDouble(p.fy);b.writeDouble(p.fz);b.writeDouble(p.tx);b.writeDouble(p.ty);b.writeDouble(p.tz);},
+                b->new CryoShot(b.readVarInt()-1,b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble()),(p,context)->{
+            var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.Las5Beam.receive(p)));ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(61,StaffBeam.class,(p,b)->{b.writeVarInt(p.owner);b.writeVarInt(p.target);},b->new StaffBeam(b.readVarInt(),b.readVarInt()),(p,context)->{
+            var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.Las5Beam.receive(p)));ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(60,TridentShot.class,(p,b)->{b.writeInt(p.owner);b.writeDouble(p.fx);b.writeDouble(p.fy);b.writeDouble(p.fz);b.writeDouble(p.tx);b.writeDouble(p.ty);b.writeDouble(p.tz);b.writeInt(p.color);b.writeVarInt(p.ticks);},b->new TridentShot(b.readInt(),b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble(),b.readInt(),b.readVarInt()),(p,context)->{
+            var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.Las5Beam.receive(p)));ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(59,DefenseSafe.class,(p,b)->{b.writeBlockPos(p.pos);b.writeUUID(p.session);},b->new DefenseSafe(b.readBlockPos(),b.readUUID()),(p,context)->{
+            var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.DefenseSafeScreen.open(p)));ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(57,DefenseShopView.class,(p,b)->b.writeUtf(p.json,524288),b->new DefenseShopView(b.readUtf(524288)),(p,context)->{
+            var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.BaseDefenseShopScreen.receive(p.json)));ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(58,DefenseShopAction.class,(p,b)->{b.writeUUID(p.session);b.writeVarInt(p.sequence);b.writeUtf(p.action,16);b.writeUtf(p.kind,16);b.writeUtf(p.id,48);},b->new DefenseShopAction(b.readUUID(),b.readVarInt(),b.readUtf(16),b.readUtf(16),b.readUtf(48)),(p,context)->{
+            var ctx=context.get();ctx.enqueueWork(()->BaseDefenseShop.request(ctx.getSender(),p.session,p.sequence,p.action,p.kind,p.id));ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(63,MoonMelee.class,(p,b)->b.writeUtf(ServerFiles.GSON.toJson(p.hit),2048),b->new MoonMelee(ServerFiles.GSON.fromJson(b.readUtf(2048),DarkMoon.MeleeFx.class)),(p,c)->{
             var ctx=c.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.DarkMoonClient.melee(p.hit)));ctx.setPacketHandled(true);
         });
-        CHANNEL.registerMessage(57,MoonFrame.class,(p,b)->b.writeUtf(p.json,262144),b->new MoonFrame(b.readUtf(262144)),(p,c)->{
+        CHANNEL.registerMessage(64,MoonFrame.class,(p,b)->b.writeUtf(p.json,262144),b->new MoonFrame(b.readUtf(262144)),(p,c)->{
             var ctx=c.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.DarkMoonClient.receive(p.json)));ctx.setPacketHandled(true);
         });
-        CHANNEL.registerMessage(58,MoonWave.class,(p,b)->b.writeUtf(ServerFiles.GSON.toJson(p.wave),2048),b->new MoonWave(ServerFiles.GSON.fromJson(b.readUtf(2048),DarkMoon.WaveFx.class)),(p,c)->{
+        CHANNEL.registerMessage(65,MoonWave.class,(p,b)->b.writeUtf(ServerFiles.GSON.toJson(p.wave),2048),b->new MoonWave(ServerFiles.GSON.fromJson(b.readUtf(2048),DarkMoon.WaveFx.class)),(p,c)->{
             var ctx=c.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.DarkMoonClient.wave(p.wave)));ctx.setPacketHandled(true);
         });
         CHANNEL.registerMessage(56,ParticlePattern.class,(p,b)->{b.writeByte(p.kind);b.writeDouble(p.x);b.writeDouble(p.y);b.writeDouble(p.z);b.writeFloat(p.radius);b.writeVarInt(p.count);b.writeInt(p.first);b.writeInt(p.second);b.writeFloat(p.scale);},

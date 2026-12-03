@@ -78,6 +78,8 @@ public final class BotManager {
     static String side(LivingEntity entity){
         var ffa=MatchManager.freeForAll();
         if(ffa!=null)return ffa.participant(entity.getUUID())?"FFA:"+entity.getUUID():"";
+        // 기지방어 soldiers are the attacking side the defending bots fight.
+        if(entity instanceof BaseDefenseSoldier)return MatchManager.baseDefense()!=null?"BRAVO":"";
         var a=agent(entity);if(a!=null)return a.team;
         return entity instanceof ServerPlayer p?LobbyManager.team(p.getUUID()):"";
     }
@@ -97,6 +99,12 @@ public final class BotManager {
     static boolean avoid(BotEntity bot,int x,int y,int z){var a=agent(bot);return a!=null&&a.perception.avoid(x+.5,y,z+.5);}
     static float routeCost(BotEntity bot,int x,int y,int z){var a=agent(bot);return a==null?0:
             (float)a.movement.routeMemory.risk(x+.5,y,z+.5,bot.getServer().getTickCount())*4;}
+    /** 기지방어: the shop gave bot {@code id} something; it takes its kit in hand at once. */
+    static void defenseLoadout(UUID id){var a=agent(id);if(a!=null)a.defenseLoadout();}
+    /** 기지방어: copies the rounds bot {@code id} has left back into its kit. */
+    static void defenseSync(UUID id){var a=agent(id);if(a!=null)a.defenseSync();}
+    /** 기지방어: rounds were added to bot {@code id}'s kit; they reach its gun (or bring the bought gun back). */
+    static void defenseAmmo(UUID id){var a=agent(id);if(a!=null)a.defenseAmmo();}
     static void damageDealt(Entity attacker,double amount){var a=agent(attacker);if(a!=null)a.damageDealt(amount);}
 
     // ---- lobby ----
@@ -106,6 +114,7 @@ public final class BotManager {
     static String lobbyTeam(){return lobby.isEmpty()?chooseTeam(-1):lobbyTeam(lobby.keySet().iterator().next());}
     /** An admin's choice, or the smaller team counting players and the bots before this one. */
     static String lobbyTeam(int slot){
+        if(LobbyManager.defenseBots())return "ALPHA"; // 기지방어: bots join the defenders, never the attacking soldiers
         String chosen=lobby.getOrDefault(slot,"");if(!chosen.isEmpty())return chosen;
         return chooseTeam(slot);
     }
@@ -152,6 +161,7 @@ public final class BotManager {
         requireLobby();int slot=BotDatabase.slot(id);
         if(!lobby.containsKey(slot))throw new IllegalStateException("로비에 추가된 봇이 아닙니다.");
         if(!Set.of("ALPHA","BRAVO").contains(value))throw new IllegalArgumentException("봇은 ALPHA / BRAVO에만 배치할 수 있습니다.");
+        if(LobbyManager.defenseBots()&&!value.equals("ALPHA"))throw new IllegalArgumentException("기지방어에서 봇은 방어팀(ALPHA)에만 배치할 수 있습니다.");
         lobby.put(slot,value);
         TeamPoints.STATE.join(id,value);
     }
@@ -170,8 +180,10 @@ public final class BotManager {
     @SubscribeEvent public static void login(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event){
         if(event.getEntity() instanceof ServerPlayer p){for(int i=0;i<PROFILES;i++)sendSkin(p,i);GungangNetwork.send(p,profilesPacket());}
     }
-    static void finish(MatchSnapshot match){
-        if(database!=null)try{database.finish(match,LobbyManager.options().experience());}
+    static void finish(MatchSnapshot match){finish(match,null);}
+    /** {@code fixed}: experience already earned per participant id (기지방어), as players get it. */
+    static void finish(MatchSnapshot match,Map<String,Integer> fixed){
+        if(database!=null)try{database.finish(match,LobbyManager.options().experience(),fixed);}
         catch(Exception e){LogUtils.getLogger().error("[GunGang] Could not save bot-db.json",e);}
         if(server!=null)ProgressionService.broadcastLevels(server);
         broadcastProfiles();
@@ -285,18 +297,19 @@ public final class BotManager {
         ProgressionService.broadcastLevels(server);
     }
     static void close(){
+        BotPathSchedule.clear();
         BotDiagnostics.clear();
         for(var a:agents)a.close();agents.clear();
         BotMovement.forgetExits();BotWaypoints.forget();BotNavGraph.forget();arena=null;
     }
-    private static void removeAll(){for(var a:agents)a.remove();agents.clear();}
+    private static void removeAll(){for(var a:agents)a.remove();agents.clear();BotPathSchedule.clear();}
     static void died(UUID bot,UUID killer){var a=agent(bot);if(a!=null)a.died(killer);}
     /** Includes the zero-health body while its death event is being handled. */
     static BotEntity deathBody(UUID id){var a=agent(id);return a==null?null:a.bot;}
     static void openingDeath(UUID bot){var a=agent(bot);if(a!=null)a.openingDeath();}
     /** 폭탄전: a killed bot stays out until {@link #bombRound}. */
     static void bench(UUID bot){var a=agent(bot);if(a!=null)a.respawnAt=Integer.MAX_VALUE;}
-    static void revive(UUID bot){var a=agent(bot);if(a!=null&&a.bot!=null){a.bot.setHealth(a.bot.getMaxHealth());a.bot.clearFire();}}
+    static void revive(UUID bot){var a=agent(bot);if(a!=null&&a.bot!=null){a.bot.setHealth(a.bot.getMaxHealth());a.bot.clearFire();Neurotoxin.cure(a.bot);Cryo.clear(a.bot);}}
     /** 폭탄전 round start: every bot, alive or not, starts fresh at its side's spawn (sides swap between rounds). */
     static void bombRound(){for(var a:agents)a.nextRound();}
     // ---- 숨바꼭질 ----
@@ -320,17 +333,33 @@ public final class BotManager {
         LogUtils.getLogger().error("[GunGang] Bots suspended; use /gungang bot status and /gungang bot on after fixing the cause",error);
         if(server!=null)for(var p:server.getPlayerList().getPlayers())if(p.hasPermissions(2))p.sendSystemMessage(Component.literal("[GunGang] 봇 중지: "+fault));
     }
+    /**
+     * Keeps the whole map loaded while bots play. A bot only holds the chunks around itself, so far from every player
+     * a path toward a goal more than a few chunks away ran into unloaded ground, failed, and the bot stood still.
+     * Loaded only (not ticking), refreshed every second, released on its own a few seconds after the bots stop.
+     */
+    private static final net.minecraft.server.level.TicketType<net.minecraft.world.level.ChunkPos> ARENA_CHUNKS=
+            net.minecraft.server.level.TicketType.create("gungang_bot_arena",Comparator.comparingLong(net.minecraft.world.level.ChunkPos::toLong),60);
+    private static final int ARENA_CHUNK_LIMIT=1600;
+    private static void holdArena(ServerLevel level,ArenaMap arena){
+        if(level==null||arena==null)return;
+        int[] r=BotNavGraph.area(arena);
+        int x0=r[0]>>4,z0=r[1]>>4,x1=r[2]>>4,z1=r[3]>>4;
+        if((long)(x1-x0+1)*(z1-z0+1)>ARENA_CHUNK_LIMIT)return; // an unbounded map: bots keep only their own chunks
+        var source=level.getChunkSource();
+        for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){var chunk=new net.minecraft.world.level.ChunkPos(x,z);source.addRegionTicket(ARENA_CHUNKS,chunk,0,chunk);}
+    }
     static void tick(boolean running){
         if(arena==null||!added()||!fault.isEmpty())return;
         long start=System.nanoTime();
         BotMovement.newTick();
         try{
             BotNavGraph.tick(level(),arena);
-            var scheduled=List.copyOf(agents);
-            // Rotate the first bot so a resumed search cannot monopolize the shared per-tick budget.
-            for(int i=0;i<scheduled.size();i++){
-                var a=scheduled.get(Math.floorMod(server.getTickCount()+i,scheduled.size()));
-                long begin=System.nanoTime();a.tick(running);
+            if(server.getTickCount()%20==0)holdArena(level(),arena);
+            var scheduled=BotPathSchedule.order(agents,server.getTickCount());
+            for(var a:scheduled){
+                long begin=System.nanoTime();BotPathSchedule.begin(a);
+                try{a.tick(running);}finally{BotPathSchedule.end(server.getTickCount(),running);}
                 long ms=(System.nanoTime()-begin)/1_000_000;
                 // A bot tick over 20 ms is a visible hitch: log which bot and what it was doing (at most every 5 s).
                 if(ms>=20&&server.getTickCount()>=slowLogAt){
@@ -372,7 +401,7 @@ public final class BotManager {
         if(arena==null||agents.isEmpty())return;
         var victim=event.getEntity();
         // Callouts: every bot on the victim's side learns that a teammate is under fire.
-        if(BotEntity.participant(victim)&&event.getSource().getEntity() instanceof LivingEntity attacker&&BotEntity.participant(attacker)){
+        if(BotEntity.participant(victim)&&event.getSource().getEntity() instanceof LivingEntity attacker&&(BotEntity.participant(attacker)||attacker instanceof BaseDefenseSoldier)){
             String side=side(victim);
             for(var a:agents)if(a.team.equals(side))a.allyHit(victim,attacker);
         }

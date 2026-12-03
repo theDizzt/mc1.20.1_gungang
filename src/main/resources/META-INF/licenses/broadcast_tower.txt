@@ -1,0 +1,5 @@
+Broadcast tower (Game ready)
+Author: PT34 (https://sketchfab.com/PT34)
+License: CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+Source: https://sketchfab.com/3d-models/broadcast-tower-game-ready-e0bd9e8f693c496280e0afeb32fece26
+Changes: GLB converted to OBJ, reoriented upright and scaled to a 3x3-block footprint (about 15 blocks tall); base-color textures retained; normal/metallic maps omitted.

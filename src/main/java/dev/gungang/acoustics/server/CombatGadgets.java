@@ -132,6 +132,9 @@ public final class CombatGadgets {
         // Bots are enemies like any other: a team scan shows them too.
         if(viewer.getTeam()==null||!scanActive(viewer))return view;
         var targets=new ArrayList<>(view.targets());
+        var defense=MatchManager.baseDefense();
+        if(defense!=null&&defense.participant(viewer))for(var enemy:defense.soldiers())
+            if(enemy.level()==viewer.level())targets.add(new Target(enemy.getUUID(),enemy.getX(),enemy.getY(),enemy.getZ(),enemy.getYRot(),false,0xFFFF5555));
         for(var bot:BotManager.entities()) {
             if(bot.level()!=viewer.level()||bot.getTeam()==null||viewer.getTeam().isAlliedTo(bot.getTeam()))continue;
             String name=bot.getTeam().getName();Integer fallback=bot.getTeam().getColor().getColor();
@@ -157,6 +160,7 @@ public final class CombatGadgets {
     }
     public static Hud hud(ServerPlayer p) {
         var gauges=new ArrayList<Gauge>();long now=p.level().getGameTime();
+        var supplies=BaseDefenseSupplies.of(p);if(supplies!=null)supplies.gauges(p,gauges);
         for(var flag:CommandFlags.owned(p.getUUID())){
             gauges.add(new Gauge("command_flag_range",(float)flag.radius(),1,false));
             gauges.add(new Gauge("command_flag_health",flag.getHealth(),flag.getMaxHealth(),false));
@@ -172,6 +176,7 @@ public final class CombatGadgets {
         if(holdingShield(p))gauges.add(new Gauge("shield",shield(p).health,(float)ExtraGadgetConfig.shield.capacity(),false));
         var scan=SCANS.get(p.getUUID());if(scan!=null&&scan.end()>now)gauges.add(new Gauge("infrared_scanner",scan.end()-now,ExtraGadgetConfig.ticks(ExtraGadgetConfig.scanner.durationSeconds()),true));
         var root=BearTraps.rootGauge(p);if(root!=null)gauges.add(root);
+        Cryo.gauges(p,gauges);
         if(p.isUsingItem()&&is(p.getUseItem(),"bear_trap")&&BearTraps.recallable(p)) {
             int recall=ExtraGadgetConfig.ticks(GadgetConfig.bearTrap.recallSeconds());
             gauges.add(new Gauge("bear_trap_recall",Math.max(0,recall-p.getTicksUsingItem()),recall,true));
@@ -187,7 +192,7 @@ public final class CombatGadgets {
             var stack=p.getInventory().getItem(i);
             if(stack.getItem() instanceof GadgetItem item&&(item.kind.equals("landmine")||item.kind.equals("barrier")||item.kind.equals("bear_trap"))) {equipped=item.kind;break;}
         }
-        return new Hud(gauges,(int)ledger.count(p.getUUID(),false),(int)ledger.count(p.getUUID(),true),GadgetConfig.mine.maxPlaced(),GadgetConfig.barrier.maxPlaced(),equipped,
+        return new Hud(gauges,supplies!=null?(int)BaseDefenseSupplies.placed(p,"landmine"):(int)ledger.count(p.getUUID(),false),supplies!=null?(int)BaseDefenseSupplies.placed(p,"barrier"):(int)ledger.count(p.getUUID(),true),supplies!=null?24:GadgetConfig.mine.maxPlaced(),supplies!=null?32:GadgetConfig.barrier.maxPlaced(),equipped,
                 BearTraps.count(p.getUUID()),GadgetConfig.bearTrap.maxPlaced(),BearTraps.recallable(p));
     }
     @SubscribeEvent public static void tick(TickEvent.PlayerTickEvent event) {
