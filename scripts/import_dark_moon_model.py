@@ -27,10 +27,9 @@ for o in objects:
  obj.to_mesh_clear()
 print('TRIANGLES',offset//3)
 display={'gui':{'rotation':[0,0,-35],'translation':[0,-5,0],'scale':[.4,.4,.4]},'ground':{'translation':[0,6,0],'scale':[.3,.3,.3]},'fixed':{'scale':[.5,.5,.5]},'thirdperson_righthand':{'rotation':[0,0,0],'translation':[0,0,0],'scale':[1,1,1]},'thirdperson_lefthand':{'rotation':[0,0,0],'translation':[0,0,0],'scale':[1,1,1]},'firstperson_righthand':{'rotation':[0,0,0],'translation':[0,0,0],'scale':[.8,.8,.8]},'firstperson_lefthand':{'rotation':[0,0,0],'translation':[0,0,0],'scale':[.8,.8,.8]}}
-for i,kd in enumerate(['1 1 1','.20 .13 .30','.35 .48 1','.8 .08 .18']):
- name='dark_moon'+('' if i==0 else '_'+str(i))
- (out/'models'/f'{name}.obj').write_text('mtllib '+name+'.mtl\n'+'\n'.join(lines)+'\n',encoding='utf-8')
- (out/'models'/f'{name}.mtl').write_text(f'newmtl dark_moon\nKd {kd}\nd 1\nmap_Kd gungang:item/dark_moon\n',encoding='utf-8')
- model={'loader':'forge:obj','model':f'gungang:models/{name}.obj','automatic_culling':False,'flip_v':True,'render_type':'minecraft:cutout','textures':{'particle':'gungang:item/dark_moon'},'display':display}
- if i==0:model['overrides']=[{'predicate':{'gungang:moon':j},'model':f'gungang:item/dark_moon_{j}'} for j in (1,2,3)]
- (out/'models/item'/f'{name}.json').write_text(json.dumps(model,indent=2),encoding='utf-8')
+# One model: the four moon colours come from the effects (DarkMoonFx), not from model variants.
+name='dark_moon'
+(out/'models'/f'{name}.obj').write_text('mtllib '+name+'.mtl\n'+'\n'.join(lines)+'\n',encoding='utf-8')
+(out/'models'/f'{name}.mtl').write_text('newmtl dark_moon\nKd 1 1 1\nd 1\nmap_Kd gungang:item/dark_moon\n',encoding='utf-8')
+model={'loader':'forge:obj','model':'gungang:models/dark_moon.obj','automatic_culling':False,'flip_v':True,'render_type':'minecraft:cutout','textures':{'particle':'gungang:item/dark_moon'},'display':display}
+(out/'models/item'/f'{name}.json').write_text(json.dumps(model,indent=2),encoding='utf-8')
