@@ -276,6 +276,9 @@ public final class BotManager {
         return agents.stream().filter(a->!a.id.equals(player)&&a.team.equals(team)&&(primary?a.weapon:a.secondary)!=null&&(primary?a.weapon:a.secondary).id().equals(id))
                 .map(a->a.id).findFirst().orElse(null);
     }
+    /** A bot's current primary weapon id, "" when none or no such bot. */
+    static String primary(UUID id){var a=agent(id);return a==null||a.weapon==null?"":a.weapon.id();}
+    static String secondary(UUID id){var a=agent(id);return a==null||a.secondary==null?"":a.secondary.id();}
     /** A bot's chosen primary and secondary weapon ids ("" when none), or null for a body no bot owns. */
     static String[] weapons(net.minecraft.world.entity.Entity body){
         var a=agent(body);if(a==null)return null;

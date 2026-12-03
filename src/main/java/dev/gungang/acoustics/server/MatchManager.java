@@ -73,6 +73,7 @@ public final class MatchManager {
     private static boolean bots;
     private static ZonedDateTime started;
     private static boolean running;
+    private static WeaponUsage weapons=new WeaponUsage();
     private static int ticks;
     private static final CaptureFloor floor = new CaptureFloor();
     @SubscribeEvent(priority=EventPriority.LOWEST)
@@ -99,6 +100,7 @@ public final class MatchManager {
         BombDrops.clear(s);
         // Before EscortMatch records its own marker flags, so its close restores to the hidden state first.
         EscortTracks.hideMarkers(s);
+        if(preparedDefense!=null)EscortTracks.hideRails(s);else EscortTracks.showRails(s);
         // Every mode starts with escort spawn gates off; only an EscortMatch turns its stage on.
         EscortSpawnGateBlock.deactivate(s);
         GimmickEpoch.reset(s);
@@ -108,7 +110,7 @@ public final class MatchManager {
         if(arena.propHunt()!=null)try {propHunt=new PropHuntMatch(s,arena,PropHuntMatch.validate(s,arena,Loadouts.load()));}catch(java.io.IOException e){throw new IllegalStateException(e);}
         freeForAll=arena.freeForAll()==null?null:new FreeForAllMatch(s,arena);
         if(freeForAll!=null)for(var p:s.getPlayerList().getPlayers())if(java.util.Set.of("ALPHA","BRAVO").contains(LobbyManager.team(p.getUUID())))freeForAll.add(p);
-        server=s; map=arena; ledger=new MatchLedger(); capture=new CaptureGame(); ticks=0; running=false;
+        server=s; map=arena; ledger=new MatchLedger(); capture=new CaptureGame(); weapons=new WeaponUsage(); ticks=0; running=false;
         if(baseDefense!=null)for(var p:s.getPlayerList().getPlayers())if(LobbyManager.team(p.getUUID()).equals("ALPHA"))baseDefense.add(p);
         // Defending bots take part as players do: head count, starting money, stats and experience.
         if(baseDefense!=null)for(var id:BotManager.lobbyIds())if(BotManager.team(id).equals("ALPHA"))baseDefense.addBot(id,BotManager.name(id));
@@ -129,6 +131,8 @@ public final class MatchManager {
     public static void start() { if(bots&&normandy!=null)BotManager.launchAttackers(map.normandy().attackLaunch()); TeamPoints.clear(server);if(freeForAll!=null)freeForAll.start(); BombDrops.clear(server);GimmickEpoch.reset(server);if(!running)started=ZonedDateTime.now();running=true; LogUtils.getLogger().info("[GunGang] MATCH START date={} map={} ({})",started,map.name(),map.id()); }
     public static void tick(int preparationSeconds) {
         if(map==null)return;
+        // 숨바꼭질 hands out its own weapons, so it leaves no loadout statistics (기지방어 counts what players buy).
+        if(running&&propHunt==null&&server.getTickCount()%20==0)weapons.sample(server);
         if(baseDefense!=null){
             // 기지방어 elapsed time counts from the first preparation tick, not from wave 1.
             ticks++;
@@ -289,13 +293,29 @@ public final class MatchManager {
             for(var p:server.getPlayerList().getPlayers())if(result.players().stream().anyMatch(r->r.id().equals(p.getUUID().toString())))
                 p.sendSystemMessage(net.minecraft.network.chat.Component.literal("[GunGang] 중단된 경기는 전적에 기록되지 않습니다."));
         } else try {
-            Path file=MatchReport.save(ServerFiles.root().resolve("result"),map,result,started,ended);
+            // 기지방어 kills, deaths, assists, damage and healing are against monsters: its own record, not the PvP ledger.
+            var report=baseDefense==null?result:result.withPlayers(defenseRows(result.players(),baseDefense.view().stats()));
+            Path file=MatchReport.save(ServerFiles.root().resolve("result"),map,report,started,ended,weapons.seconds(),weapons.secondarySeconds());
             LogUtils.getLogger().info("[GunGang] Result saved: {}",file.toAbsolutePath());
         } catch(Exception error) { LogUtils.getLogger().error("[GunGang] Could not save match result",error); }
         if(propHunt!=null)propHunt.close();propHunt=null;
         if(baseDefense!=null){baseDefense.finish(winner);baseDefense.close();}baseDefense=null;
         if(freeForAll!=null)freeForAll.close();freeForAll=null;
-        bots=false;floor.reset();NormandyBeacon.get(server).restore(server);presence.clear(); send(result);if(bomb!=null)bomb.close();bomb=null;if(escort!=null)escort.close();escort=null;EscortTracks.showMarkers(); map=null; running=false;
+        bots=false;floor.reset();NormandyBeacon.get(server).restore(server);presence.clear(); send(result);if(bomb!=null)bomb.close();bomb=null;if(escort!=null)escort.close();escort=null;EscortTracks.showMarkers();EscortTracks.showRails(server); map=null; running=false;
+    }
+    /**
+     * Healing for the match statistics: {@code healer} restored {@code amount} of {@code target}'s health. Counted while
+     * the match runs, for the healer themselves or a teammate; {@code support} (41 moon staff, defibrillator, command
+     * flag) also lets a healed teammate's kills give the healer an assist.
+     */
+    public static void heal(java.util.UUID healer,net.minecraft.world.entity.LivingEntity target,double amount,boolean support){
+        if(!running||map==null||ledger==null||healer==null||target==null||amount<=0)return;
+        ledger.heal(healer,target.getUUID(),amount,server.getTickCount(),support);
+    }
+    private static List<MatchSnapshot.Row> defenseRows(List<MatchSnapshot.Row> rows,List<BaseDefenseMatch.Stat> stats){
+        var byId=new HashMap<String,BaseDefenseMatch.Stat>();for(var s:stats)byId.put(s.id(),s);
+        return rows.stream().map(r->{var s=byId.get(r.id());return s==null?r:new MatchSnapshot.Row(r.id(),r.name(),r.team(),s.kills(),s.deaths(),s.assists(),s.damage(),r.playSeconds(),
+                r.score(),r.color(),r.protectionTicks(),r.protectionTotal(),r.skin(),s.healing());}).toList();
     }
     /** The winner a match stopped part-way ends with (lobby reset, admin stop, base defense spawn failure). */
     static final String ABORTED="ABORTED";

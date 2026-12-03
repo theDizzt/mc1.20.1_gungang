@@ -56,4 +56,63 @@ class MatchHistoryTest {
         assertEquals("CUSTOM",m.mode());
         assertEquals(12,m.players().get(0).score());
     }
+    @Test void weaponStatsCountEachPlayersMainPrimaryPerMap() {
+        var a=MatchHistory.parse(List.of(
+                "Map: 부산 (busan)","Match mode: CONTROL","Winner: ALPHA","",
+                "UUID | Team | K / D / A | Damage | Play time",
+                "AAAA | ALPHA | 1 / 0 / 0 | 10.0 | 05:00",
+                "bbbb | BRAVO | 0 / 1 / 0 | 5.0 | 05:00",
+                "",MatchReport.WEAPONS_HEADER,
+                "aaaa | ak=100, m16=200",
+                "bbbb | ak=300"));
+        assertEquals("m16",a.weapons().get("aaaa"));
+        assertEquals("ak",a.weapons().get("bbbb"));
+        var b=MatchHistory.parse(List.of(
+                "Map: 부산 (busan)","Match mode: CONTROL","Winner: BRAVO","",
+                "UUID | Team | K / D / A | Damage | Play time",
+                "cccc | BRAVO | 1 / 0 / 0 | 10.0 | 05:00",
+                "",MatchReport.WEAPONS_HEADER,
+                "cccc | ak=60"));
+        var old=MatchHistory.parse(List.of("Map: 일리오스 (ilios)","Winner: ALPHA","","UUID | Team | K / D / A | Damage | Play time","dddd | ALPHA | 0 / 0 / 0 | 0.0 | 01:00"));
+        var matches=List.of(match(1,a),match(2,b),match(3,old));
+        var stats=MatchHistory.weaponStats(matches,java.util.Map.of("ak","AK-47"));
+        assertEquals(2,stats.size(),"every map, then only maps with weapon data");
+        var busan=stats.get(1);
+        assertEquals("부산",busan.map());
+        assertEquals(2,busan.matches());assertEquals(3,busan.entries());
+        var ak=busan.weapons().get(0);
+        assertEquals("AK-47",ak.name());assertEquals(2,ak.picks());assertEquals(1,ak.wins());
+        var m16=busan.weapons().get(1);
+        assertEquals("m16",m16.name());assertEquals(1,m16.picks());assertEquals(1,m16.wins());
+        assertEquals(3,stats.get(0).entries());
+    }
+    private static MatchHistory.Match match(int number,MatchHistory.Parsed p){
+        return new MatchHistory.Match(number,p.started(),p.map(),p.mode(),p.winner(),p.alpha(),p.bravo(),p.seconds(),p.players(),p.weapons(),p.secondaries());
+    }
+    @Test void playerDetailSplitsModesAndCountsWeaponPicks() {
+        var normal=MatchHistory.parse(List.of(
+                "Map: 부산 (busan)","Match mode: CONTROL","Winner: ALPHA","",
+                "UUID | Team | K / D / A | Damage | Play time",
+                "aaaa | ALPHA | 5 / 2 / 3 | 300.0 | 05:00",
+                "",MatchReport.WEAPONS_HEADER,"aaaa | ak=300",
+                "",MatchReport.SECONDARY_HEADER,"aaaa | pistol=200, flag=100",
+                "",MatchReport.HEAL_HEADER,"aaaa | 42.5"));
+        var defense=MatchHistory.parse(List.of(
+                "Map: 기지 (base)","Match mode: BASE_DEFENSE","Winner: BRAVO","Score ALPHA / BRAVO: 7 / 0","",
+                "UUID | Team | K / D / A | Damage | Play time",
+                "AAAA | ALPHA | 30 / 1 / 4 | 900.0 | 10:00",
+                "",MatchReport.WEAPONS_HEADER,"aaaa | m16=600"));
+        var propHunt=MatchHistory.parse(List.of(
+                "Map: 집 (house)","Match mode: PROP_HUNT","Winner: BRAVO","",
+                "UUID | Team | K / D / A | Damage | Play time",
+                "aaaa | BRAVO | 2 / 0 / 0 | 0.0 | 03:00"));
+        var d=MatchHistory.detail(List.of(match(1,normal),match(2,defense),match(3,propHunt)),"AAAA",java.util.Map.of("ak","AK-47"));
+        assertEquals(3,d.all().matches());assertEquals(2,d.all().wins());assertEquals(7,d.all().assists());
+        assertEquals(1,d.normal().wins());assertEquals(42.5,d.normal().heal(),1e-9);
+        assertEquals(30,d.defense().kills());assertEquals(0,d.defense().wins());assertEquals(7,d.defense().bestRound());
+        assertEquals(1,d.propHunt().matches());assertEquals(1,d.propHunt().wins());
+        assertEquals(2,d.primary().matches());assertEquals("AK-47",d.primary().top().get(0).name());
+        assertEquals(2,d.primary().maps().size());
+        assertEquals("pistol",d.secondary().top().get(0).id());assertEquals(1,d.secondary().matches());
+    }
 }

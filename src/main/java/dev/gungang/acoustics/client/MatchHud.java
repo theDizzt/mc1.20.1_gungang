@@ -127,9 +127,9 @@ public final class MatchHud {
                 BaseDefenseTab.minimap(g,state,left+width+8,y+35+13,map);
             }
             else if(state.bomb()!=null){
-                // Bomb mode: the scoreboard shares the width with a square minimap on its right.
+                // Bomb mode: the scoreboard shares the width with a square minimap on its right, so it shows K/D/A only.
                 int map=Math.max(0,Math.min(Math.min(180,height-14),(g.guiWidth()-16)/3)),width=Math.min(480,g.guiWidth()-16-map),left=Math.max(4,(g.guiWidth()-width-8-map)/2);
-                table(g,state,left,y+35,width,height,page);
+                table(g,state,left,y+35,width,height,page,true);
                 BombMinimap.draw(g,state,left+width+8,y+35+13,map);
             }
             else table(g,state,Math.max(4,(g.guiWidth()-480)/2),y+35,Math.min(480,g.guiWidth()-8),height,page);
@@ -140,6 +140,10 @@ public final class MatchHud {
             .thenComparing(Comparator.comparingDouble(MatchSnapshot.Row::damage).reversed())
             .thenComparingInt(MatchSnapshot.Row::deaths).thenComparing(MatchSnapshot.Row::name);
     static int table(GuiGraphics g,MatchSnapshot value,int x,int y,int width,int height,int requestedPage) {
+        return table(g,value,x,y,width,height,requestedPage,false);
+    }
+    /** {@code kdaOnly}: K, D and A columns without damage and healing (the bomb TAB beside its minimap). */
+    static int table(GuiGraphics g,MatchSnapshot value,int x,int y,int width,int height,int requestedPage,boolean kdaOnly) {
         if(value.point()!=null&&"PROP_HUNT".equals(value.point().mode()))return PropHuntClient.table(g,value,x,y,width,height,requestedPage);
         if(FreeForAllHud.is(value))return FreeForAllHud.table(g,value,x,y,width,height,requestedPage);
         if(BaseDefenseTab.has(value))return BaseDefenseTab.table(g,value,x,y,width,height,requestedPage);
@@ -155,12 +159,12 @@ public final class MatchHud {
         for(int team=0;team<2;team++) {
             String name=team==0?"ALPHA":"BRAVO";
             int score=team==0?value.alphaScore():value.bravoScore(),other=team==0?value.bravoScore():value.alphaScore();
-            teamCard(g,name,options.color(name),score,score>other,teams.get(team),x+team*(half+GAP),y,half,bottom,p,capacity,pages);
+            teamCard(g,name,options.color(name),score,score>other,teams.get(team),x+team*(half+GAP),y,half,bottom,p,capacity,pages,kdaOnly);
         }
         return pages;
     }
     private static void teamCard(GuiGraphics g,String name,int color,int score,boolean leading,List<MatchSnapshot.Row> rows,
-                                 int left,int top,int width,int bottom,int page,int capacity,int pages) {
+                                 int left,int top,int width,int bottom,int page,int capacity,int pages,boolean kdaOnly) {
         var mc=Minecraft.getInstance();var font=mc.font;int right=left+width,rgb=color&0xFFFFFF;
         // Translucent card so the match stays faintly visible; shadow only on the exposed edges.
         g.fill(right,top+2,right+2,bottom+2,0x40000000);g.fill(left+2,bottom,right,bottom+2,0x40000000);
@@ -175,12 +179,13 @@ public final class MatchHud {
         g.pose().pushPose();g.pose().translate(right-8-HudText.numberWidth(total)*2,top+6,0);g.pose().scale(2,2,1);
         HudText.drawNumber(g,HudText.number(total),0,0,leading?0xFFFFFFFF:0xFFB4C0CE);g.pose().popPose();
         // Columns are right-anchored so the name gets every remaining pixel.
-        int dmg=right-8,assist=dmg-46,death=assist-22,kill=death-22,face=left+26,nameX=face+30,cy=top+HEAD;
+        int heal=right-8,dmg=heal-44,assist=kdaOnly?right-8:dmg-44,death=assist-22,kill=death-22,face=left+26,nameX=face+30,cy=top+HEAD;
         g.fill(left,cy,right,cy+COLS,0x30000000);g.fill(left,cy+COLS-1,right,cy+COLS,TacticalStyle.EDGE);
         g.drawString(font,"#",left+8,cy+3,TacticalStyle.DIM,false);
         g.drawString(font,Lang.tr("플레이어"),face,cy+3,TacticalStyle.DIM,false);
         column(g,"K",kill,cy+3,TacticalStyle.DIM);column(g,"D",death,cy+3,TacticalStyle.DIM);
-        column(g,"A",assist,cy+3,TacticalStyle.DIM);column(g,"DMG",dmg,cy+3,TacticalStyle.DIM);
+        column(g,"A",assist,cy+3,TacticalStyle.DIM);
+        if(!kdaOnly){column(g,"DMG",dmg,cy+3,TacticalStyle.DIM);column(g,"HEAL",heal,cy+3,TacticalStyle.DIM);}
         String self=mc.player==null?"":mc.player.getUUID().toString();
         int start=page*capacity,count=Math.max(0,Math.min(capacity,rows.size()-start));
         if(count==0)g.drawString(font,Lang.tr("플레이어 없음"),left+(width-font.width(Lang.tr("플레이어 없음")))/2,cy+COLS+5,TacticalStyle.DIM,false);
@@ -197,7 +202,9 @@ public final class MatchHud {
             column(g,String.valueOf(row.kills()),kill,ry+5,0xFFFFFFFF);
             column(g,String.valueOf(row.deaths()),death,ry+5,0xFFE08A8A);
             column(g,String.valueOf(row.assists()),assist,ry+5,TacticalStyle.MUTED);
+            if(kdaOnly)continue;
             column(g,String.format(Locale.ROOT,"%.1f",row.damage()),dmg,ry+5,0xFFFFC870);
+            column(g,String.format(Locale.ROOT,"%.1f",row.heal()),heal,ry+5,row.heal()>0?0xFF7BE08A:TacticalStyle.MUTED);
         }
         if(pages>1) {
             String label=(page+1)+" / "+pages;

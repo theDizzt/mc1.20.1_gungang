@@ -212,8 +212,9 @@ public final class TaczAmmoHud {
         g.pose().popPose();
     }
     /**
-     * 41 moon staff: the beamed ally's health as the count (000 with no target) and as the bar, their name where a gun
-     * shows its fire modes, and the left (beam) / right (cure) cooldowns above.
+     * 41 moon staff: the beamed ally's health as the count (000 with no target) and as the bar (white, yellow at half
+     * health, red when 위급), their name where a gun shows its fire modes, and the 조정관 (근접 / 위급) and the right-click
+     * cure cooldown above.
      */
     public static void moonStaff(net.minecraftforge.client.gui.overlay.ForgeGui gui,GuiGraphics g,float partial,int screenWidth,int screenHeight){
         var mc=Minecraft.getInstance();if(mc.player==null||mc.options.hideGui||mc.player.isSpectator()||mc.level==null||PropHuntClient.hider())return;
@@ -227,7 +228,7 @@ public final class TaczAmmoHud {
         float scale=(float)(2.0/mc.getWindow().getGuiScale());g.pose().pushPose();g.pose().scale(scale,scale,1);
         var colors=dev.gungang.acoustics.server.EffectColors.client(mc.player.getUUID(),"moon_staff");
         int beam=0xFF000000|dev.gungang.acoustics.server.EffectColors.pulse(colors,mc.level.getGameTime()/20.0);
-        int color=target==null?0xFF5A6474:health<=max*.3f?0xFFFF5555:0xFF7CF0A0;
+        int color=target==null?0xFF5A6474:dev.gungang.acoustics.server.MoonStaff.critical(target)?0xFFFF5555:target.getHealth()<=max*.5f?0xFFFFD84A:0xFFFFFFFF;
         int fill=target==null?0:Math.round(w*Math.max(0,Math.min(1,target.getHealth()/max))),barTop=l.barTop();
         g.fill(x0+1,barTop+1,right+1,barTop+BAR_H+1,SHADOW);
         g.fill(x0,barTop,right,barTop+BAR_H,0x803A3B32);
@@ -237,11 +238,76 @@ public final class TaczAmmoHud {
         String who=target==null?"—":target.getName().getString();int x=right-font.width(who);
         text(g,font,who,x,l.rowTop()-11,target==null?0xFF5A6474:beam);
         long now=mc.level.getGameTime();
-        String cooldowns="L "+seconds(dev.gungang.acoustics.server.MoonStaffItem.beamReady(stack)-now)+"  R "+seconds(dev.gungang.acoustics.server.MoonStaffItem.cureReady(stack)-now);
-        text(g,font,cooldowns,right-font.width(cooldowns),l.rowTop()-22,0xFFB8C2D0);
+        boolean critical=dev.gungang.acoustics.server.MoonStaffItem.critical(stack);
+        String mode=critical?"위급":"근접",cooldowns="  R "+seconds(dev.gungang.acoustics.server.MoonStaffItem.cureReady(stack)-now);
+        int modeX=right-font.width(cooldowns)-font.width(mode);
+        text(g,font,mode,modeX,l.rowTop()-22,critical?0xFFFF5555:0xFF39FF14);
+        text(g,font,cooldowns,modeX+font.width(mode),l.rowTop()-22,0xFFB8C2D0);
         String name=stack.getHoverName().getString();int room=Math.max(1,mc.getWindow().getWidth()/4-MARGIN-(right-x+8));
         textMarquee(g,font,name,x-8-Math.min(room,font.width(name)),l.rowTop()-11,room,0xFFE2E8F0);
         g.pose().popPose();
+    }
+    /**
+     * 38 vampire knives: magazine count and bar like a gun (crimson reload progress while reloading), a fan of knives
+     * as the icon, and the dark orb's cooldown and health cost above.
+     */
+    public static void vampireKnives(net.minecraftforge.client.gui.overlay.ForgeGui gui,GuiGraphics g,float partial,int screenWidth,int screenHeight){
+        var mc=Minecraft.getInstance();if(mc.player==null||mc.options.hideGui||mc.player.isSpectator()||mc.level==null||PropHuntClient.hider())return;
+        var stack=mc.player.getMainHandItem();if(!dev.gungang.acoustics.server.VampireKnivesItem.is(stack))return;
+        int actual=dev.gungang.acoustics.server.VampireKnivesItem.ammo(stack),capacity=dev.gungang.acoustics.server.VampireKnivesItem.capacity(stack);
+        long end=dev.gungang.acoustics.server.VampireKnivesItem.reloadEnd(stack),now=mc.level.getGameTime();
+        boolean reloading=end>0;
+        double clock=System.nanoTime()/1e9;
+        String key=mc.player.getInventory().selected+"|vampire_knives";
+        if(!key.equals(animatedGun)){animatedGun=key;BAR.reset();lastAmmo=actual;shotAt=reloadAt=-10;shurikenStepAt=clock;}
+        // Like the shuriken: a throw spends a round per knife at once, the count runs down one at a time. A reload snaps up.
+        if(actual>lastAmmo){lastAmmo=actual;reloadAt=clock;}
+        else if(actual<lastAmmo&&clock-shurikenStepAt>=SHURIKEN_STEP){lastAmmo--;shotAt=shurikenStepAt=clock;}
+        int ammo=lastAmmo;
+        boolean alert=reloading||ammo<=capacity*.25;
+        int color=alert?0xFFFF5555:ammo<=capacity*.5?0xFFFFFF55:0xFFFFFFFF;
+        var font=mc.font;String count=String.valueOf(ammo);int places=Math.max(3,count.length());
+        String padding="0".repeat(places-count.length());
+        var l=layout(places);int right=l.right(),w=l.countW(),x0=right-w;
+        float scale=(float)(2.0/mc.getWindow().getGuiScale());g.pose().pushPose();g.pose().scale(scale,scale,1);
+        var colors=dev.gungang.acoustics.server.EffectColors.client(mc.player.getUUID(),dev.gungang.acoustics.server.VampireKnives.KNIFE_COLORS);
+        int crimson=0xFF000000|colors[0];
+        knifeFan(g,l.iconX()+48,l.iconY()+14,alert?0xB3FF4D4D:(0xB3000000|colors[0]));
+        float ratio;
+        if(reloading){
+            float left=Math.max(0,end-(now+partial));
+            ratio=1-Math.min(1,left/dev.gungang.acoustics.server.VampireKnivesItem.reloadTicks(stack));
+        }else ratio=capacity>0?Math.max(0,Math.min(1,ammo/(float)capacity)):0;
+        float shown=reloading?ratio:BAR.update(ratio);
+        if(reloading)BAR.reset();
+        int fill=Math.round(w*shown),barTop=l.barTop();
+        g.fill(x0+1,barTop+1,right+1,barTop+BAR_H+1,SHADOW);
+        g.fill(x0,barTop,right,barTop+BAR_H,0x803A3B32);
+        g.fill(x0,barTop,x0+fill,barTop+BAR_H,reloading?crimson:color);
+        float kick=pulse(clock-shotAt,.14),pop=pulse(clock-reloadAt,.38);
+        float grow=1+.10f*kick+.18f*pop;int digitColor=color;
+        if(kick>0)digitColor=ArenaScreen.blend(digitColor,0xFFFFFFFF,.6f*kick);
+        if(pop>0&&!alert)digitColor=ArenaScreen.blend(digitColor,crimson,.6f*pop);
+        float cx=x0+w/2f,cy=l.countTop()+3.5f*AMMO_SCALE;
+        g.pose().pushPose();g.pose().translate(cx,cy-2.5f*kick,0);g.pose().scale(grow,grow,1);g.pose().translate(-cx,-cy,0);
+        g.pose().translate(x0,l.countTop(),0);g.pose().scale(AMMO_SCALE,AMMO_SCALE,1);
+        digits(g,font,padding,0,alert?color:ArenaScreen.blend(0xFF1A2230,color,.35f));digits(g,font,count,padding.length(),digitColor);g.pose().popPose();
+        long orbLeft=dev.gungang.acoustics.server.VampireKnivesItem.orbReady(stack)-now;
+        boolean affordable=mc.player.getHealth()>dev.gungang.acoustics.server.VampireKnivesItem.orbCost(stack);
+        String orb="암흑 구체 "+seconds(orbLeft)+"  ♥"+Math.round(dev.gungang.acoustics.server.VampireKnivesItem.orbCost(stack));
+        int x=right-font.width(orb);
+        text(g,font,orb,x,l.rowTop()-11,orbLeft>0?0xFF8A93A3:affordable?crimson:0xFFFF5555);
+        String name=stack.getHoverName().getString();int room=Math.max(1,mc.getWindow().getWidth()/4-MARGIN-(right-x+8));
+        textMarquee(g,font,name,x-8-Math.min(room,font.width(name)),l.rowTop()-11,room,0xFFE2E8F0);
+        g.pose().popPose();
+    }
+    /** Five thin knives fanned up from one grip at (cx, cy). */
+    private static void knifeFan(GuiGraphics g,int cx,int cy,int color){
+        for(int k=-2;k<=2;k++){
+            double angle=Math.toRadians(k*18);double dx=Math.sin(angle),dy=-Math.cos(angle);
+            for(int i=2;i<=12;i++){int px=cx+(int)Math.round(dx*i),py=cy+(int)Math.round(dy*i);int half=i<9?1:0;g.fill(px-half,py,px+half+1,py+1,color);}
+        }
+        g.fill(cx-2,cy,cx+3,cy+4,color);
     }
     public static void toe(net.minecraftforge.client.gui.overlay.ForgeGui gui,GuiGraphics g,float partial,int screenWidth,int screenHeight){
         var mc=Minecraft.getInstance();if(mc.player==null||mc.options.hideGui||mc.player.isSpectator()||PropHuntClient.hider())return;

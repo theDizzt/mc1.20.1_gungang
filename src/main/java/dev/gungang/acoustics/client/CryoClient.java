@@ -74,23 +74,34 @@ public final class CryoClient {
         }
     }
     private static void vertex(com.mojang.blaze3d.vertex.VertexConsumer buffer,com.mojang.blaze3d.vertex.PoseStack.Pose m,float x,float y,float z,float u,float v,int light,float nx,float ny,float nz){
-        buffer.vertex(m.pose(),x,y,z).color(255,255,255,255).uv(u,v).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(m.normal(),nx,ny,nz).endVertex();
+        // Leave the frozen player/bot/mob visible through the ice shell.
+        buffer.vertex(m.pose(),x,y,z).color(255,255,255,128).uv(u,v).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(m.normal(),nx,ny,nz).endVertex();
     }
 
     /**
      * The frozen player's screen: a cold blue tint, frost thickening toward the edges, crystals growing in from the
-     * corners and a few cracks across the glass.
+     * corners and a few cracks across the glass. Painted once per screen size into a texture (thousands of strokes),
+     * then drawn as one quad each frame; painting it per frame with pixel fills stalled the game.
      */
     static void screen(net.minecraftforge.client.gui.overlay.ForgeGui gui,GuiGraphics g,float partial,int width,int height){
-        var mc=Minecraft.getInstance();if(mc.options.hideGui&&!self()||!self())return;
-        RenderSystem.enableBlend();
-        g.fill(0,0,width,height,0x3A9AD8FF);
+        if(!self())return;
+        if(frost==null||frostWidth!=width||frostHeight!=height)paint(width,height);
+        RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();
+        g.blit(FROST,0,0,0,0,width,height,width,height);
+        RenderSystem.disableBlend();
+    }
+    private static final net.minecraft.resources.ResourceLocation FROST=new net.minecraft.resources.ResourceLocation(dev.gungang.acoustics.GungangAcoustics.ID,"dynamic/cryo_frost");
+    private static net.minecraft.client.renderer.texture.DynamicTexture frost;
+    private static int frostWidth,frostHeight;
+    private static void paint(int width,int height){
+        var image=new com.mojang.blaze3d.platform.NativeImage(Math.max(1,width),Math.max(1,height),true);
+        fill(image,0,0,width,height,0x3A9AD8FF);
         // Frost vignette: bands of fading white-blue from each edge.
         int depth=Math.max(24,Math.min(width,height)/5);
         for(int i=0;i<depth;i+=2){
             int alpha=(int)(150*Math.pow(1-i/(double)depth,2.2));if(alpha<=0)continue;int color=alpha<<24|0xDDF3FF;
-            g.fill(i,i,width-i,i+2,color);g.fill(i,height-i-2,width-i,height-i,color);
-            g.fill(i,i+2,i+2,height-i-2,color);g.fill(width-i-2,i+2,width-i,height-i-2,color);
+            fill(image,i,i,width-i,i+2,color);fill(image,i,height-i-2,width-i,height-i,color);
+            fill(image,i,i+2,i+2,height-i-2,color);fill(image,width-i-2,i+2,width-i,height-i-2,color);
         }
         // Ice crystals: branching strokes from the corners and edges, fixed for the screen size.
         long seed=width*92821L+height;
@@ -99,7 +110,7 @@ public final class CryoClient {
             int side=(int)((seed>>>60)&3);double t=((seed>>>20)&0xFFFF)/65535.0;
             double x=side==0?0:side==1?width:t*width,y=side==2?0:side==3?height:t*height;
             double angle=side==0?0:side==1?Math.PI:side==2?Math.PI/2:-Math.PI/2;angle+=(((seed>>>8)&0xFF)/255.0-.5)*1.2;
-            crystal(g,x,y,angle,depth*(.6+((seed>>>40)&0xFF)/255.0*.9),3,seed);
+            crystal(image,x,y,angle,depth*(.6+((seed>>>40)&0xFF)/255.0*.9),3,seed);
         }
         // Cracks across the glass.
         for(int k=0;k<4;k++){
@@ -108,26 +119,39 @@ public final class CryoClient {
             for(int b=0;b<5;b++){
                 double angle=b*Math.PI*2/5+((seed>>>(b*7))&0x3F)/64.0;double cx=x,cy=y;
                 for(int s=0;s<14;s++){
-                    double nx=cx+Math.cos(angle)*9,ny=cy+Math.sin(angle)*9;line(g,cx,cy,nx,ny,0x70FFFFFF);
+                    double nx=cx+Math.cos(angle)*9,ny=cy+Math.sin(angle)*9;line(image,cx,cy,nx,ny,0x70FFFFFF);
                     cx=nx;cy=ny;angle+=(((seed>>>((s+b)%50))&3)-1.5)*.18;
                 }
             }
         }
-        RenderSystem.disableBlend();
+        var texture=new net.minecraft.client.renderer.texture.DynamicTexture(image);
+        Minecraft.getInstance().getTextureManager().register(FROST,texture); // releases the previous size's texture
+        frost=texture;frostWidth=width;frostHeight=height;
     }
-    private static void crystal(GuiGraphics g,double x,double y,double angle,double length,int depth,long seed){
+    private static void crystal(com.mojang.blaze3d.platform.NativeImage image,double x,double y,double angle,double length,int depth,long seed){
         double ex=x+Math.cos(angle)*length,ey=y+Math.sin(angle)*length;
-        line(g,x,y,ex,ey,0x90F2FBFF);
+        line(image,x,y,ex,ey,0x90F2FBFF);
         if(depth<=0||length<8)return;
         for(int i=1;i<=3;i++){
             double f=i/4.0,bx=x+(ex-x)*f,by=y+(ey-y)*f,spread=.75+((seed>>>(i*5+depth))&7)/20.0;
-            crystal(g,bx,by,angle+spread,length*.38,depth-1,seed*31+i);
-            crystal(g,bx,by,angle-spread,length*.38,depth-1,seed*17+i);
+            crystal(image,bx,by,angle+spread,length*.38,depth-1,seed*31+i);
+            crystal(image,bx,by,angle-spread,length*.38,depth-1,seed*17+i);
         }
     }
-    private static void line(GuiGraphics g,double x0,double y0,double x1,double y1,int color){
+    private static void line(com.mojang.blaze3d.platform.NativeImage image,double x0,double y0,double x1,double y1,int color){
         int steps=(int)Math.max(1,Math.max(Math.abs(x1-x0),Math.abs(y1-y0)));
-        for(int i=0;i<=steps;i++){int x=(int)Math.round(x0+(x1-x0)*i/steps),y=(int)Math.round(y0+(y1-y0)*i/steps);g.fill(x,y,x+1,y+1,color);}
+        for(int i=0;i<=steps;i++)blend(image,(int)Math.round(x0+(x1-x0)*i/steps),(int)Math.round(y0+(y1-y0)*i/steps),color);
+    }
+    private static void fill(com.mojang.blaze3d.platform.NativeImage image,int x0,int y0,int x1,int y1,int color){
+        for(int y=Math.max(0,y0);y<Math.min(image.getHeight(),y1);y++)for(int x=Math.max(0,x0);x<Math.min(image.getWidth(),x1);x++)blend(image,x,y,color);
+    }
+    /** {@code color} (ARGB) drawn over the pixel, as a translucent GUI fill would be over what is below. */
+    private static void blend(com.mojang.blaze3d.platform.NativeImage image,int x,int y,int color){
+        if(x<0||y<0||x>=image.getWidth()||y>=image.getHeight())return;
+        int dst=image.getPixelRGBA(x,y); // ABGR
+        float sa=(color>>>24)/255f,da=(dst>>>24)/255f,oa=sa+da*(1-sa);if(oa<=0)return;
+        int r=Math.round(((color>>16&255)*sa+(dst&255)*da*(1-sa))/oa),gr=Math.round(((color>>8&255)*sa+(dst>>8&255)*da*(1-sa))/oa),b=Math.round(((color&255)*sa+(dst>>16&255)*da*(1-sa))/oa);
+        image.setPixelRGBA(x,y,Math.round(oa*255)<<24|b<<16|gr<<8|r);
     }
     private CryoClient(){}
 }

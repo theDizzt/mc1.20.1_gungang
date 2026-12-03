@@ -15,14 +15,17 @@ public final class EscortTracks extends SavedData {
     private final Set<BlockPos> markers=new HashSet<>();
     private static final Set<ServerLevel> DIRTY=Collections.newSetFromMap(new WeakHashMap<>());
     long revision;
+    /** Rails were taken down for a base defense match; set until they are rebuilt, so a restart mid-match restores them. */
+    private boolean railsHidden;
+    private static boolean hidingRails;
     private static long markerRevision;
     static long markerRevision(){return markerRevision;}
     public static EscortTracks get(ServerLevel level){return level.getDataStorage().computeIfAbsent(EscortTracks::load,EscortTracks::new,"gungang_escort_tracks");}
-    private static EscortTracks load(CompoundTag tag){var data=new EscortTracks();data.revision=tag.getLong("Revision");for(long p:tag.getLongArray("Markers"))data.markers.add(BlockPos.of(p));return data;}
-    @Override public CompoundTag save(CompoundTag tag){tag.putLong("Revision",revision);tag.putLongArray("Markers",markers.stream().mapToLong(BlockPos::asLong).toArray());return tag;}
+    private static EscortTracks load(CompoundTag tag){var data=new EscortTracks();data.revision=tag.getLong("Revision");data.railsHidden=tag.getBoolean("RailsHidden");for(long p:tag.getLongArray("Markers"))data.markers.add(BlockPos.of(p));return data;}
+    @Override public CompoundTag save(CompoundTag tag){tag.putLong("Revision",revision);tag.putBoolean("RailsHidden",railsHidden);tag.putLongArray("Markers",markers.stream().mapToLong(BlockPos::asLong).toArray());return tag;}
     public static void changed(ServerLevel level,BlockPos pos,boolean add){markerRevision++;var data=get(level);if(add)data.markers.add(pos.immutable());else data.markers.remove(pos);data.setDirty();DIRTY.add(level);}
     @SubscribeEvent public static void tick(net.minecraftforge.event.TickEvent.ServerTickEvent event){
-        if(event.phase!=net.minecraftforge.event.TickEvent.Phase.END)return;
+        if(event.phase!=net.minecraftforge.event.TickEvent.Phase.END||hidingRails)return;
         for(var level:List.copyOf(DIRTY)){
             DIRTY.remove(level);var active=MatchManager.escort();
             get(level).rebuild(level,active!=null&&active.cart.level()==level?active.route:null);
@@ -31,7 +34,7 @@ public final class EscortTracks extends SavedData {
     public void rebuild(ServerLevel level,EscortRoute selected){
         // Index scan results as well, so pre-existing structures are picked up on selection.
         if(selected!=null)markers.addAll(selected.markers);
-        revision++;setDirty();
+        revision++;railsHidden=false;setDirty();
         var oldRails=new ArrayList<EscortRail>();
         for(var e:level.getAllEntities())if(e instanceof EscortRail r)oldRails.add(r);
         oldRails.forEach(EscortRail::discard);
@@ -57,6 +60,22 @@ public final class EscortTracks extends SavedData {
             d+=step;
         }
     }
+    /** Base defense plays on maps that may carry escort tracks: take every rail down for the match. Unloaded ones drop on load by revision. */
+    public static void hideRails(net.minecraft.server.MinecraftServer server){
+        hidingRails=true;
+        for(var level:server.getAllLevels()){
+            var data=get(level);var rails=new ArrayList<EscortRail>();
+            for(var e:level.getAllEntities())if(e instanceof EscortRail r)rails.add(r);
+            if(rails.isEmpty()&&data.markers.isEmpty())continue;
+            data.revision++;data.railsHidden=true;data.setDirty();rails.forEach(EscortRail::discard);
+        }
+    }
+    /** Lay the rails hidden by {@link #hideRails} again (also after a restart that interrupted a base defense match). */
+    public static void showRails(net.minecraft.server.MinecraftServer server){
+        hidingRails=false;
+        for(var level:server.getAllLevels())if(get(level).railsHidden)DIRTY.add(level);
+    }
+    @SubscribeEvent public static void started(net.minecraftforge.event.server.ServerStartedEvent event){showRails(event.getServer());}
     private static final Map<ServerLevel,Map<BlockPos,Boolean>> MATCH_HIDDEN=new WeakHashMap<>();
     /** Every mode hides the escort editor markers while a match runs; {@link #showMarkers} puts the previous flags back. */
     public static void hideMarkers(net.minecraft.server.MinecraftServer server){

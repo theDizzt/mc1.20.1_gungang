@@ -14,12 +14,15 @@ public final class BaseDefenseSupplies {
     public record Product(String id,String name,int price,int maximum,int seconds){}
     public static final List<Product> PRODUCTS=List.of(
         new Product("60","방탄복",420,1,0),new Product("61","건설 블록",15,64,0),
-        new Product("75","지휘 깃발",1080,1,75),new Product("78","제세동기",720,3,30),
+        new Product("75","지휘 깃발",1080,1,75),new Product("78","제세동기",840,3,30),
         new Product("79","화살 분열 수류탄",120,8,5),new Product("81","화염병",60,16,5),
         new Product("84","수류탄",60,16,5),new Product("86","지뢰",80,8,5),
         new Product("90","터렛",840,1,120),new Product("91","회복약",60,5,20),
         new Product("92","생명 유지 장치",720,1,120),new Product("93","제트팩",720,1,20),
-        new Product("94","방벽",40,8,20),new Product("95","아드레날린",60,5,20));
+        new Product("94","방벽",40,8,20),new Product("95","아드레날린",60,5,20),
+        new Product("74","헤르메스의 신발",720,1,0));
+    /** Bought once and kept: uses are not counted down and the item keeps its own charges and recharge time. */
+    private static final Set<String> PERMANENT=Set.of("74");
     public static Product product(String id){var base=PRODUCTS.stream().filter(x->x.id().equals(id)).findFirst().orElse(null);var match=MatchManager.baseDefense();if(base==null||match==null)return base;var override=match.config.supplies.get(id);return override==null?base:new Product(base.id(),base.name(),override.price,override.maximum,override.seconds);}
     private static final class Stock {
         final Map<String,Integer> count=new HashMap<>();
@@ -129,8 +132,8 @@ public final class BaseDefenseSupplies {
     public void configure(Player p,ItemStack stack,String id){
         var product=product(id);if(product==null)return;
         var s=stock(p.getUUID());var tag=stack.getOrCreateTag();
-        tag.putBoolean("GunGangDefenseSupply",true);tag.putInt("GunGangCooldownTicks",product.seconds()*20);
-        tag.putLong("GunGangCooldownEnd",s.cooldown.getOrDefault(id,0L));
+        tag.putBoolean("GunGangDefenseSupply",true);
+        if(!PERMANENT.contains(id)){tag.putInt("GunGangCooldownTicks",product.seconds()*20);tag.putLong("GunGangCooldownEnd",s.cooldown.getOrDefault(id,0L));}
         tag.putInt("GunGangDefenseStock",count(p.getUUID(),id));tag.putInt("GunGangDefenseFuel",s.fuel);
         stack.setCount(1);
     }
@@ -144,7 +147,7 @@ public final class BaseDefenseSupplies {
     public static void consumed(Player p,ItemStack stack,long end){
         var supplies=of(p);if(supplies==null||!stack.hasTag()||!stack.getTag().getBoolean("GunGangDefenseSupply"))return;
         var s=supplies.stock(p.getUUID());String id=stack.getTag().getString("GunGangSecondaryId");
-        if(product(id)==null)return;
+        if(product(id)==null||PERMANENT.contains(id))return;
         s.cooldown.put(id,end);
         if(id.equals("93"))s.fuel=Math.max(0,s.fuel-1);
         else s.count.put(id,Math.max(0,supplies.count(p.getUUID(),id)-1));

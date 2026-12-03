@@ -124,6 +124,27 @@ public final class BombWorldHud {
         return state.defense().missions().stream().anyMatch(m->m.id().equals("safe")&&!m.done()&&!m.failed()&&m.location()!=null&&block.getBlockPos().equals(net.minecraft.core.BlockPos.containing(m.location().vector())));
     }
     private static boolean holding;
+    /** 기지방어 slot machine under the crosshair: E spins it like a right-click. */
+    private static boolean defenseSlots(){
+        var mc=Minecraft.getInstance();
+        if(!"BASE_DEFENSE".equals(MatchHud.gateRule())||mc.player==null||mc.player.isSpectator()||!mc.player.isAlive()||mc.level==null)return false;
+        var hit=mc.player.pick(4.5,1,false);
+        return hit instanceof net.minecraft.world.phys.BlockHitResult block&&hit.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK&&mc.level.getBlockState(block.getBlockPos()).is(dev.gungang.acoustics.server.PartyBlocks.SLOT_MACHINE.get());
+    }
+    /** 기지방어: E is (or is about to be) an interaction here, so the loadout key must not also open the shop. */
+    static boolean claimsShopKey(){
+        if(holding)return true;
+        if(!"BASE_DEFENSE".equals(MatchHud.gateRule()))return false;
+        if(defensePack()||defenseCargo()||defenseSafe()||defenseSlots())return true;
+        // Any other block that reacts to use (doors, buttons, chests, stations...) within reach.
+        var mc=Minecraft.getInstance();if(mc.player==null||mc.level==null)return false;
+        var hit=mc.player.pick(4.5,1,false);
+        if(!(hit instanceof net.minecraft.world.phys.BlockHitResult block)||hit.getType()!=net.minecraft.world.phys.HitResult.Type.BLOCK)return false;
+        var state=mc.level.getBlockState(block.getBlockPos());var b=state.getBlock();
+        return mc.level.getBlockEntity(block.getBlockPos())!=null||b instanceof net.minecraft.world.level.block.DoorBlock||b instanceof net.minecraft.world.level.block.TrapDoorBlock
+                ||b instanceof net.minecraft.world.level.block.FenceGateBlock||b instanceof net.minecraft.world.level.block.ButtonBlock||b instanceof net.minecraft.world.level.block.LeverBlock
+                ||b instanceof StationBlock||state.getMenuProvider(mc.level,block.getBlockPos())!=null;
+    }
     /**
      * The bomb key (E by default, shared with the inventory) plants or defuses only where it applies; elsewhere E still opens the inventory or loadout.
      * Called from KeyboardHandler before vanilla; the server times the hold between "down" and "up".
@@ -133,7 +154,7 @@ public final class BombWorldHud {
         if(!KEY.isActiveAndMatches(com.mojang.blaze3d.platform.InputConstants.getKey(key,scan)))return false;
         if(action==org.lwjgl.glfw.GLFW.GLFW_RELEASE){if(!holding)return false;release();return true;}
         if(holding)return true;
-        if(action!=org.lwjgl.glfw.GLFW.GLFW_PRESS||mc.screen!=null||(plantCheck()==null&&!defusable()&&!defensePack()&&!defenseCargo()&&!defenseSafe()))return false;
+        if(action!=org.lwjgl.glfw.GLFW.GLFW_PRESS||mc.screen!=null||(plantCheck()==null&&!defusable()&&!defensePack()&&!defenseCargo()&&!defenseSafe()&&!defenseSlots()))return false;
         holding=true;LobbyClient.action("bomb","down","");return true;
     }
     private static void release(){holding=false;LobbyClient.action("bomb","up","");}

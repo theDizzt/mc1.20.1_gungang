@@ -7,10 +7,10 @@ import net.minecraft.world.level.Level;
 
 /**
  * Primary 41 silver moon staff ({@link MoonStaff}). No ammunition: the stack's tag carries what the holder's HUD shows,
- * the beam target's entity id (its health is the ammo count) and when the beam and the cure are ready again.
+ * the beam target's entity id (its health is the ammo count), the targeting mode and when the cure is ready again.
  */
 public final class MoonStaffItem extends Item {
-    public static final String TARGET="StaffTarget",BEAM_READY="StaffBeamReady",CURE_READY="StaffCureReady",CURE_TOTAL="StaffCureTotal";
+    public static final String TARGET="StaffTarget",MODE="StaffMode",CURE_READY="StaffCureReady",CURE_TOTAL="StaffCureTotal";
 
     public MoonStaffItem(){super(new Properties().stacksTo(1));}
     public static boolean is(ItemStack stack){return stack!=null&&stack.getItem() instanceof MoonStaffItem;}
@@ -21,7 +21,8 @@ public final class MoonStaffItem extends Item {
 
     /** Entity id of the player in the beam, or -1. */
     public static int target(ItemStack stack){return stack.hasTag()&&stack.getTag().contains(TARGET)?stack.getTag().getInt(TARGET):-1;}
-    public static long beamReady(ItemStack stack){return stack.hasTag()?stack.getTag().getLong(BEAM_READY):0;}
+    /** Targeting (조정관): false 근접 (the nearest ally on screen), true 위급 (the ally on screen with the least health). */
+    public static boolean critical(ItemStack stack){return stack.hasTag()&&stack.getTag().getInt(MODE)==1;}
     public static long cureReady(ItemStack stack){return stack.hasTag()?stack.getTag().getLong(CURE_READY):0;}
     public static int cureTotal(ItemStack stack){return stack.hasTag()?stack.getTag().getInt(CURE_TOTAL):0;}
 }

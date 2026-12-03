@@ -3,7 +3,7 @@ package dev.gungang.acoustics.server;
 import java.util.*;
 
 public record PlayerRecord(String id,String name,long experience,long matches,long kills,long deaths,double damage,long playSeconds,long wins,
-                           List<Preset> presets,int defaultPreset,String nickname,List<EffectColor> effectColors,List<Integer> savedColors,String tag) {
+                           List<Preset> presets,int defaultPreset,String nickname,List<EffectColor> effectColors,List<Integer> savedColors,String tag,double heal) {
     public static final int PRESETS=5;
     /** Most colours a player can keep in their own palette. */
     public static final int SAVED_COLORS=16;
@@ -41,6 +41,8 @@ public record PlayerRecord(String id,String name,long experience,long matches,lo
         if(effectColors.size()>64||effectColors.stream().map(EffectColor::key).distinct().count()!=effectColors.size())throw new IllegalArgumentException("Invalid effect colours");
         if(!nickname.isEmpty())nickname=validateNickname(nickname);
         java.util.UUID.fromString(id);
+        // Records written before healing was counted have none.
+        if(!Double.isFinite(heal)||heal<0)throw new IllegalArgumentException("Invalid player record");
         if(name==null||name.isBlank()||name.length()>64||experience<0||matches<0||kills<0||deaths<0||playSeconds<0||wins<0||!Double.isFinite(damage)||damage<0)
             throw new IllegalArgumentException("Invalid player record");
         // Records written before presets existed have neither field.
@@ -65,24 +67,27 @@ public record PlayerRecord(String id,String name,long experience,long matches,lo
     public PlayerRecord(String id,String name,long experience,long matches,long kills,long deaths,double damage,long playSeconds,long wins,List<Preset> presets,int defaultPreset,String nickname,List<EffectColor> effectColors,List<Integer> savedColors) {
         this(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,presets,defaultPreset,nickname,effectColors,savedColors,"");
     }
+    public PlayerRecord(String id,String name,long experience,long matches,long kills,long deaths,double damage,long playSeconds,long wins,List<Preset> presets,int defaultPreset,String nickname,List<EffectColor> effectColors,List<Integer> savedColors,String tag) {
+        this(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,presets,defaultPreset,nickname,effectColors,savedColors,tag,0);
+    }
     /** The record with its 4-digit tag ("0427", no '#'). */
-    public PlayerRecord withTag(String value) {return new PlayerRecord(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,presets,defaultPreset,nickname,effectColors,savedColors,value);}
+    public PlayerRecord withTag(String value) {return new PlayerRecord(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,presets,defaultPreset,nickname,effectColors,savedColors,value,heal);}
     /** Adds a colour to the saved palette (moved to the end when already there; the oldest drops past the limit). */
     public PlayerRecord withSavedColor(int rgb) {
         if(rgb<0||rgb>0xFFFFFF)throw new IllegalArgumentException("Invalid colour");
         var next=new ArrayList<>(savedColors);next.remove(Integer.valueOf(rgb));next.add(rgb);
         while(next.size()>SAVED_COLORS)next.remove(0);
-        return new PlayerRecord(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,presets,defaultPreset,nickname,effectColors,next,tag);
+        return new PlayerRecord(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,presets,defaultPreset,nickname,effectColors,next,tag,heal);
     }
     public PlayerRecord withoutSavedColor(int rgb) {
         var next=new ArrayList<>(savedColors);next.remove(Integer.valueOf(rgb));
-        return new PlayerRecord(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,presets,defaultPreset,nickname,effectColors,next,tag);
+        return new PlayerRecord(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,presets,defaultPreset,nickname,effectColors,next,tag,heal);
     }
     public EffectColor effectColor(String key) {return effectColors.stream().filter(c->c.key().equals(key)).findFirst().orElse(null);}
     /** Sets one effect's colours, or with {@code color} null returns it to the default. */
     public PlayerRecord withEffectColor(String key,EffectColor color) {
         var next=new ArrayList<>(effectColors);next.removeIf(c->c.key().equals(key));if(color!=null)next.add(color);
-        return new PlayerRecord(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,presets,defaultPreset,nickname,next,savedColors,tag);
+        return new PlayerRecord(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,presets,defaultPreset,nickname,next,savedColors,tag,heal);
     }
     public static String validateNickname(String value) {
         String n=java.text.Normalizer.normalize(value.strip(),java.text.Normalizer.Form.NFC);
@@ -90,29 +95,29 @@ public record PlayerRecord(String id,String name,long experience,long matches,lo
             throw new IllegalArgumentException("닉네임은 한글·영문 등 1~8글자로 입력해 주세요.");
         return n;
     }
-    public PlayerRecord withNickname(String value) {return new PlayerRecord(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,presets,defaultPreset,validateNickname(value),effectColors,savedColors,tag);}
+    public PlayerRecord withNickname(String value) {return new PlayerRecord(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,presets,defaultPreset,validateNickname(value),effectColors,savedColors,tag,heal);}
     public String displayName() {return nickname.isEmpty()?name:nickname;}
     public static PlayerRecord empty(String id,String name) { return new PlayerRecord(id,name,0,0,0,0,0,0,0); }
-    public PlayerRecord named(String name) {return new PlayerRecord(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,presets,defaultPreset,nickname,effectColors,savedColors,tag);}
+    public PlayerRecord named(String name) {return new PlayerRecord(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,presets,defaultPreset,nickname,effectColors,savedColors,tag,heal);}
     public PlayerRecord match(MatchSnapshot.Row row,int xp,boolean won) {
         return new PlayerRecord(id,name,Math.addExact(experience,xp),Math.addExact(matches,1),Math.addExact(kills,row.kills()),
-                Math.addExact(deaths,row.deaths()),damage+row.damage(),Math.addExact(playSeconds,row.playSeconds()),Math.addExact(wins,won?1:0),presets,defaultPreset,nickname,effectColors,savedColors,tag);
+                Math.addExact(deaths,row.deaths()),damage+row.damage(),Math.addExact(playSeconds,row.playSeconds()),Math.addExact(wins,won?1:0),presets,defaultPreset,nickname,effectColors,savedColors,tag,heal+row.heal());
     }
     public PlayerRecord set(String field,String value) {
         return new PlayerRecord(id,name,field.equals("xp")?Long.parseLong(value):experience,field.equals("matches")?Long.parseLong(value):matches,
                 field.equals("kills")?Long.parseLong(value):kills,field.equals("deaths")?Long.parseLong(value):deaths,
                 field.equals("damage")?Double.parseDouble(value):damage,field.equals("playSeconds")?Long.parseLong(value):playSeconds,
-                field.equals("wins")?Long.parseLong(value):wins,presets,defaultPreset,nickname,effectColors,savedColors,tag);
+                field.equals("wins")?Long.parseLong(value):wins,presets,defaultPreset,nickname,effectColors,savedColors,tag,field.equals("heal")?Double.parseDouble(value):heal);
     }
     public Preset preset(int slot) {return presets.stream().filter(p->p.slot()==slot).findFirst().orElse(null);}
     public Preset defaultLoadout() {return defaultPreset==0?null:preset(defaultPreset);}
     public PlayerRecord withPreset(Preset preset) {
         var next=new ArrayList<>(presets);next.removeIf(p->p.slot()==preset.slot());next.add(preset);
-        return new PlayerRecord(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,next,defaultPreset,nickname,effectColors,savedColors,tag);
+        return new PlayerRecord(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,next,defaultPreset,nickname,effectColors,savedColors,tag,heal);
     }
     public PlayerRecord withoutPreset(int slot) {
         var next=new ArrayList<>(presets);next.removeIf(p->p.slot()==slot);
-        return new PlayerRecord(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,next,defaultPreset==slot?0:defaultPreset,nickname,effectColors,savedColors,tag);
+        return new PlayerRecord(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,next,defaultPreset==slot?0:defaultPreset,nickname,effectColors,savedColors,tag,heal);
     }
-    public PlayerRecord withDefault(int slot) {return new PlayerRecord(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,presets,slot,nickname,effectColors,savedColors,tag);}
+    public PlayerRecord withDefault(int slot) {return new PlayerRecord(id,name,experience,matches,kills,deaths,damage,playSeconds,wins,presets,slot,nickname,effectColors,savedColors,tag,heal);}
 }

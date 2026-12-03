@@ -256,16 +256,21 @@ public final class GadgetManager {
     public static void changingSecondary(ServerPlayer p,Loadouts.Weapon weapon) {
         for(int i=0;i<p.getInventory().getContainerSize();i++) {
             var stack=p.getInventory().getItem(i);
-            if(SecondaryRuntime.secondary(stack)&&!weapon.id().equals(stack.getTag().getString("GunGangSecondaryId"))) {clearDeployables(p);return;}
+            if(SecondaryRuntime.secondary(stack)&&!weapon.id().equals(stack.getTag().getString("GunGangSecondaryId"))) {secondarySwitched(p);return;}
         }
     }
+    /**
+     * Another secondary replaces the current one: what it placed (turrets, mines, barriers, flags, traps) stays out;
+     * only a placement still being previewed is dropped. Death and the end of the game still clear everything.
+     */
+    public static void secondarySwitched(ServerPlayer p){cancel(p);}
     @SubscribeEvent public static void tick(TickEvent.PlayerTickEvent event) {
         if(event.phase!=TickEvent.Phase.END||!(event.player instanceof ServerPlayer p))return;
         var preview=PREVIEW.get(p.getUUID());if(preview!=null&&!validPreview(p,preview))cancel(p);
         if(!p.isAlive()||p.isSpectator()) {if(HEALING.remove(p.getUUID())!=null)HealCue.interrupted(p);if(PREVIEW.containsKey(p.getUUID()))cancel(p);}
         if(preview!=null&&preview.kind().equals("command_flag")&&validPreview(p,preview)&&p.tickCount%20==0)GungangNetwork.send(p,new GungangNetwork.Gadget("command_flag",p));
         var heals=HEALING.get(p.getUUID());
-        if(heals!=null) {var next=new ArrayList<Healing>();for(var h:heals) {HealCue.potion(p,h.elapsed(),h.remaining());p.heal(h.perTick());if(h.remaining()>1)next.add(new Healing(h.remaining()-1,h.perTick(),h.elapsed()+1));}if(next.isEmpty())HEALING.remove(p.getUUID());else HEALING.put(p.getUUID(),next);}
+        if(heals!=null) {var next=new ArrayList<Healing>();for(var h:heals) {HealCue.potion(p,h.elapsed(),h.remaining());float before=p.getHealth();p.heal(h.perTick());MatchManager.heal(p.getUUID(),p,p.getHealth()-before,false);if(h.remaining()>1)next.add(new Healing(h.remaining()-1,h.perTick(),h.elapsed()+1));}if(next.isEmpty())HEALING.remove(p.getUUID());else HEALING.put(p.getUUID(),next);}
         var boost=BOOST.get(p.getUUID());
         if(boost!=null&&p.isAlive()&&!p.isSpectator())GadgetAura.stim(p,p.level().getGameTime());
         if(boost!=null&&(p.level().getGameTime()>=boost.end()||!p.isAlive()||p.isSpectator())) {BOOST.remove(p.getUUID());p.getAttribute(Attributes.MOVEMENT_SPEED).removeModifier(SPEED);p.getAttribute(Attributes.ATTACK_SPEED).removeModifier(ATTACK);}

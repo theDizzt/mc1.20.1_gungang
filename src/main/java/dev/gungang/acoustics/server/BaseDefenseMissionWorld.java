@@ -84,28 +84,76 @@ public final class BaseDefenseMissionWorld {
     }
     private void reveal(){
         revealed=true;
-        int first=level.random.nextInt(10000),second;do{second=level.random.nextInt(10000);}while(first==second);
-        password=String.format(Locale.ROOT,"%04d",first);
-        var codes=new ArrayList<String>();for(int i=0;i<4;i++){codes.add(password);codes.add(String.format(Locale.ROOT,"%04d",second));}Collections.shuffle(codes,new Random(level.random.nextLong()));
+        // One real code and three decoys, each written twice.
+        int first=level.random.nextInt(10000);password=String.format(Locale.ROOT,"%04d",first);
+        var used=new HashSet<Integer>(List.of(first));var codes=new ArrayList<String>();codes.add(password);codes.add(password);
+        while(used.size()<4){int fake=level.random.nextInt(10000);if(used.add(fake)){String text=String.format(Locale.ROOT,"%04d",fake);codes.add(text);codes.add(text);}}
+        Collections.shuffle(codes,new Random(level.random.nextLong()));
         var area=match.missionMap().previewArea();
         var anchors=new ArrayList<Vec3>();anchors.add(spawn(match.missionMap().alphaSpawn()));anchors.add(spawn(match.missionMap().bravoSpawn()));for(var e:plan.entrances())anchors.add(e.spawn().vector());for(var p:plan.sites())anchors.add(p.vector());
         int minX=area!=null?area.minX():(int)anchors.stream().mapToDouble(p->p.x).min().orElse(0)-8,maxX=area!=null?area.maxX():(int)anchors.stream().mapToDouble(p->p.x).max().orElse(0)+8;
         int minZ=area!=null?area.minZ():(int)anchors.stream().mapToDouble(p->p.z).min().orElse(0)-8,maxZ=area!=null?area.maxZ():(int)anchors.stream().mapToDouble(p->p.z).max().orElse(0)+8;
         int minY=area!=null?area.minY():(int)anchors.stream().mapToDouble(p->p.y).min().orElse(0)-8,maxY=area!=null?area.maxY():(int)anchors.stream().mapToDouble(p->p.y).max().orElse(0)+6;
+        // Only floors players can walk to from their spawns or the tower: the box alone reaches past walls and onto roofs.
+        var starts=new ArrayList<Vec3>();starts.add(spawn(match.missionMap().alphaSpawn()));starts.add(spawn(match.missionMap().bravoSpawn()));for(var p:plan.sites())starts.add(p.vector());
+        var bounds=new net.minecraft.world.level.levelgen.structure.BoundingBox(minX,minY,minZ,maxX,maxY,maxZ);
+        var candidates=new ArrayList<BlockPos>();
+        for(var at:reachable(starts,bounds)){
+            if(!clueFloor(at))continue;var pos=Vec3.atBottomCenterOf(at);
+            if(plan.sites().stream().anyMatch(p->{var v=p.vector().subtract(pos);return v.x*v.x+v.z*v.z<=144;}))continue;
+            candidates.add(at);
+        }
+        Collections.shuffle(candidates,new Random(level.random.nextLong()));
         var points=new ArrayList<BlockPos>();
-        for(int tries=0;tries<1200&&points.size()<8;tries++){
-            int x=minX+level.random.nextInt(maxX-minX+1),z=minZ+level.random.nextInt(maxZ-minZ+1);
-            var at=floor(x,z,minY,maxY);if(at==null)continue;var pos=Vec3.atBottomCenterOf(at);
-            if(plan.sites().stream().anyMatch(p->{var v=p.vector().subtract(pos);return v.x*v.x+v.z*v.z<=144;})||points.stream().anyMatch(p->p.distSqr(at)<9))continue;
-            points.add(at);
+        for(int spacing:new int[]{64,25,9}){
+            for(var at:candidates){if(points.size()>=8)break;if(points.stream().noneMatch(p->p.distSqr(at)<spacing))points.add(at);}
+            if(points.size()>=8)break;
         }
         if(points.size()<8){missions.fail("safe","송신탑 밖 암호를 새길 바닥 8곳이 부족합니다.");return;}
         for(int i=0;i<8;i++)label(Vec3.atBottomCenterOf(points.get(i)).add(0,.025,0),codes.get(i),true);
-        match.announceMission("금고 암호가 바닥 8곳에 새겨졌습니다. 진짜 4개 · 가짜 4개!");
+        match.announceMission("금고 암호가 바닥 8곳에 새겨졌습니다. 진짜 1개 · 가짜 3개, 각각 2곳씩!");
+    }
+    /** Walk the floor from {@code starts}: steps of one block up, drops of up to four, doors and gates passable. */
+    private List<BlockPos> reachable(List<Vec3> starts,net.minecraft.world.level.levelgen.structure.BoundingBox bounds){
+        var seen=new HashSet<BlockPos>();var queue=new ArrayDeque<BlockPos>();var found=new ArrayList<BlockPos>();
+        for(var start:starts){
+            var at=BlockPos.containing(start);
+            for(int dy=2;dy>=-3;dy--){var p=at.above(dy);if(walkable(p,bounds)){if(seen.add(p))queue.add(p);break;}}
+        }
+        while(!queue.isEmpty()&&seen.size()<120000){
+            var p=queue.remove();found.add(p);
+            for(var direction:Direction.Plane.HORIZONTAL){
+                var n=p.relative(direction);BlockPos next=null;
+                if(walkable(n,bounds))next=n;
+                else if(walkable(n.above(),bounds)&&open(p.above(2)))next=n.above();
+                else if(open(n)&&open(n.above()))for(int k=1;k<=4;k++){var m=n.below(k);if(walkable(m,bounds)){next=m;break;}if(!open(m))break;}
+                if(next!=null&&seen.add(next))queue.add(next);
+            }
+        }
+        return found;
+    }
+    /** Nothing to bump into: air, plants, or a door / gate / trapdoor a player can open. */
+    private boolean open(BlockPos p){
+        var state=level.getBlockState(p);
+        return state.getCollisionShape(level,p).isEmpty()||state.getBlock() instanceof DoorBlock||state.getBlock() instanceof FenceGateBlock||state.getBlock() instanceof TrapDoorBlock;
+    }
+    /** Feet can stand at {@code p}: room for a player, on a low slab / carpet here or on a block below no taller than one (no fence or wall tops). */
+    private boolean walkable(BlockPos p,net.minecraft.world.level.levelgen.structure.BoundingBox bounds){
+        if(!bounds.isInside(p)||!level.getWorldBorder().isWithinBounds(p)||!open(p.above())||level.getFluidState(p).is(net.minecraft.tags.FluidTags.LAVA))return false;
+        var here=level.getBlockState(p).getCollisionShape(level,p);
+        if(!here.isEmpty()&&!open(p))return here.max(Direction.Axis.Y)<=.5;
+        var below=p.below();var support=level.getBlockState(below);var shape=support.getCollisionShape(level,below);
+        return !shape.isEmpty()&&shape.max(Direction.Axis.Y)<=1&&!support.is(Blocks.BARRIER);
+    }
+    /** A clue reads cleanly here: open air on a solid, dry, non-leaf top face. */
+    private boolean clueFloor(BlockPos at){
+        var below=at.below();
+        return level.isEmptyBlock(at)&&level.isEmptyBlock(at.above())&&level.getFluidState(below).isEmpty()
+                &&level.getBlockState(below).isFaceSturdy(level,below,Direction.UP)&&!level.getBlockState(below).is(net.minecraft.tags.BlockTags.LEAVES);
     }
     public String description(String id){int seconds=match.config.missions.sideLimitSeconds;return switch(id){
         case "delivery"->"알파 기지 수하물 → 브라보 기지 · 폭탄 해체 키로 들기/내려놓기 · 운반 중 무기 불가, 이동 -10% · "+seconds+"초 제한";
-        case "safe"->"시작 "+match.config.missions.safeRevealSeconds+"초 후 송신탑 반경 12블록 밖 바닥 암호 8개 (진짜 4/가짜 4) · 송신탑 금고 조준 후 폭탄 해체 키 · 키패드 입력 · "+seconds+"초 제한";
+        case "safe"->"시작 "+match.config.missions.safeRevealSeconds+"초 후 송신탑 반경 12블록 밖 바닥 암호 8개 (진짜 1종 · 가짜 3종, 각 2곳) · 송신탑 금고 조준 후 폭탄 해체 키 · 키패드 입력 · "+seconds+"초 제한";
         default->"송신탑 영역의 슬롯머신 우클릭 · 같은 그림 3개 (777 외에도 성공) · "+seconds+"초 제한";
     };}
     public void tick(int ticks){
@@ -133,6 +181,7 @@ public final class BaseDefenseMissionWorld {
             }
             return true;
         }
+        if(slots!=null&&hit instanceof net.minecraft.world.phys.BlockHitResult block&&hit.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK&&slots.equals(block.getBlockPos())){interact(player,slots);return true;}
         if(!missions.pending("delivery")||cargo==null)return false;
         if(carrier==player){lastCargo=player.position();drop();return true;}
         if(carrier!=null||player.distanceToSqr(cargo)>16||!player.hasLineOfSight(cargo))return false;

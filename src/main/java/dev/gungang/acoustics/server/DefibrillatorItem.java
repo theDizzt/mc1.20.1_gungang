@@ -25,8 +25,12 @@ public final class DefibrillatorItem extends Item {
         if(level.isClientSide||!(entity instanceof Player player)||!player.isAlive()||player.isSpectator()||SafeZones.contains(player)||LobbyManager.respawning(player.getUUID()))return;
         if(!SecondaryRuntime.ready(player,stack))return;
         var target=Defibrillator.release(player);
-        if(target==null){player.displayClientMessage(Component.literal("제세동기: 32블록 안에 조준한 아군이 없습니다."),true);return;}
-        Defibrillator.grant(player,target);
+        if(Defibrillator.corpseMode(player)){
+            if(!(target instanceof DefenseCorpse corpse)||!Defibrillator.revive(player,corpse)){player.displayClientMessage(Component.literal("제세동기: 32블록 안에 조준한 쓰러진 아군이 없습니다."),true);return;}
+        }else{
+            if(target==null){player.displayClientMessage(Component.literal("제세동기: 32블록 안에 조준한 아군이 없습니다."),true);return;}
+            Defibrillator.grant(player,target);
+        }
         // Inside a secondary use scope this starts the configured secondary cooldown instead of a vanilla one.
         player.getCooldowns().addCooldown(this,COOLDOWN_TICKS);
     }

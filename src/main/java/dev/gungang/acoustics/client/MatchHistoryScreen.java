@@ -34,9 +34,11 @@ public final class MatchHistoryScreen extends ArenaScreen {
     }
     /** A list or detail packet; ignored unless this screen is still open. */
     public static void receive(String json){
-        if(!(Minecraft.getInstance().screen instanceof MatchHistoryScreen screen))return;
         var view=new com.google.gson.Gson().fromJson(json,MatchHistory.View.class);
-        if(view==null||!Objects.equals(view.target(),screen.target))return;
+        if(view==null)return;
+        if(view.weapons()!=null){WeaponStatsScreen.receive(view.weapons());return;}
+        if(!(Minecraft.getInstance().screen instanceof MatchHistoryScreen screen))return;
+        if(!Objects.equals(view.target(),screen.target))return;
         if(view.match()!=null){screen.details.put(view.match().number(),view.match());return;}
         if(view.matches()==null)return;
         screen.matches=new ArrayList<>(view.matches());
@@ -60,6 +62,7 @@ public final class MatchHistoryScreen extends ArenaScreen {
         listWidth=Math.max(170,Math.min(250,panelWidth*2/5));
         tabButton("전체 경기",left,58,72,16,!mineOnly,()->{mineOnly=false;listScroll=0;rebuildWidgets();});
         tabButton(targetName+" 참여",left+76,58,Math.max(72,font.width(text(targetName+" 참여"))+18),16,mineOnly,()->{mineOnly=true;listScroll=0;rebuildWidgets();});
+        button("맵별 무기 통계",left+panelWidth-110,56,110,18,true,ACCENT,()->WeaponStatsScreen.open(this,target));
         closeButton(left+panelWidth-80,height-48,80,22);
         button("← 전적",left+panelWidth-80-6-80,height-48,80,22,true,MUTED,()->minecraft.setScreen(parent));
     }
@@ -216,8 +219,9 @@ public final class MatchHistoryScreen extends ArenaScreen {
         g.fill(x,y,x+w,y+1,color);
         g.fillGradient(x,y+1,x+w,y+13,blend(PANEL,color,.18f),PANEL);
         g.drawString(font,text(team+(team.equals(winner)?"  · 승리":"")),x+4,y+3,color,false);
-        int damageX=x+w-4,kdaX=damageX-Math.max(46,w/5);
-        var dh=text("피해량");var kh=text("K / D / A");
+        int healX=x+w-4,damageX=healX-Math.max(40,w/7),kdaX=damageX-Math.max(46,w/5);
+        var hh=text("힐량");var dh=text("피해량");var kh=text("K / D / A");
+        g.drawString(font,hh,healX-font.width(hh),y+16,TacticalStyle.DIM,false);
         g.drawString(font,dh,damageX-font.width(dh),y+16,TacticalStyle.DIM,false);
         g.drawString(font,kh,kdaX-font.width(kh),y+16,TacticalStyle.DIM,false);
         int row=y+27,rank=0;
@@ -229,6 +233,8 @@ public final class MatchHistoryScreen extends ArenaScreen {
             var damage=text(String.format(Locale.ROOT,"%,.1f",p.damage()));
             var kda=text(p.kills()+" / "+p.deaths()+" / "+p.assists());
             g.drawString(font,damage,damageX-font.width(damage),row+1,MUTED,false);
+            var heal=text(String.format(Locale.ROOT,"%,.1f",p.heal()));
+            g.drawString(font,heal,healX-font.width(heal),row+1,p.heal()>0?0xFF7BE08A:MUTED,false);
             g.drawString(font,kda,kdaX-font.width(kda),row+1,INK,false);
             var name=text((ranked?rank+"위  ":"")+p.name()).copy().append(dev.gungang.acoustics.server.PlayerTag.component(p.tag()));
             if(ranked&&p.score()>0)name.append(text("  ("+p.score()+")"));

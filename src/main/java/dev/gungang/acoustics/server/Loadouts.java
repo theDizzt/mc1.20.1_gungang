@@ -164,8 +164,9 @@ public record Loadouts(List<Weapon> primary, List<Weapon> secondary, Weapon slot
         LoadoutRetirements.migrate(directory);
         ToeWeapon.ensureLoadout(directory.resolve("weapons"));
         DarkMoonLoadout.ensure(directory.resolve("weapons"));
-        // After the retirements: the 38 magic book used to hold 37.
+        // After the retirements (the magic book that held 37 and then 38 is archived): 37 glue gun, 38 vampire knives.
         DefaultWeapons.ensure(directory.resolve("weapons"),"37","37_glue-gun.json");
+        DefaultWeapons.ensure(directory.resolve("weapons"),"38","38_vampire-knives.json");
         DefaultWeapons.ensure(directory.resolve("weapons"),"41","41_moon-staff.json");
         DefaultWeapons.ensure(directory.resolve("weapons"),"42","42_z150-cryogenic-beam.json");
         Loadouts result = new Loadouts(readCategory(directory.resolve("weapons")), readCategory(directory.resolve("sub_weapons")),

@@ -36,10 +36,15 @@ public final class AuxBar {
     /** One bar; {@code value} may be empty (caption only), {@code caption} the small Korean text after it. */
     public static void draw(GuiGraphics g, int center, int y, int width, int height, Kind kind, float current, float maximum,
                             String value, String caption, float partial) {
+        draw(g, center, y, width, height, kind, barColor(kind, fraction(current, maximum)), current, maximum, value, caption, partial);
+    }
+    /** One bar with {@code kind}'s icon and text but its own fill {@code color} (ARGB), used for the icon too. */
+    public static void draw(GuiGraphics g, int center, int y, int width, int height, Kind kind, int color, float current, float maximum,
+                            String value, String caption, float partial) {
         float fraction = fraction(current, maximum);
         int x = center - width / 2;
-        frame(g, x, y, width, height, kind, fraction);
-        int fill = barColor(kind, fraction);
+        frame(g, x, y, width, height, kind, color);
+        int fill = color;
         HudHealthBars.fill(g, x + 1, y + 1, width - 2, height - 2, fraction, fill);
         HudHealthBars.stripes(g, x + 1, y + 1, width - 2, height - 2, fraction, time(partial));
         ShooterHud.finish(g, x + 1, y + 1, width - 2, height - 2, fraction);
@@ -51,8 +56,8 @@ public final class AuxBar {
         max = Math.max(1, max);
         int x = center - width / 2, gap = 2, inner = width - 2, cell = (inner - gap * (max - 1)) / max;
         float fraction = fraction(ready + (ready < max ? next : 0), max);
-        frame(g, x, y, width, height, kind, fraction);
         int color = barColor(kind, fraction);
+        frame(g, x, y, width, height, kind, color);
         double seconds = time(partial);
         for (int i = 0; i < max; i++) {
             int cx = x + 1 + i * (cell + gap), cw = i == max - 1 ? x + width - 1 - cx : cell;
@@ -84,12 +89,12 @@ public final class AuxBar {
     /** Opacity of the bar and icon-cell backgrounds (0xB3 = 70 %): the world shows through a little. */
     static final int BACKGROUND_ALPHA = 0xB3;
     /** The bar card and, left of it, the icon cell, both 70 % opaque. */
-    private static void frame(GuiGraphics g, int x, int y, int width, int height, Kind kind, float fraction) {
+    private static void frame(GuiGraphics g, int x, int y, int width, int height, Kind kind, int color) {
         int edge = translucent(ShooterHud.BAR_EDGE), surface = translucent(ShooterHud.SURFACE);
         ShooterHud.card(g, x, y, width, height, edge, surface, 0);
         int cell = height, ix = x - ICON_GAP - cell;
         ShooterHud.card(g, ix, y, cell, height, edge, surface, 0);
-        icon(g, kind, ix + 1, y + 1, cell - 2, barColor(kind, fraction));
+        icon(g, kind, ix + 1, y + 1, cell - 2, color);
     }
     static int translucent(int color) { return BACKGROUND_ALPHA << 24 | color & 0xFFFFFF; }
 

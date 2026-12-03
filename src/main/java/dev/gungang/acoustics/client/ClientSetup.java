@@ -13,14 +13,15 @@ import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
 @Mod.EventBusSubscriber(modid = GungangAcoustics.ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class ClientSetup {
-    @SubscribeEvent public static void turretModels(net.minecraftforge.client.event.ModelEvent.RegisterAdditional event){event.register(TurretRenderer.BASE);event.register(TurretRenderer.HEAD);}
+    @SubscribeEvent public static void turretModels(net.minecraftforge.client.event.ModelEvent.RegisterAdditional event){event.register(TurretRenderer.BASE);event.register(TurretRenderer.HEAD);event.register(VampireKnivesRenderer.MESH);event.register(VampireKnivesRenderer.GLOW_MESH);}
     @SubscribeEvent public static void moonMotions(net.minecraftforge.client.event.RegisterClientReloadListenersEvent event){
         event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)DarkMoonMotion::reload);
+        event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)CryoVisuals::reload);
     }
     @SubscribeEvent public static void layers(net.minecraftforge.client.event.EntityRenderersEvent.AddLayers event) {
         for(String skin:event.getSkins()) {
             net.minecraft.client.renderer.entity.player.PlayerRenderer renderer=event.getSkin(skin);
-            if(renderer!=null){renderer.addLayer(new ShieldRenderLayer(renderer));renderer.addLayer(new JetpackBackLayer<>(renderer));renderer.addLayer(new HermesBootsLayer<>(renderer));renderer.addLayer(new ToeBootsLayer<>(renderer));renderer.addLayer(new DarkMoonMotion.Layer(renderer));}
+            if(renderer!=null){renderer.addLayer(new ShieldRenderLayer(renderer));renderer.addLayer(new JetpackBackLayer<>(renderer));renderer.addLayer(new BodyArmorLayer<>(renderer));renderer.addLayer(new HermesBootsLayer<>(renderer));renderer.addLayer(new ToeBootsLayer<>(renderer));renderer.addLayer(new DarkMoonMotion.Layer(renderer));}
         }
     }
     @SubscribeEvent public static void renderers(net.minecraftforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
@@ -36,6 +37,7 @@ public final class ClientSetup {
         event.registerBlockEntityRenderer(dev.gungang.acoustics.server.ShutterBlocks.ENTITY.get(),ShutterRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.BotEntity.TYPE.get(),BotRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.BaseDefenseSoldier.TYPE.get(),BaseDefenseSoldierRenderer::new);
+        event.registerEntityRenderer(dev.gungang.acoustics.server.DefenseCorpse.TYPE.get(),DefenseCorpseRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.BaseDefenseSoldier.ARROW.get(),BaseDefenseArrowRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.BaseDefenseFacility.TYPE.get(),BaseDefenseFacilityRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.PropEntity.TYPE.get(),PropRenderer::new);
@@ -56,6 +58,8 @@ public final class ClientSetup {
         event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.BARRAGE.get(),net.minecraft.client.renderer.entity.NoopRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.HAND_AXE_PROJECTILE.get(),HandAxeRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.SHURIKEN_PROJECTILE.get(),ShurikenRenderer::new);
+        event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.VAMPIRE_KNIFE.get(),VampireKnifeRenderer::new);
+        event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.VAMPIRE_ORB.get(),VampireOrbRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.TOE_TRAIL.get(),ToeTrailRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.GLUE_SHOT.get(),net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
         event.registerEntityRenderer(dev.gungang.acoustics.server.GadgetItems.GLUE_POOL.get(),GluePoolRenderer::new);
@@ -118,6 +122,7 @@ public final class ClientSetup {
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "shuriken_ammo", TaczAmmoHud::shuriken);
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "magic_book_mana", TaczAmmoHud::magicBook);
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "moon_staff_target", TaczAmmoHud::moonStaff);
+        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "vampire_knives_ammo", TaczAmmoHud::vampireKnives);
         // 빙결: the frozen player looks out through ice, beneath every HUD element.
         CryoClient.init();
         event.registerBelowAll("cryo_frozen_screen", CryoClient::screen);

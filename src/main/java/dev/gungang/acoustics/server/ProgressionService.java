@@ -18,7 +18,7 @@ import net.minecraftforge.fml.common.Mod;
 public final class ProgressionService {
     private static PlayerDatabase database;
     private static XpTable table=XpTable.defaults();
-    private static final Set<String> FIELDS=Set.of("xp","matches","wins","kills","deaths","damage","playSeconds");
+    private static final Set<String> FIELDS=Set.of("xp","matches","wins","kills","deaths","damage","heal","playSeconds");
     /** Opens player-db.json on its own so a broken weapon/map/xp config cannot leave every player without records. */
     public static void open() throws java.io.IOException {
         if(database==null)database=PlayerDatabase.background(ServerFiles.root().resolve("player-db.json"));
@@ -82,6 +82,33 @@ public final class ProgressionService {
             GungangNetwork.send(player,new GungangNetwork.Nickname(true,"저장에 실패했습니다. 다시 시도해 주세요."));
         }
     }
+    /**
+     * Stats screen 닉네임 변경 (lobby action {@code changeNickname}): replaces the nickname, refreshes the name shown in
+     * chat, the tab list and HUDs, and re-sends the stats screen with the new name. Errors come back as a message.
+     */
+    public static void changeNickname(ServerPlayer player,String value) {
+        if(player==null||database==null)return;
+        try {
+            var old=record(player);var updated=old.withNickname(value);
+            if(updated.nickname().equals(old.nickname())){player.displayClientMessage(Component.literal("현재 닉네임과 같습니다.").withStyle(net.minecraft.ChatFormatting.GRAY),true);return;}
+            store(updated);
+            player.refreshDisplayName();player.refreshTabListName();sync(player);broadcastLevels(player.server);
+            player.displayClientMessage(Component.literal("닉네임을 '"+updated.nickname()+"'(으)로 변경했습니다.").withStyle(net.minecraft.ChatFormatting.GREEN),true);
+            sendStats(player,database.get(player.getUUID().toString(),player.getGameProfile().getName()));
+        } catch(IllegalArgumentException e) {
+            player.displayClientMessage(Component.literal(e.getMessage()).withStyle(net.minecraft.ChatFormatting.RED),true);
+        } catch(Exception e) {
+            com.mojang.logging.LogUtils.getLogger().error("[GunGang] Nickname change failed",e);
+            player.displayClientMessage(Component.literal("닉네임 저장에 실패했습니다. 다시 시도해 주세요.").withStyle(net.minecraft.ChatFormatting.RED),true);
+        }
+    }
+    /** Opens (or refreshes) the stats screen of {@code row} on the viewer's client. */
+    private static void sendStats(ServerPlayer viewer,PlayerRecord row) {
+        var progress=table.progress(row.experience());
+        var view=new StatsView(row.id(),row.displayName(),row.tag(),progress.level(),progress.current(),progress.required(),
+                row.matches(),row.wins(),row.kills(),row.deaths(),row.damage(),row.playSeconds(),row.heal(),MatchHistory.detail(row.id()));
+        GungangNetwork.send(viewer,new GungangNetwork.PlayerStats(ServerFiles.GSON.toJson(view)));
+    }
     @SubscribeEvent public static void displayName(PlayerEvent.NameFormat event) {
         // Chat, name tags and death messages: the nickname with its small 4-digit tag (PlayerTag).
         if(event.getEntity() instanceof ServerPlayer p&&database!=null)event.setDisplayname(PlayerTag.named(name(p),record(p).tag()));
@@ -137,23 +164,21 @@ public final class ProgressionService {
     private static void show(CommandSourceStack source,String target,boolean full) throws Exception {
         var row=resolve(source,target);var progress=table.progress(row.experience());
         if(full&&source.getEntity() instanceof ServerPlayer viewer&&GungangNetwork.installed(viewer)){
-            var view=new StatsView(row.id(),row.displayName(),row.tag(),progress.level(),progress.current(),progress.required(),
-                    row.matches(),row.wins(),row.kills(),row.deaths(),row.damage(),row.playSeconds());
-            GungangNetwork.send(viewer,new GungangNetwork.PlayerStats(ServerFiles.GSON.toJson(view)));
+            sendStats(viewer,row);
             return;
         }
         String xp="Lv. "+progress.level()+" · 경험치 "+(progress.level()==91?"MAX":progress.current()+"/"+progress.required());
-        String stats=full?String.format(Locale.ROOT,"\n통산 %d경기 · %d승 · %d킬 / %d데스 · 딜량 %.1f · 경기 플레이 %d시간 %d분 %d초",
-                row.matches(),row.wins(),row.kills(),row.deaths(),row.damage(),row.playSeconds()/3600,row.playSeconds()/60%60,row.playSeconds()%60):"";
+        String stats=full?String.format(Locale.ROOT,"\n통산 %d경기 · %d승 · %d킬 / %d데스 · 딜량 %.1f · 힐량 %.1f · 경기 플레이 %d시간 %d분 %d초",
+                row.matches(),row.wins(),row.kills(),row.deaths(),row.damage(),row.heal(),row.playSeconds()/3600,row.playSeconds()/60%60,row.playSeconds()%60):"";
         // Explicit queries must remain visible even when sendCommandFeedback is disabled.
         var message=Component.literal(row.displayName()).append(PlayerTag.component(row.tag())).append(Component.literal(" · "+xp+stats));
         if(source.getEntity() instanceof ServerPlayer player)player.sendSystemMessage(message);
         else source.sendSystemMessage(message);
     }
     public record StatsView(String id,String name,String tag,int level,long current,long required,long matches,long wins,
-                            long kills,long deaths,double damage,long playSeconds) {}
+                            long kills,long deaths,double damage,long playSeconds,double heal,MatchHistory.PlayerDetail detail) {}
     private static void modify(CommandSourceStack source,String target,String field,String value,boolean add) throws Exception {
-        if(!FIELDS.contains(field))throw new IllegalArgumentException("필드: xp, matches, wins, kills, deaths, damage, playSeconds");
+        if(!FIELDS.contains(field))throw new IllegalArgumentException("필드: xp, matches, wins, kills, deaths, damage, heal, playSeconds");
         var old=resolve(source,target);
         if(add)value=Long.toString(Math.addExact(old.experience(),Long.parseLong(value)));
         var updated=old.set(field,value);database.update(updated);

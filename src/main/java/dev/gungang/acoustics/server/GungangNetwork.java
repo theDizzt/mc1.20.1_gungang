@@ -71,6 +71,10 @@ public final class GungangNetwork {
     /** One LAS-5 shot: shooter entity id (-1: none), bullet start and the server-side hit point. */
     /** 41 moon staff: a short-lived heal beam from the caster's staff to the ally, refreshed every other tick. */
     public record StaffBeam(int owner,int target) { }
+    /** 38 vampire knives: {@code victim} was drained by {@code owner} (a knife hit or the dark orb). */
+    public record VampireDrain(int owner,int victim,boolean knife) { }
+    /** 41 moon staff: allies near the holder with a status effect to cure (purple [!] on the holder's screen only). */
+    public record StaffPatients(int[] ailing) { }
     public record TridentShot(int owner,double fx,double fy,double fz,double tx,double ty,double tz,int color,int ticks) { }
     public record Las5Shot(int owner,double fx,double fy,double fz,double tx,double ty,double tz) { }
     /** 42 Z-150: one cryo beam shot, drawn white-blue for everyone (first and third person). */
@@ -108,6 +112,12 @@ public final class GungangNetwork {
         CHANNEL.registerMessage(62,CryoShot.class,(p,b)->{b.writeVarInt(p.owner+1);b.writeDouble(p.fx);b.writeDouble(p.fy);b.writeDouble(p.fz);b.writeDouble(p.tx);b.writeDouble(p.ty);b.writeDouble(p.tz);},
                 b->new CryoShot(b.readVarInt()-1,b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble()),(p,context)->{
             var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.Las5Beam.receive(p)));ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(66,StaffPatients.class,(p,b)->b.writeVarIntArray(p.ailing),b->new StaffPatients(b.readVarIntArray(256)),(p,context)->{
+            var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.MoonStaffInput.patients(p.ailing)));ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(67,VampireDrain.class,(p,b)->{b.writeVarInt(p.owner);b.writeVarInt(p.victim);b.writeBoolean(p.knife);},b->new VampireDrain(b.readVarInt(),b.readVarInt(),b.readBoolean()),(p,context)->{
+            var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.VampireKnivesClient.drain(p)));ctx.setPacketHandled(true);
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(61,StaffBeam.class,(p,b)->{b.writeVarInt(p.owner);b.writeVarInt(p.target);},b->new StaffBeam(b.readVarInt(),b.readVarInt()),(p,context)->{
             var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.Las5Beam.receive(p)));ctx.setPacketHandled(true);
@@ -151,7 +161,7 @@ public final class GungangNetwork {
         CHANNEL.registerMessage(50,MatchHistoryView.class,(p,b)->b.writeUtf(p.json,1048576),b->new MatchHistoryView(b.readUtf(1048576)),(p,context)->{
             var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.MatchHistoryScreen.receive(p.json)));ctx.setPacketHandled(true);
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
-        CHANNEL.registerMessage(49,PlayerStats.class,(p,b)->b.writeUtf(p.json,8192),b->new PlayerStats(b.readUtf(8192)),(p,context)->{
+        CHANNEL.registerMessage(49,PlayerStats.class,(p,b)->b.writeUtf(p.json,65536),b->new PlayerStats(b.readUtf(65536)),(p,context)->{
             var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.PlayerStatsScreen.open(p.json)));ctx.setPacketHandled(true);
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(48,AcidShot.class,(p,b)->b.writeBoolean(p.push),b->new AcidShot(b.readBoolean()),(p,context)->{

@@ -79,9 +79,43 @@ final class BaseDefenseHud {
             text(g,delta,62,12-age*10,.7f,(alpha<<24)|(MONEY.delta>0?0x7BE08A:0xFF6A6A),-1);
         }
         pop(g,HudText.gungang("ROUND "+view.wave()+"/"+view.waves()+(view.resting()?" · 준비":"")),0,34,.75f,ROUND,now,0xFFFFFFFF,0xFFFFD84A);
+        int height=bosses(g,view,47);
         g.pose().popPose();
         roster(g,view);
-        return top+Math.round(46*scale);
+        return top+Math.round(height*scale);
+    }
+    /** Boss bar colours, one per living boss in spawn order (the boss mark over its head uses the same). */
+    private static final int[] BOSS_COLORS={0xFFE0464E,0xFFFF8C2A,0xFFE04ACB,0xFF39C6E0};
+    private static final int BOSS_W=124,BOSS_H=9,BOSS_GAP=6,BOSS_ROW=3;
+    /** The colour of boss {@code entity} in the current match, or the first colour if it is not listed. */
+    static int bossColor(int entity){
+        var state=MatchHud.state();var bosses=state==null||state.defense()==null||state.defense().bosses()==null?java.util.List.<dev.gungang.acoustics.server.BaseDefenseMatch.Boss>of():state.defense().bosses();
+        for(int i=0;i<bosses.size();i++)if(bosses.get(i).entity()==entity)return BOSS_COLORS[i%BOSS_COLORS.length];
+        return BOSS_COLORS[0];
+    }
+    /** Short boss bars side by side under the round ("메가 좀비: 1000" + a smaller, dimmer "/1000"), up to three a row. Returns the y below them. */
+    private static int bosses(GuiGraphics g,dev.gungang.acoustics.server.BaseDefenseMatch.View view,int y){
+        var bosses=view.bosses();if(bosses==null||bosses.isEmpty())return y-1;
+        var mc=Minecraft.getInstance();var font=mc.font;
+        for(int i=0;i<bosses.size();i++){
+            var boss=bosses.get(i);int row=i/BOSS_ROW,inRow=Math.min(BOSS_ROW,bosses.size()-row*BOSS_ROW),col=i%BOSS_ROW;
+            int x=-(inRow*BOSS_W+(inRow-1)*BOSS_GAP)/2+col*(BOSS_W+BOSS_GAP),by=y+row*(BOSS_H+4),color=BOSS_COLORS[i%BOSS_COLORS.length];
+            int health=boss.health(),maximum=Math.max(1,boss.maximum());
+            if(mc.level!=null&&mc.level.getEntity(boss.entity()) instanceof net.minecraft.world.entity.LivingEntity living)health=living.isAlive()?(int)Math.ceil(living.getHealth()):0;
+            float share=Math.max(0,Math.min(1,health/(float)maximum));int fillEnd=x+Math.round(BOSS_W*share);
+            // Translucent frame and background, so the world shows through the empty part.
+            g.fill(x-1,by-1,x+BOSS_W+1,by+BOSS_H+1,0x50000000);
+            g.fill(x,by,x+BOSS_W,by+BOSS_H,0x55141B23);
+            g.fill(x,by,fillEnd,by+BOSS_H,(color&0x00FFFFFF)|0xD0000000);
+            g.fill(x,by,fillEnd,by+1,0x50FFFFFF);
+            outline(g,x,by,BOSS_W,BOSS_H,(color&0x00FFFFFF)|0x90000000);
+            var big=HudText.gungang(boss.label()+": "+health);var small=HudText.gungang("/"+maximum);
+            float bigW=font.width(big)*.78f,smallW=font.width(small)*.64f,start=x+BOSS_W/2f-(bigW+smallW)/2;
+            text(g,big,start,by+1.2f,.78f,0xFFFFFFFF,-1);
+            text(g,small,start+bigW,by+2.2f,.64f,0xA0D8D8D8,-1);
+        }
+        int rows=(bosses.size()+BOSS_ROW-1)/BOSS_ROW;
+        return y+rows*(BOSS_H+4);
     }
     /** A shown number and when it last changed (for the pop and colour flash), with the size of the change. */
     private static final class Value {

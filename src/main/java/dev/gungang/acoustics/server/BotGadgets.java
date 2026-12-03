@@ -168,6 +168,12 @@ final class BotGadgets {
         if(SafeZones.contains(bot)&&!Set.of("recovery_potion","shield","life_support").contains(kind))return;
         // 기지방어 supplies are bought for the bot by players: none left, nothing to use.
         if(!BaseDefenseMatch.botSupplyReady(bot.getUUID(),id))return;
+        if(kind.equals("mercy")&&BaseDefenseSupplies.active(bot.getUUID())){
+            // 기지방어: the defibrillator revives a fallen teammate's body instead.
+            var corpse=Defibrillator.nearestCorpse(bot);
+            if(corpse!=null&&Defibrillator.revive(bot,corpse)){bot.swing(InteractionHand.OFF_HAND);commit(now);BaseDefenseMatch.botSupplyUsed(bot.getUUID(),id);}
+            return;
+        }
         if(kind.equals("mercy")){
             var ally=mercyTarget(bot,level);
             if(ally!=null){Defibrillator.grant(bot,ally);bot.swing(InteractionHand.OFF_HAND);commit(now);BaseDefenseMatch.botSupplyUsed(bot.getUUID(),id);}
@@ -241,7 +247,7 @@ final class BotGadgets {
         if(kind.equals("hermes_boots")&&hermesCharges<ExtraGadgetConfig.hermes.maxCharges()&&now>=hermesRecharge){
             hermesCharges++;hermesRecharge=now+ExtraGadgetConfig.ticks(ExtraGadgetConfig.hermes.chargeSeconds());
         }
-        if(now<healEnd) {HealCue.potion(bot,(int)(now-healStart),(int)(healEnd-now));bot.heal(healPerTick);}
+        if(now<healEnd) {HealCue.potion(bot,(int)(now-healStart),(int)(healEnd-now));float before=bot.getHealth();bot.heal(healPerTick);MatchManager.heal(bot.getUUID(),bot,bot.getHealth()-before,false);}
         if(now<boostEnd)GadgetAura.stim(bot,now);
         if(boostEnd!=0&&now>=boostEnd) {var speed=bot.getAttribute(Attributes.MOVEMENT_SPEED);if(speed!=null)speed.removeModifier(SPEED);boostEnd=0;}
         if(kind.equals("shield")) {

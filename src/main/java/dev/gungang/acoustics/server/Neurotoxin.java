@@ -23,7 +23,9 @@ public final class Neurotoxin {
     static double pending(LivingEntity body){return infected(body)?body.getPersistentData().getCompound(KEY).getDouble("damage"):0;}
     @SubscribeEvent public static void tick(net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent event){
         var body=event.getEntity();if(!(body.level() instanceof ServerLevel level)||!infected(body)||body.isSpectator())return;
-        var tag=body.getPersistentData().getCompound(KEY);int left=tag.getInt("ticks")-1;tag.putInt("ticks",left);if(left>0)return;
+        var tag=body.getPersistentData().getCompound(KEY);
+        if(tag.hasUUID("source")&&sourceDown(level,tag.getUUID("source"))){cure(body);return;}
+        int left=tag.getInt("ticks")-1;tag.putInt("ticks",left);if(left>0)return;
         var c=ExtraGadgetConfig.trident;double amount=tag.getDouble("damage");
         tag.putInt("ticks",ExtraGadgetConfig.ticks(c.toxinIntervalSeconds()));tag.putDouble("damage",Math.min(Float.MAX_VALUE,amount+c.toxinDamageStep()));
         var source=tag.hasUUID("source")?level.getEntity(tag.getUUID("source")):null;
@@ -32,6 +34,15 @@ public final class Neurotoxin {
         try{CombatRules.quietly(()->body.hurt(new DamageSource(type,null,source),(float)amount));}finally{body.invulnerableTime=cooldown;}
     }
     @SubscribeEvent(priority=EventPriority.LOWEST) public static void death(net.minecraftforge.event.entity.living.LivingDeathEvent e){if(!e.isCanceled())cure(e.getEntity());}
+    /**
+     * The toxin dies with the 36 user who applied it. Match deaths are usually cancelled into a respawn wait (and life
+     * support cancels them too), so the source's state is checked here rather than on its death event.
+     */
+    private static boolean sourceDown(ServerLevel level,java.util.UUID id){
+        var player=level.getServer().getPlayerList().getPlayer(id);
+        if(player!=null)return !player.isAlive()||player.isSpectator()||LobbyManager.respawning(id);
+        return BotManager.identity(id)&&BotManager.body(id)==null;
+    }
     public static void reset(net.minecraft.server.MinecraftServer server){for(var level:server.getAllLevels())for(var entity:level.getAllEntities())if(entity instanceof LivingEntity body)cure(body);}
     private Neurotoxin(){}
 }

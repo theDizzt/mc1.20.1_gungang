@@ -21,7 +21,7 @@ public final class ProgressionHud {
     static void draw(GuiGraphics g,int x,int y,int width) {
         // Level emblem followed by the gold gauge (TacticalStyle.goldGauge, see-through track): freshly gained XP shows in
         // white until the gold catches up, and a level-up flashes.
-        LevelEmblem.draw(g,progress.level(),x,y-3,14);
+        LevelEmblem.draw(g,progress.level(),x,y-2,14);
         int left=x+18,right=x+width,span=right-left;if(span<20)return;
         boolean max=progress.level()>=91;
         float target=max?1:Math.max(0,Math.min(1,progress.fraction()));
@@ -31,16 +31,14 @@ public final class ProgressionHud {
         else if(progress.level()<shownLevel||target<shown){shown=target;shownLevel=progress.level();}
         else shown+=(target-shown)*Math.min(1,dt*4);
         if(Math.abs(target-shown)<.0005f)shown=target;
-        int top=y+3,bottom=y+8;
-        TacticalStyle.goldGauge(g,left,top,span,bottom-top,shown,target,!max);
+        // The weapon stat bar's look: a 10px gauge, here on a faint track so the HUD behind shows through.
+        int top=y,bottom=y+10;
+        TacticalStyle.goldGauge(g,left,top,span,bottom-top,shown,target,false,true);
         long flash=flashUntil-now;
         if(flash>0)g.fill(left-1,top-1,right+1,bottom+1,(int)(flash/500f*0xB0)<<24|0xFFF2D27A);
-        // Progress to the next level in half-size digits, right-aligned above the gauge (MAX at the top level).
-        var font=net.minecraft.client.Minecraft.getInstance().font;
+        // Progress to the next level, left-aligned on the gauge (MAX at the top level).
         String percent=max?"MAX":String.format(java.util.Locale.ROOT,"%.2f%%",target*100);
-        g.pose().pushPose();g.pose().translate(right-font.width(percent)*.5f,y-3,0);g.pose().scale(.5f,.5f,1);
-        g.drawString(font,percent,0,0,max?0xFFF2D27A:0xF0F2E2B0,true);
-        g.pose().popPose();
+        TacticalStyle.gaugeText(g,percent,left+3,top,max?0xFFF2D27A:0xFFFFFFFF);
     }
     private ProgressionHud() { }
 }

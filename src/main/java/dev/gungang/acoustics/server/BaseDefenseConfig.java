@@ -108,7 +108,7 @@ public final class BaseDefenseConfig {
     /** Round missions: the kill quota and every side mission's goal, time and base reward. */
     public static final class Missions{
         public int killQuotaPercent=80,killRewardPerTarget=8;
-        public int telepathyReward=125,telepathyHoldSeconds=42,telepathyLimitSeconds=240;public double telepathyRadius=12;
+        public int telepathyReward=125,telepathyHoldSeconds=16,telepathyLimitSeconds=240;public double telepathyRadius=12;
         public int blackoutReward=85,blackoutSeconds=60;
         public int deliveryReward=200,safeReward=165,slotsReward=150,sideLimitSeconds=240,safeRevealSeconds=60;
         public int goldenReward=185,goldenSpawnSeconds=120;public double goldenHealth=333,goldenSpeedMultiplier=2.4;

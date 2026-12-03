@@ -74,11 +74,11 @@ public final class FreeForAllHud {
             HudText.drawNumber(g,HudText.number(total),0,0,0xFFFFFFFF);g.pose().popPose();
             g.drawString(font,label,right-12-HudText.numberWidth(total)*2-font.width(label),y+13,GOLD,false);
         }
-        int dmg=right-8,assist=dmg-46,death=assist-22,kill=death-22,score=kill-30,face=x+26,nameX=face+30,cy=y+HEAD;
+        int heal=right-8,dmg=heal-44,assist=dmg-44,death=assist-22,kill=death-22,score=kill-30,face=x+26,nameX=face+30,cy=y+HEAD;
         g.fill(x,cy,right,cy+COLS,0x30000000);g.fill(x,cy+COLS-1,right,cy+COLS,TacticalStyle.EDGE);
         g.drawString(font,"#",x+8,cy+3,DIM,false);g.drawString(font,Lang.tr("플레이어"),face,cy+3,DIM,false);
         MatchHud.column(g,Lang.tr("점수"),score,cy+3,DIM);MatchHud.column(g,"K",kill,cy+3,DIM);MatchHud.column(g,"D",death,cy+3,DIM);
-        MatchHud.column(g,"A",assist,cy+3,DIM);MatchHud.column(g,"DMG",dmg,cy+3,DIM);
+        MatchHud.column(g,"A",assist,cy+3,DIM);MatchHud.column(g,"DMG",dmg,cy+3,DIM);MatchHud.column(g,"HEAL",heal,cy+3,DIM);
         String self=mc.player==null?"":mc.player.getUUID().toString();
         if(s.players().isEmpty())g.drawString(font,Lang.tr("플레이어 없음"),x+(width-font.width(Lang.tr("플레이어 없음")))/2,cy+COLS+5,DIM,false);
         for(int i=page*count;i<Math.min(s.players().size(),(page+1)*count);i++){
@@ -97,6 +97,7 @@ public final class FreeForAllHud {
             MatchHud.column(g,String.valueOf(r.deaths()),death,ry+5,0xFFE08A8A);
             MatchHud.column(g,String.valueOf(r.assists()),assist,ry+5,TacticalStyle.MUTED);
             MatchHud.column(g,String.format(Locale.ROOT,"%.1f",r.damage()),dmg,ry+5,0xFFFFC870);
+            MatchHud.column(g,String.format(Locale.ROOT,"%.1f",r.heal()),heal,ry+5,r.heal()>0?0xFF7BE08A:TacticalStyle.MUTED);
         }
         if(pages>1) {
             String label=(page+1)+" / "+pages;

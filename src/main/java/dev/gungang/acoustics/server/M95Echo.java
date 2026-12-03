@@ -96,6 +96,7 @@ public final class M95Echo {
                     if(dx*dx+dy*dy+dz*dz>rangeSquared||dx*look.x+dy*look.y+dz*look.z<=0)continue;
                     // Deliberately no line-of-sight ray: blocks do not hide this scan.
                     targets.add(new Target(current.x,current.y,current.z,enemy.getUUID()));
+                    if(enemy instanceof BaseDefenseSoldier soldier)soldier.reveal(); // an invisible zombie shows for everyone
                     if(targets.size()>=512)break;
                 }
                 var ids=new HashSet<UUID>();for(var target:targets)ids.add(target.id());

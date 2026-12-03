@@ -20,6 +20,8 @@ public final class DarkMoon {
     public static final double WAVE_WIDTH=2.5,WAVE_DEPTH=1.5,WAVE_HEIGHT=.2,WAVE_RANGE=15;
     public static final int NONE=0,DARK=1,FULL=2,BLOOD=3;
     public static final int[] COLORS={0xFFFFFF,0x251A38,0x597BEE,0xB51638};
+    /** Skill and re-entry timings in ticks: shadow lasts 10 s (30 s cooldown), domain lasts 10 s (20 s cooldown after it ends), 무 → 암월 re-entry 15 s. */
+    public static final int SHADOW_TICKS=200,SHADOW_COOLDOWN=600,DOMAIN_TICKS=200,DOMAIN_COOLDOWN=400,MODE_COOLDOWN=300;
     private static final UUID SPEED=UUID.fromString("b82c9564-8e94-4a42-985a-8967bf4e0f40");
     private static final Map<UUID,State> STATES=new HashMap<>();
     private static final Map<ServerPlayer,String> LAST_FRAME=new WeakHashMap<>();
@@ -41,7 +43,7 @@ public final class DarkMoon {
         final List<DarkMoonSweep.Segment> meleeTrail=new ArrayList<>();
         final Set<net.minecraft.core.BlockPos> meleeObjects=new HashSet<>();
     }
-    public record View(int entity,int mode,int remaining,int fullAge,long shadowEnd,long domainEnd,long modeReady,long skillReady,long guardEnd,int swing,long animationStart,float animationRate){}
+    public record View(int entity,int mode,int remaining,int fullAge,long shadowEnd,long domainEnd,long modeReady,long skillReady,long guardEnd,int swing,long animationStart,float animationRate,int modeMax,int guardMax){}
     public record Mark(double x,double y,double z){}
     public record Frame(List<View> players,List<Mark> prey){}
     public record MeleeFx(double x,double y,double z,double dx,double dy,double dz,double width,double height,double depth,int color){}
@@ -126,6 +128,7 @@ public final class DarkMoon {
         if(s.animationStart>=0&&now>Math.max(s.animationStart+20,s.nextAttack+5))s.combo=0;
         s.swing=s.combo;s.combo=(s.combo+1)%3;s.animationRate=DarkMoonConfig.attackRate(cfg(),s.mode==BLOOD);
         s.animationStart=now;s.modeAtSwing=s.mode;
+        BaseDefenseDurability.attack(p,p.getMainHandItem()); // 기지방어: one swing spends one durability
         s.meleeHits.clear();s.meleeObjects.clear();s.meleeTrail.clear();
         s.swingAt=now+DarkMoonMotionTiming.hitTicks(s.swing,s.animationRate);
         s.nextAttack=now+DarkMoonMotionTiming.nextAttackTicks(s.swing,s.animationRate);
@@ -133,14 +136,14 @@ public final class DarkMoon {
     }
     public static void use(ServerPlayer p){
         if(!equipped(p)||!allowed(p))return;var s=state(p);long now=now(p);
-        if(s.mode==DARK&&now>=s.shadowReady){s.shadowEnd=now+200;s.shadowReady=now+600;}
-        else if(s.mode==FULL&&now>=s.domainReady&&s.domainEnd<=now){s.domainEnd=now+200;}
+        if(s.mode==DARK&&now>=s.shadowReady){s.shadowEnd=now+SHADOW_TICKS;s.shadowReady=now+SHADOW_COOLDOWN;}
+        else if(s.mode==FULL&&now>=s.domainReady&&s.domainEnd<=now){s.domainEnd=now+DOMAIN_TICKS;}
         else if(s.mode==BLOOD&&!s.locked){clear(p,s,false);s.guardEnd=now+ticks(cfg().emptyGuardSeconds());heal(p,p.getMaxHealth()*.1f,false);}
         sync(p.getServer());
     }
-    private static void endDomain(ServerPlayer p,State s){if(s.domainEnd>0){s.domainEnd=0;s.domainReady=now(p)+400;}}
+    private static void endDomain(ServerPlayer p,State s){if(s.domainEnd>0){s.domainEnd=0;s.domainReady=now(p)+DOMAIN_COOLDOWN;}}
     private static void clear(ServerPlayer p,State s,boolean death){
-        s.locked=false;s.mode=NONE;s.remaining=0;s.fullAge=0;s.shadowEnd=0;endDomain(p,s);s.modeReady=now(p)+300;
+        s.locked=false;s.mode=NONE;s.remaining=0;s.fullAge=0;s.shadowEnd=0;endDomain(p,s);s.modeReady=now(p)+MODE_COOLDOWN;
         s.swingAt=-1;s.animationStart=-1;s.combo=0;s.extensions.clear();updateItemState(p,s);
         if(death){s.guardEnd=0;s.guardGroupEnd=0;s.guardKey="";s.shadowReady=0;s.domainReady=0;s.modeReady=0;p.setAbsorptionAmount(Math.max(0,p.getAbsorptionAmount()-s.shield));s.shield=0;}
         p.getAttribute(Attributes.MOVEMENT_SPEED).removeModifier(SPEED);
@@ -429,6 +432,7 @@ public final class DarkMoon {
         if(now<=s.guardGroupEnd&&!key.isEmpty()&&key.equals(s.guardKey)){event.setCanceled(true);return;}
         if(s.guardEnd>now&&(attacker!=null&&attacker!=victim||source.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION))&&!source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)){
             s.guardEnd=0;s.guardKey=key;s.guardGroupEnd=now+60;event.setCanceled(true);
+            if(DarkMoonItem.is(victim.getMainHandItem()))BaseDefenseDurability.attack(victim,victim.getMainHandItem()); // 기지방어: a block spends durability too
         }
     }
     @SubscribeEvent public static void projectile(net.minecraftforge.event.entity.EntityJoinLevelEvent event){
@@ -473,7 +477,9 @@ public final class DarkMoon {
             var views=new ArrayList<View>();for(var p:level.players()){
                 var s=STATES.get(p.getUUID());if(s==null)continue;
                 if(s.mode==NONE&&!equipped(p)&&s.guardEnd<=now(p)&&s.modeReady<=now(p))continue;
-                views.add(new View(p.getId(),s.mode,s.remaining,s.fullAge,s.shadowEnd,s.domainEnd,s.modeReady,s.mode==DARK?s.shadowReady:s.domainReady,s.guardEnd,s.swing,s.animationStart,s.animationRate));
+                views.add(new View(p.getId(),s.mode,s.remaining,s.fullAge,s.shadowEnd,s.domainEnd,s.modeReady,s.mode==DARK?s.shadowReady:s.domainReady,s.guardEnd,s.swing,s.animationStart,s.animationRate,
+                    s.mode==DARK?ticks(cfg().fullThresholdSeconds()):s.mode==FULL?ticks(cfg().bloodThresholdSeconds()):s.mode==BLOOD?ticks(cfg().bloodDurationSeconds()):MODE_COOLDOWN,
+                    ticks(cfg().emptyGuardSeconds())));
             }
             for(var p:level.players()){
                 var marks=new ArrayList<Mark>();var s=STATES.get(p.getUUID());
