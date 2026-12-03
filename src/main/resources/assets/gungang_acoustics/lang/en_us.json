@@ -87,6 +87,8 @@
   "gungang.options.autoSprint.tip": "Sprint automatically while moving forward.\nPressing fire or aim stops the sprint so the gun can be used.",
   "gungang.options.shooterHud": "Shooter HUD",
   "gungang.options.shooterHud.tip": "Show portrait, name, health and slot 1/offhand items.\nHides vanilla hotbar, hearts, XP and food bars. Independent of acoustics.",
+  "gungang.options.hudTilt": "3D HUD tilt",
+  "gungang.options.hudTilt.tip": "Draws the bottom-left player card and the bottom-right ammo panel turned slightly toward the screen centre, so they look three-dimensional.",
   "gungang.options.hint.3": "Font changes reload resources on save.",
   "gungang.hud.slotOne": "1",
   "gungang.hud.offhand": "Offhand",

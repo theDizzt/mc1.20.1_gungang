@@ -56,6 +56,8 @@ public final class ShooterHud {
         int y = Math.max(0, screenHeight - HEIGHT - AcousticConfig.HUD_OFFSET_Y.get());
         gui.setupOverlayRenderState(true, false);
         int team = TeamHud.teamColor(player);
+        // The player card (portrait, name, slots, placements) leans in like the ammo panel opposite; HudTilt.
+        boolean tilted = HudTilt.beginLeft(graphics, x, y, x + WIDTH, y + HEIGHT);
         portrait(graphics, x, y + 2, 62, team);
         if (player instanceof net.minecraft.client.player.AbstractClientPlayer human)
             PlayerFaceRenderer.draw(graphics, human.getSkinTextureLocation(), x + 3, y + 5, 56, human.isModelPartShown(PlayerModelPart.HAT), false);
@@ -72,6 +74,10 @@ public final class ShooterHud {
         else slot(graphics, player.getMainHandItem(), detailX, y + 32, true, team, partialTick);
         slot(graphics, player.getOffhandItem(), detailX + 38, y + 32, false, team, partialTick);
         UtilityHud.placements(graphics,x+WIDTH+8,y+35);
+        if (player.getAbsorptionAmount() > 0) {
+            HudText.draw(graphics, "+" + HudHealth.number(player.getAbsorptionAmount()), x + 3, y + 50, 56, 0xFFFFD36B);
+        }
+        HudTilt.endLeft(graphics, tilted);
 
         float health = player.getHealth(), maximum = player.getMaxHealth();
         float fraction = HudHealth.fraction(health, maximum);
@@ -152,9 +158,6 @@ public final class ShooterHud {
             graphics.blit(effectX, barY + (HEALTH_HEIGHT - 12) / 2, 0, 12, 12,
                     mc.getMobEffectTextures().get(effect.getEffect()));
             effectX -= 14;
-        }
-        if (player.getAbsorptionAmount() > 0) {
-            HudText.draw(graphics, "+" + HudHealth.number(player.getAbsorptionAmount()), x + 3, y + 50, 56, 0xFFFFD36B);
         }
         if (combo) {
             int comboX = barX + barWidth + 6;

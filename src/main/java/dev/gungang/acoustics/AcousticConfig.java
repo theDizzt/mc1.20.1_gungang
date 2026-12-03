@@ -25,7 +25,7 @@ public final class AcousticConfig {
     /** 74 Hermes' Boots dash input: false double-taps a movement key (W/A/S/D), true uses the offhand use macro key (H). */
     public static final ForgeConfigSpec.BooleanValue HERMES_MACRO_KEY;
     public static final ForgeConfigSpec.BooleanValue TEAM_HUD, LEGACY_TEAM_HUD, TEAM_WEAPON_NUMBERS, COMBO_HUD, KILL_LOG, TEAM_SILHOUETTES, COMPASS, AUTO_SPRINT, STATUS_HEALTH_BAR, TEAM_NUMBER_MARKERS;
-    public static final ForgeConfigSpec.BooleanValue ENABLED, DIFFRACTION, LOW_PASS, SHOOTER_HUD;
+    public static final ForgeConfigSpec.BooleanValue ENABLED, DIFFRACTION, LOW_PASS, SHOOTER_HUD, HUD_TILT;
     public static final ForgeConfigSpec.DoubleValue REFERENCE_DISTANCE, ROLLOFF, WALL_STRENGTH, SMOOTHING;
     public static final ForgeConfigSpec.IntValue UPDATE_BUDGET, MAX_TRACE_DISTANCE, DIFFRACTION_RADIUS, HUD_OFFSET_X, HUD_OFFSET_Y, MIN_EFFECT_VOLUME;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> EXCLUDED_SOUNDS, MATERIALS, REMOVED_KEYS;
@@ -80,6 +80,8 @@ public final class AcousticConfig {
         TEAM_SILHOUETTES = b.define("teamSilhouettes", true);
         SHOOTER_HUD = b.comment("Replace the vanilla hotbar and hearts with a bottom-left shooter HUD. Independent of acoustic processing.")
                 .define("shooterHud", true);
+        HUD_TILT = b.comment("Draw the bottom-left player card and the bottom-right ammo panel turned slightly toward the screen centre, in perspective.")
+                .define("hudTilt", true);
         HUD_OFFSET_X = b.comment("HUD distance from the left edge, in fixed units (2 framebuffer pixels).")
                 .defineInRange("hudOffsetX", 8, 0, 4096);
         HUD_OFFSET_Y = b.comment("HUD distance from the bottom edge, in fixed units (2 framebuffer pixels).")
