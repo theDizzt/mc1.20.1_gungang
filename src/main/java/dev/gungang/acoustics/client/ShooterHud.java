@@ -58,6 +58,9 @@ public final class ShooterHud {
         int team = TeamHud.teamColor(player);
         // The player card (portrait, name, slots, placements) leans in like the ammo panel opposite; HudTilt.
         boolean tilted = HudTilt.beginLeft(graphics, x, y, x + WIDTH, y + HEIGHT);
+        // One soft backing under portrait, name and slots, so the card reads as a unit over bright ground.
+        TacticalStyle.round(graphics, x - 3, y - 1, WIDTH + 6, HEIGHT + 3, 0x50141511);
+        graphics.fillGradient(x + 64, y + 2, x + WIDTH + 2, y + HEIGHT, 0x10141511, 0x60141511);
         portrait(graphics, x, y + 2, 62, team);
         if (player instanceof net.minecraft.client.player.AbstractClientPlayer human)
             PlayerFaceRenderer.draw(graphics, human.getSkinTextureLocation(), x + 3, y + 5, 56, human.isModelPartShown(PlayerModelPart.HAT), false);
@@ -111,7 +114,9 @@ public final class ShooterHud {
             graphics.drawCenteredString(mc.font, disguise, barX + barWidth / 2, captionY, captionColor);
         }
         UtilityHud.gauges(graphics,barX+barWidth/2,barY,barWidth/2,HEALTH_HEIGHT/2,partialTick);
-        card(graphics, barX, barY, barWidth, HEALTH_HEIGHT, BAR_EDGE, SURFACE, 0);
+        // The empty part of the bar lets the world show through, darkened, rather than a flat black slab.
+        card(graphics, barX, barY, barWidth, HEALTH_HEIGHT, BAR_EDGE, BAR_TRACK, 0);
+        graphics.fill(barX + 1, barY + HEALTH_HEIGHT - 2, barX + barWidth - 1, barY + HEALTH_HEIGHT - 1, 0x30000000);
         var layers = HudHealthBars.layers(player, partialTick);
         float displayed = layers.absorptionEnd();
         float filled = (barWidth - 2) * displayed;
@@ -267,6 +272,8 @@ public final class ShooterHud {
         }
     }
     static final int SURFACE = TacticalStyle.PANEL, EDGE = TacticalStyle.EDGE, BAR_EDGE = 0xFF77786B;
+    /** The health bar's empty track: the panel colour, see-through. */
+    private static final int BAR_TRACK = 0xB4141511;
     /** Ticks a fresh cooldown's shade takes to fade in. */
     private static final float FADE_IN = 4;
     /** Opaque card: soft edge, faint top highlight and an optional accent underline inside the border. */

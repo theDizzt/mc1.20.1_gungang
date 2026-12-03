@@ -114,7 +114,7 @@ public final class BaseDefenseShopScreen extends ArenaScreen {
         for(int i=0;i<keys.length;i++){String key=keys[i];tabButton(names[i],l+i*(w/keys.length),58,w/keys.length-3,20,category.equals(key),()->{category=key;page=0;scroll=0;rebuildWidgets();});}
         if(receipt()){closeButton(l+w-67,82,67,18);initReceipt(l,w);return;}
         int toggles=modules()?-6:VIEW_BUTTON*2+4;
-        search=new EditBox(font,l,82,w-72-toggles-6,18,Component.literal("이름 / ID 검색"));search.setMaxLength(64);search.setValue(query);
+        search=new TacticalEditBox(font,l,82,w-72-toggles-6,18,Component.literal("이름 / ID 검색"));search.setMaxLength(64);search.setValue(query);
         search.setResponder(value->{query=value;scroll=0;rebuildWidgets();});addRenderableWidget(search);if(focused)setFocused(search);
         int toggleX=l+w-72-toggles;
         if(!modules())button(Component.empty(),toggleX,82,VIEW_BUTTON,18,true,grid?MUTED:ACCENT,()->{grid=false;scroll=0;rebuildWidgets();});

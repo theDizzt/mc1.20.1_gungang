@@ -75,7 +75,8 @@ final class LobbyScreen extends ArenaScreen {
     }
     @Override public void onClose(){super.onClose();minecraft.gui.setOverlayMessage(Component.literal(LobbyClient.LOBBY.getTranslatedKeyMessage().getString()+Lang.tr(" 키 또는 /gungang lobby로 대기실 다시 열기")),false);}
     @Override protected void init(){
-        languageButton();
+        // In the lobby's own header card (the map preview fills the top right).
+        languageButton(8+leftWidth()-9,17);
         baseW=0;
         for(String zone:List.of("ALPHA","BRAVO","SPECTATOR"))memberScroll.put(zone,offset(zone));
         for(var row:rows()){
@@ -172,7 +173,8 @@ final class LobbyScreen extends ArenaScreen {
         g.fillGradient(0,0,width,height,0xF00C0D0A,0xF01B1D16);TacticalStyle.grid(g,0,0,width,height,24,0x07FFFFFF);
         var head=new Box(8,8,leftWidth(),34);panel(g,head,ACCENT,0);
         g.fill(head.x+7,head.y+7,head.x+9,head.y+27,ACCENT);
-        text(g,"GUNGANG / MATCH LOBBY",head.x+14,head.y+7,leftWidth()-24,INK);text(g,Lang.tr("이름을 끌어 팀 이동 · 다른 팀 이름 위에 놓으면 교체 · 휠 스크롤"),head.x+14,head.y+20,leftWidth()-24,MUTED);
+        int headRoom=leftWidth()-24-languageWidth()-8;
+        text(g,"GUNGANG / MATCH LOBBY",head.x+14,head.y+7,headRoom,INK);text(g,Lang.tr("이름을 끌어 팀 이동 · 다른 팀 이름 위에 놓으면 교체 · 휠 스크롤"),head.x+14,head.y+20,headRoom,MUTED);
         teamPanel(g,alpha(),Lang.tr("알파"),team("ALPHA"),LobbyClient.options.color("ALPHA"));teamPanel(g,bravo(),Lang.tr("브라보"),team("BRAVO"),LobbyClient.options.color("BRAVO"));
         var b=spectators();panel(g,b,MUTED,18);panelTitle(g,b,Lang.tr("관전 / 미배정"),neutral().size()+Lang.tr("명"),null,0,MUTED);
         if(neutral().isEmpty())text(g,Lang.tr("관전자 없음"),b.x+12,b.y+29,b.w-18,DIM);

@@ -25,7 +25,7 @@ final class NicknameChangeScreen extends ArenaScreen {
         parent.init(minecraft,width,height); // drawn behind the dialog: keep its layout in step with the window
         boxWidth=Math.min(320,width-40);boxHeight=128;boxLeft=(width-boxWidth)/2;boxTop=(height-boxHeight)/2;
         String old=input==null?current:input.getValue();
-        input=addRenderableWidget(new EditBox(font,boxLeft+16,boxTop+46,boxWidth-32,20,Component.literal("닉네임")));
+        input=addRenderableWidget(new TacticalEditBox(font,boxLeft+16,boxTop+46,boxWidth-32,20,Component.literal("닉네임")));
         input.setMaxLength(32);input.setValue(old);input.setResponder(v->{error="";sent=false;});setInitialFocus(input);
         int w=(boxWidth-32-6)/2;
         button("변경",boxLeft+16,boxTop+boxHeight-30,w,20,true,ACCENT,this::submit);
