@@ -24,7 +24,7 @@ public final class ToeWeapon {
         if(!down){stopSprint(player,true);return;}
         if(sprinting(player))return;
         var stack=player.getMainHandItem();
-        if(!ToeItem.is(stack)||!allowed(player)||ToeItem.cooldown(player.level(),stack)>0||length(stack)<=ExtraGadgetConfig.toe.initialLength())return;
+        if(!ToeItem.is(stack)||!allowed(player)||Cryo.frozen(player)||GluedEffect.glued(player)||ToeItem.cooldown(player.level(),stack)>0||length(stack)<=ExtraGadgetConfig.toe.initialLength())return;
         SPRINTING.put(player.getUUID(),0.0);
         var speed=player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
         if(speed!=null){
@@ -52,7 +52,8 @@ public final class ToeWeapon {
             var player=server.getPlayerList().getPlayer(id);
             if(player==null){SPRINTING.remove(id);continue;}
             var stack=player.getMainHandItem();
-            if(!ToeItem.is(stack)||!allowed(player)){stopSprint(player,true);continue;}
+            // 42 빙결 ends a sprint (the trail behind stays).
+            if(!ToeItem.is(stack)||!allowed(player)||Cryo.frozen(player)||GluedEffect.glued(player)){stopSprint(player,true);continue;}
             double spent=SPRINTING.get(id)+c.sprintLengthPerSecond()/20;
             var tag=stack.getOrCreateTag();long interval=Math.max(1,Math.round(c.growthSeconds()*20));
             long growth=tag.contains("ToeGrowthTicks")?tag.getLong("ToeGrowthTicks"):Math.max(0,length(stack)-c.initialLength())*interval;
@@ -123,5 +124,20 @@ public final class ToeWeapon {
                 &&(ToeItem.is(owner.getMainHandItem())||ToeItem.blocksSecondary(owner,owner.getMainHandItem())))event.setCanceled(true);
     }
     @SubscribeEvent public static void stopped(net.minecraftforge.event.server.ServerStoppedEvent event){TRAILS.clear();SPRINTING.clear();}
+    // ---- steady stance: 39 in the main hand ignores knockback and pushes ----
+    private static final java.util.UUID STEADY=java.util.UUID.fromString("0b6f3d52-9c1e-4e57-a3a8-2d4e7c915b60");
+    /** Holding 39 in the main hand: knockback and pushes (wind, slams, jet impacts, shotgun shoves) do not move this body. */
+    public static boolean steady(net.minecraft.world.entity.Entity entity){return entity instanceof LivingEntity living&&ToeItem.is(living.getMainHandItem());}
+    /**
+     * Full knockback resistance while 39 is held: vanilla knockback and every GunGang push that scales by the
+     * knockback-resistance attribute (CombatRules, knockback shotgun, arc shock, the blower's blast) drops to zero.
+     */
+    @SubscribeEvent public static void stance(net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent event){
+        var body=event.getEntity();if(body.level().isClientSide)return;
+        var attribute=body.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE);if(attribute==null)return;
+        boolean held=steady(body),has=attribute.getModifier(STEADY)!=null;
+        if(held&&!has)attribute.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(STEADY,"gungang toe steady",1,net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION));
+        else if(!held&&has)attribute.removeModifier(STEADY);
+    }
     private ToeWeapon(){}
 }

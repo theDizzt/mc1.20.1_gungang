@@ -17,8 +17,16 @@ public final class BaseDefenseConfig {
     /** Price of one ammo purchase per weapon ID, independent of weapon price; ammoUnits overrides magazine size. */
     public int defaultAmmoPrice=20;
     public Map<String,Integer> ammoPrices=defaultAmmoPrices();
-    /** Explicit rounds per purchase; absent IDs buy one issued magazine. */
-    public Map<String,Integer> ammoUnits=new LinkedHashMap<>(Map.of("26",8,"19",3,"21",3,"30",3,"05",5));
+    /** Explicit rounds per purchase (overrides ammoMagazines); absent IDs buy issued magazines. */
+    public Map<String,Integer> ammoUnits=new LinkedHashMap<>(Map.of("26",16,"19",3,"21",3,"30",3,"05",5,"33",36,"37",40));
+    /** Issued magazines per purchase for weapons without ammoUnits; absent IDs buy one. */
+    public Map<String,Integer> ammoMagazines=defaultAmmoMagazines();
+    public static Map<String,Integer> defaultAmmoMagazines(){
+        var m=new LinkedHashMap<String,Integer>();
+        for(String id:new String[]{"08","01","02","09","07","13","04","06","25","03","22","20","34"})m.put(id,2);
+        m.put("15",5);m.put("17",3);
+        return m;
+    }
     public Map<String,Integer> weaponDurability=new LinkedHashMap<>(Map.of("88",255,"16",255,"29",384,"31",512,"27",512,"32",384));
     public Map<String,Integer> weaponRepairPrices=new LinkedHashMap<>(Map.of("88",60,"16",90,"29",110,"31",130,"27",100,"32",110));
     public List<String> rechargeableWeapons=new ArrayList<>(List.of("27","32"));
@@ -58,13 +66,13 @@ public final class BaseDefenseConfig {
      * regen (value: health per second per tower), supply (interval: seconds per magazine), medic (value: health per
      * second, radius), discount (value: weapon / ammo price cut %), bounty (value: kill money +%), coin (min..max %:
      * balance after each round), module_discount (value: module price cut %), broadcast_fee (value: damage, radius,
-     * targets per tower, interval seconds).
+     * targets per tower, interval seconds), spotlight (radius: lit area; level 3 value: enemy slow %).
      */
     public static final class Module{public String id,name;public List<ModuleLevel> levels=new ArrayList<>();
         public Module(){}
         Module(String id,String name,ModuleLevel... levels){this.id=id;this.name=name;this.levels=new ArrayList<>(List.of(levels));}
     }
-    static final Set<String> MODULE_IDS=Set.of("fortify","regen","supply","medic","discount","bounty","coin","module_discount","broadcast_fee","material","turret_service");
+    static final Set<String> MODULE_IDS=Set.of("fortify","regen","supply","medic","discount","bounty","coin","module_discount","broadcast_fee","material","turret_service","spotlight");
     static List<Module> defaultModules(){
         var L=new ArrayList<Module>();
         L.add(new Module("fortify","견고한 타워",ModuleLevel.of(750,600),ModuleLevel.of(1500,600),ModuleLevel.of(2250,600)));
@@ -79,12 +87,19 @@ public final class BaseDefenseConfig {
         double[][] range={{95,105},{94,108},{91,117},{86,132}};for(int i=0;i<4;i++){coin.levels.get(i).min=range[i][0];coin.levels.get(i).max=range[i][1];}L.add(coin);
         L.add(new Module("module_discount","용팔이의 비탄의 협곡",ModuleLevel.of(600,10),ModuleLevel.of(1200,20),ModuleLevel.of(2500,40)));
         var fee=new Module("broadcast_fee","TV가 없어도 납부하는 수신료의 가치",ModuleLevel.of(1000,12),ModuleLevel.of(1800,17),ModuleLevel.of(2700,24),ModuleLevel.of(3900,24),ModuleLevel.of(5500,24));
-        for(int i=0;i<5;i++){var l=fee.levels.get(i);l.radius=i<3?24:32;l.targets=i<3?3:4;l.interval=i<4?2:1;}L.add(fee);
+        for(int i=0;i<5;i++){var l=fee.levels.get(i);l.radius=i<3?24:32;l.targets=i<3?3:i<4?4:8;l.interval=1;}L.add(fee);
         // value: durability of barriers, construction blocks and body armor in % of the normal one (cumulative).
         L.add(new Module("material","AS 서비스 센터",ModuleLevel.of(1000,125),ModuleLevel.of(1500,160),ModuleLevel.of(2250,210),ModuleLevel.of(3000,275)));
         // Level 1: turret health +value, level 2: turret ammo capacity +value, level 3: turret repair speed x value.
         L.add(new Module("turret_service","오버클록",ModuleLevel.of(1500,100),ModuleLevel.of(2200,60),ModuleLevel.of(3000,2)));
+        L.add(spotlight());
         return L;
+    }
+    /** radius: lit area around each tower; level 3 value: enemy movement / attack rate cut %. */
+    static Module spotlight(){
+        var light=new Module("spotlight","스포트라이트",ModuleLevel.of(500,0),ModuleLevel.of(2500,0),ModuleLevel.of(5000,15));
+        for(var l:light.levels)l.radius=24;
+        return light;
     }
     /** Tower modules in shop order ([01], [02], ...). */
     public List<Module> modules=defaultModules();
@@ -159,7 +174,7 @@ public final class BaseDefenseConfig {
     /** Settings nothing reads any more, removed from older files on load. */
     private static final List<String> OBSOLETE=List.of("killReward","waveReward","missionReward","fortifyPrice","medicalPrice","baseHealth","maxEnemies","intermissionSeconds","preparationSeconds","enemyWeapon","ammoRules",
             "wallPrice","turretPrice","wallUnlock","turretUnlock","wallHealth","turretHealth","turretDamage","turretIntervalTicks","turretRange");
-    private static final List<String> SECTIONS=List.of("timing","rewards","experience","enemies","scaling","missions","combat","base","bots","rounds","modules","supplies","defaultAmmoPrice","ammoUnits","weaponDurability","weaponRepairPrices","rechargeableWeapons");
+    private static final List<String> SECTIONS=List.of("timing","rewards","experience","enemies","scaling","missions","combat","base","bots","rounds","modules","supplies","defaultAmmoPrice","ammoUnits","ammoMagazines","weaponDurability","weaponRepairPrices","rechargeableWeapons");
     public static BaseDefenseConfig load(){
         Path path=ServerFiles.root().resolve("server/base-defense.json");
         try{
@@ -176,6 +191,8 @@ public final class BaseDefenseConfig {
             if(c==null)throw new IllegalArgumentException("빈 설정");
             if(c.defaultAmmoPrice<0||c.defaultAmmoPrice>1000000||c.ammoUnits==null||c.weaponDurability==null||c.weaponRepairPrices==null||c.rechargeableWeapons==null)throw new IllegalArgumentException("탄약·내구도 설정을 확인하세요.");
             for(var map:List.of(c.ammoUnits,c.weaponDurability))for(var value:map.values())if(value==null||value<1||value>1000000)throw new IllegalArgumentException("구매 발수와 내구도는 1~1000000입니다.");
+            if(c.ammoMagazines==null)c.ammoMagazines=defaultAmmoMagazines();
+            for(var value:c.ammoMagazines.values())if(value==null||value<1||value>1000)throw new IllegalArgumentException("구매 탄창 수는 1~1000입니다.");
             for(var value:c.weaponRepairPrices.values())if(value==null||value<0||value>1000000)throw new IllegalArgumentException("수리 가격은 0~1000000입니다.");
             for(String id:c.weaponDurability.keySet())if(!c.weaponRepairPrices.containsKey(id))throw new IllegalArgumentException("내구도 무기의 수리 가격이 없습니다: "+id);
             for(String id:c.rechargeableWeapons)if(!c.weaponDurability.containsKey(id))throw new IllegalArgumentException("충전 무기의 내구도가 없습니다: "+id);
@@ -253,6 +270,7 @@ public final class BaseDefenseConfig {
                 if(l==null||l.price<0||l.price>10000000)throw new IllegalArgumentException("modules."+m.id+": 가격은 0~10000000");
                 if(m.id.equals("supply")&&!(l.interval>=1&&l.interval<=600))throw new IllegalArgumentException("modules.supply: interval 1~600초");
                 if(m.id.equals("broadcast_fee")&&(!(l.interval>=.5&&l.interval<=600)||!(l.radius>=1&&l.radius<=128)||l.targets<1||l.targets>64))throw new IllegalArgumentException("modules.broadcast_fee: interval 0.5~600초, radius 1~128, targets 1~64");
+                if(m.id.equals("spotlight")&&(!(l.radius>=1&&l.radius<=64)||!(l.value>=0&&l.value<=95)))throw new IllegalArgumentException("modules.spotlight: radius 1~64, value(감속 %) 0~95");
                 if(m.id.equals("medic")&&!(l.radius>=1&&l.radius<=128))throw new IllegalArgumentException("modules.medic: radius 1~128");
                 if(m.id.equals("coin")&&!(l.min>=0&&l.min<=l.max&&l.max<=1000))throw new IllegalArgumentException("modules.coin: 0 <= min <= max <= 1000 (%)");
                 if((m.id.equals("discount")||m.id.equals("module_discount"))&&!(l.value>=0&&l.value<=95))throw new IllegalArgumentException("modules."+m.id+": 인하율 0~95%");
@@ -281,6 +299,10 @@ public final class BaseDefenseConfig {
         for(String key:OBSOLETE)if(object.remove(key)!=null)changed=true;
         if(object.get("rewards") instanceof com.google.gson.JsonObject rewards&&rewards.remove("sideMission")!=null)changed=true;
         if(object.get("rounds") instanceof com.google.gson.JsonArray rounds&&rounds.size()!=c.rounds.size()){object.add("rounds",full.get("rounds"));changed=true;}
+        // 스포트라이트 came after the module list was written: an older file gets it appended.
+        if(object.get("modules") instanceof com.google.gson.JsonArray modules&&c.modules.stream().noneMatch(m->m.id.equals("spotlight"))){
+            var light=spotlight();modules.add(ServerFiles.GSON.toJsonTree(light));c.modules.add(light);changed=true;
+        }
         // Kinds missing from enemies.kinds (an older or trimmed file) are written out too.
         if(object.get("enemies") instanceof com.google.gson.JsonObject enemies){
             for(var key:full.getAsJsonObject("enemies").keySet())if(!enemies.has(key)){enemies.add(key,full.getAsJsonObject("enemies").get(key));changed=true;}

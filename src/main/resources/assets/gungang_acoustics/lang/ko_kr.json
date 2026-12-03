@@ -87,8 +87,6 @@
   "gungang.options.autoSprint.tip": "앞으로 움직이면 달리기 키 없이 자동으로 달립니다.\n사격·조준 키를 누르면 달리기가 풀려 총을 바로 쓸 수 있습니다.",
   "gungang.options.shooterHud": "총게임용 HUD",
   "gungang.options.shooterHud.tip": "초상화·이름·체력 숫자와 막대·1번/왼손 아이템을 표시합니다.\n켜면 바닐라 핫바·하트·경험치·배고픔 표시를 숨깁니다. 음향 효과와 독립적으로 작동합니다.",
-  "gungang.options.hudTilt": "입체 HUD",
-  "gungang.options.hudTilt.tip": "왼쪽 아래 플레이어 카드와 오른쪽 아래 탄약 표시를 화면 가운데 쪽으로 살짝 돌려, 입체적으로 보이게 그립니다.",
   "gungang.options.hint.3": "폰트 설정을 바꾸면 저장할 때 리소스를 다시 불러옵니다.",
   "gungang.hud.slotOne": "1번",
   "gungang.hud.offhand": "왼손",

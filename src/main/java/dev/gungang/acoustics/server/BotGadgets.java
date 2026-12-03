@@ -422,7 +422,7 @@ final class BotGadgets {
     }
 
     private boolean startJet(BotEntity bot,ServerLevel level,Vec3 goal) {
-        if(goal==null||!bot.onGround()||bot.isPassenger()||SafeZones.contains(bot))return false;
+        if(goal==null||!bot.onGround()||bot.isPassenger()||SafeZones.contains(bot)||GluedEffect.glued(bot))return false;
         Vec3 d=goal.subtract(bot.position());double flat=d.horizontalDistance();
         if(flat<20)return false;
         Vec3 direction=new Vec3(d.x/flat,0,d.z/flat);
@@ -438,7 +438,7 @@ final class BotGadgets {
     }
     private void jet(BotEntity bot,ServerLevel level,long now) {
         var config=ExtraGadgetConfig.jet;
-        if(now>=jetEnd||!bot.isAlive()||bot.horizontalCollision&&now>jetEnd-ExtraGadgetConfig.ticks(config.durationSeconds())+2||SafeZones.contains(bot)) {stopJet(bot,level,now);return;}
+        if(now>=jetEnd||!bot.isAlive()||bot.horizontalCollision&&now>jetEnd-ExtraGadgetConfig.ticks(config.durationSeconds())+2||SafeZones.contains(bot)||GluedEffect.glued(bot)) {stopJet(bot,level,now);return;}
         Vec3 motion=jetDirection.scale(config.speed());
         var swept=bot.getBoundingBox().expandTowards(jetPrevious.subtract(bot.position())).expandTowards(motion).inflate(.1);
         var hit=level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,swept,q->q!=bot&&BotEntity.participant(q)&&!SafeZones.contains(q)).stream()

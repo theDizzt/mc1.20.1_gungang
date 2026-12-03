@@ -106,7 +106,7 @@ public final class SurvivalGadgets {
                 .withStyle(net.minecraft.ChatFormatting.GREEN),true);
     }
     public static boolean startJet(ServerPlayer p,ItemStack stack) {
-        if(jetting(p)||p.isPassenger()||p.isFallFlying()||SafeZones.contains(p))return false;
+        if(jetting(p)||p.isPassenger()||p.isFallFlying()||SafeZones.contains(p)||GluedEffect.glued(p))return false;
         p.stopUsingItem();p.setSprinting(false);
         JETS.put(p.getUUID(),new Jet(p.level().getGameTime()+ExtraGadgetConfig.ticks(ExtraGadgetConfig.jet.durationSeconds()),p.position(),p.isNoGravity(),
                 stack.hasTag()&&stack.getTag().getBoolean("GunGangJetpackVerticalFlight")));
@@ -174,7 +174,7 @@ public final class SurvivalGadgets {
             }
         }
         var jet=JETS.get(p.getUUID());if(jet==null)return;
-        if(now>=jet.end()||!p.isAlive()||p.isSpectator()||p.isPassenger()||SafeZones.contains(p)) {stopJet(p);return;}
+        if(now>=jet.end()||!p.isAlive()||p.isSpectator()||p.isPassenger()||SafeZones.contains(p)||GluedEffect.glued(p)) {stopJet(p);return;}
         p.setNoGravity(true);p.fallDistance=0;
         Vec3 direction=jetDirection(p,jet.verticalFlight()),motion=direction.scale(ExtraGadgetConfig.jet.speed());
         var swept=p.getBoundingBox().expandTowards(jet.previous().subtract(p.position())).expandTowards(motion).inflate(.1);
@@ -217,6 +217,7 @@ public final class SurvivalGadgets {
     static void trail(ServerLevel level,UUID owner,Vec3 position,long end){TRAILS.add(new Trail(level,owner,position,end));}
     static void endTrail(UUID owner,long end){TRAILS.replaceAll(t->t.owner().equals(owner)?new Trail(t.level(),t.owner(),t.position(),Math.min(t.end(),end)):t);}
     static void jetImpact(LivingEntity target,Vec3 direction){
+        if(ToeWeapon.steady(target))return;
         if(target instanceof ServerPlayer player){jetImpact(player,direction);return;}
         // The bot: no client to sync, so set its motion directly.
         double strength=ExtraGadgetConfig.jet.knockback();if(strength<=0)return;
@@ -224,6 +225,7 @@ public final class SurvivalGadgets {
         target.setDeltaMovement(old.x*.5+horizontal.x*strength,Math.max(old.y,.35),old.z*.5+horizontal.z*strength);target.hurtMarked=true;
     }
     static void jetImpact(ServerPlayer target,Vec3 direction){
+        if(ToeWeapon.steady(target))return;
         // A skill impulse must survive gun mods cancelling vanilla LivingKnockBackEvent.
         if(jetting(target))stopJet(target);
         double strength=ExtraGadgetConfig.jet.knockback();if(strength<=0||CombatGadgets.shieldBlocked(target))return;

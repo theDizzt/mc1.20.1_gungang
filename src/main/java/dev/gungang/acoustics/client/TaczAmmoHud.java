@@ -34,11 +34,6 @@ public final class TaczAmmoHud {
         int rowTop=bottom-Math.max(rowH,barTop+BAR_H);
         return new Layout(right,w,countTop+rowTop,barTop+rowTop,rowTop,right-w-6-iconW,rowTop+(rowH-iconH)/2);
     }
-    /** The ammo panel's box in GUI coordinates (the three-digit count and the silhouette beside it), for {@link HudTilt}. */
-    static float[] tiltBox(){
-        var mc=Minecraft.getInstance();var l=layout(3);float scale=(float)(2.0/mc.getWindow().getGuiScale());
-        return new float[]{(l.iconX()-8)*scale,l.rowTop()*scale,(l.right()+4)*scale,(l.barTop()+BAR_H)*scale};
-    }
     static void bar(GuiGraphics g,Layout l,float ratio,int color){
         int left=l.right()-l.countW(),fill=Math.round(l.countW()*Math.max(0,Math.min(1,ratio)));
         g.fill(left+1,l.barTop()+1,l.right()+1,l.barTop()+BAR_H+1,SHADOW);
@@ -469,10 +464,7 @@ public final class TaczAmmoHud {
         var api=api();if(api==null)return;
         try {
             event.setCanceled(true);
-            if(api.enabled()){
-                boolean tilted=HudTilt.beginRight(event.getGuiGraphics());
-                try{draw(event.getGuiGraphics(),api);}finally{HudTilt.endRight(event.getGuiGraphics(),tilted);}
-            }
+            if(api.enabled())draw(event.getGuiGraphics(),api);
         } catch(ReflectiveOperationException|RuntimeException failure) {
             // Unexpected TaCZ build: stop replacing and let its own overlay draw from the next frame.
             unavailable=true;TaczAmmoHud.api=null;

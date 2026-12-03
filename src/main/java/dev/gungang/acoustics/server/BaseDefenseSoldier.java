@@ -37,6 +37,9 @@ public final class BaseDefenseSoldier extends PathfinderMob {
     public Kind kind(){return Kind.values()[entityData.get(KIND)];}
     /** Game time until which an M95-scanned invisible zombie stays visible (0: hidden). */
     private long revealedUntil;
+    /** 스포트라이트 Lv.3: movement and attack rate cut by {@link #dazzle} (0..1) until this game time. */
+    private long dazzledUntil;private double dazzle;
+    private static final java.util.UUID DAZZLE=java.util.UUID.fromString("5f0c2b8e-6a43-4c2e-9d1b-7f3a52c1e0a4");
     /** How long one M95 scan pulse keeps an invisible zombie in view. */
     static final int REVEAL_TICKS=100;
     /**
@@ -51,6 +54,21 @@ public final class BaseDefenseSoldier extends PathfinderMob {
         if(kind()!=Kind.INVISIBLE||level().isClientSide)return;
         revealedUntil=level().getGameTime()+REVEAL_TICKS;
         if(isInvisible()){setInvisible(false);removeEffect(net.minecraft.world.effect.MobEffects.INVISIBILITY);}
+    }
+    /** 스포트라이트 Lv.3: slowed by {@code percent} % (movement and attacks) for {@code ticks}, refreshed while lit. */
+    void dazzle(double percent,int ticks){
+        if(level().isClientSide)return;
+        dazzle=Math.max(0,Math.min(.95,percent/100));dazzledUntil=level().getGameTime()+ticks;
+    }
+    private boolean dazzled(){return dazzle>0&&level().getGameTime()<dazzledUntil;}
+    /** Ticks between attacks after the spotlight's dazzle (attack rate x (1 - dazzle)). */
+    private int cooldown(int ticks){return dazzled()?(int)Math.ceil(ticks/(1-dazzle)):ticks;}
+    private void updateDazzle(){
+        var speed=getAttribute(Attributes.MOVEMENT_SPEED);if(speed==null)return;
+        var current=speed.getModifier(DAZZLE);boolean on=dazzled();
+        if(current!=null&&(!on||current.getAmount()!=-dazzle)){speed.removeModifier(DAZZLE);current=null;}
+        if(on&&current==null)speed.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(DAZZLE,"gungang spotlight",-dazzle,net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.MULTIPLY_TOTAL));
+        if(on&&tickCount%10==0)((net.minecraft.server.level.ServerLevel)level()).sendParticles(net.minecraft.core.particles.ParticleTypes.WAX_OFF,getX(),getY()+getBbHeight()+.2,getZ(),2,.25,.1,.25,0);
     }
     private void restoreStealth(){
         if(kind()!=Kind.INVISIBLE||level().isClientSide||revealedUntil==0||level().getGameTime()<revealedUntil)return;
@@ -128,6 +146,7 @@ public final class BaseDefenseSoldier extends PathfinderMob {
         restoreStealth();
         super.tick();
         if(level().isClientSide)return;
+        updateDazzle();
         if(kind()==Kind.PHANTOM)setNoGravity(true);
         if(isAggressive()&&level().getGameTime()>aimUntil)setAggressive(false);
         if(kind()==Kind.MAGMA&&tickCount%10==0)((net.minecraft.server.level.ServerLevel)level()).sendParticles(net.minecraft.core.particles.ParticleTypes.FLAME,getX(),getY()+2,getZ(),8,.7,1.5,.7,0);
@@ -147,7 +166,7 @@ public final class BaseDefenseSoldier extends PathfinderMob {
         if(level().getGameTime()<nextAttack)return;
         if(kind().archer()){
             if(distanceToSqr(target)>32*32)return;
-            nextAttack=level().getGameTime()+RANGED_COOLDOWN;
+            nextAttack=level().getGameTime()+cooldown(RANGED_COOLDOWN);
             var arrow=ARROW.get().create(level());if(arrow==null)return;
             Vec3 from=getEyePosition(),to=target.getEyePosition().add(0,-.15,0);
             arrow.launch(this,from,to.subtract(from),damage,kind()==Kind.SKELETON);
@@ -156,7 +175,7 @@ public final class BaseDefenseSoldier extends PathfinderMob {
             return;
         }
         if(!inMeleeRange(target))return;
-        nextAttack=level().getGameTime()+MELEE_COOLDOWN;
+        nextAttack=level().getGameTime()+cooldown(MELEE_COOLDOWN);
         getLookControl().setLookAt(target,30,30);swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         if(target.hurt(damageSources().mobAttack(this),(float)damage)&&kind()==Kind.MAGMA){
             var match=MatchManager.baseDefense();if(match!=null)match.burn(target,this,match.config.combat.magmaBurnDamage*scale,match.config.combat.magmaBurnSeconds);

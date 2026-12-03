@@ -54,7 +54,6 @@ public final class AcousticConfigScreen extends ArenaScreen {
         // HUD on the left, team display and controls on the right.
         options.add(new Option(2, "compass", AcousticConfig.COMPASS, Boolean::parseBoolean, true));
         options.add(new Option(2, "shooterHud", AcousticConfig.SHOOTER_HUD, Boolean::parseBoolean, true));
-        options.add(new Option(2, "hudTilt", AcousticConfig.HUD_TILT, Boolean::parseBoolean, true));
         options.add(new Option(2, "hudOffsetX", AcousticConfig.HUD_OFFSET_X, s -> ConfigInput.integer(s, 0, 4096), false));
         options.add(new Option(2, "hudOffsetY", AcousticConfig.HUD_OFFSET_Y, s -> ConfigInput.integer(s, 0, 4096), false));
         options.add(new Option(2, "hudTextSize", AcousticConfig.HUD_TEXT_SIZE, s -> ConfigInput.integer(s, 100, 150), false));

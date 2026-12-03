@@ -56,8 +56,6 @@ public final class ShooterHud {
         int y = Math.max(0, screenHeight - HEIGHT - AcousticConfig.HUD_OFFSET_Y.get());
         gui.setupOverlayRenderState(true, false);
         int team = TeamHud.teamColor(player);
-        // The player card (portrait, name, slots, placements) leans in like the ammo panel opposite; HudTilt.
-        boolean tilted = HudTilt.beginLeft(graphics, x, y, x + WIDTH, y + HEIGHT);
         // One soft backing under portrait, name and slots, so the card reads as a unit over bright ground.
         TacticalStyle.round(graphics, x - 3, y - 1, WIDTH + 6, HEIGHT + 3, 0x50141511);
         graphics.fillGradient(x + 64, y + 2, x + WIDTH + 2, y + HEIGHT, 0x10141511, 0x60141511);
@@ -80,7 +78,6 @@ public final class ShooterHud {
         if (player.getAbsorptionAmount() > 0) {
             HudText.draw(graphics, "+" + HudHealth.number(player.getAbsorptionAmount()), x + 3, y + 50, 56, 0xFFFFD36B);
         }
-        HudTilt.endLeft(graphics, tilted);
 
         float health = player.getHealth(), maximum = player.getMaxHealth();
         float fraction = HudHealth.fraction(health, maximum);

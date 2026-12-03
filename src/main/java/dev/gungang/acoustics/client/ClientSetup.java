@@ -118,16 +118,16 @@ public final class ClientSetup {
         event.registerBelow(VanillaGuiOverlay.HOTBAR.id(), "damage_vignette", DamageVignette::render);
         event.registerBelow(VanillaGuiOverlay.HOTBAR.id(), "scan_alert", ScanAlert::render);
         event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "shooter_hud", ShooterHud::render);
-        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "rapier_energy", HudTilt.right(TaczAmmoHud::rapier));
-        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "shuriken_ammo", HudTilt.right(TaczAmmoHud::shuriken));
-        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "magic_book_mana", HudTilt.right(TaczAmmoHud::magicBook));
-        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "moon_staff_target", HudTilt.right(TaczAmmoHud::moonStaff));
-        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "vampire_knives_ammo", HudTilt.right(TaczAmmoHud::vampireKnives));
+        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "rapier_energy", TaczAmmoHud::rapier);
+        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "shuriken_ammo", TaczAmmoHud::shuriken);
+        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "magic_book_mana", TaczAmmoHud::magicBook);
+        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "moon_staff_target", TaczAmmoHud::moonStaff);
+        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "vampire_knives_ammo", TaczAmmoHud::vampireKnives);
         // 빙결: the frozen player looks out through ice, beneath every HUD element.
         CryoClient.init();
         event.registerBelowAll("cryo_frozen_screen", CryoClient::screen);
-        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "toe_length", HudTilt.right(TaczAmmoHud::toe));
-        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "glue_gun_ammo", HudTilt.right(TaczAmmoHud::glueGun));
+        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "toe_length", TaczAmmoHud::toe);
+        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "glue_gun_ammo", TaczAmmoHud::glueGun);
     }
     @SubscribeEvent
     public static void setup(FMLClientSetupEvent event) {

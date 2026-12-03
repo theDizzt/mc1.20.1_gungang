@@ -202,6 +202,9 @@ public final class BaseDefenseMatch {
             case "module_discount"->"모든 모듈 업그레이드 비용 "+number(l.value)+"% 인하";
             case "material"->{double before=index==0?100:m.levels.get(index-1).value;yield "방벽·건설 블록·방탄복 내구성 +"+number(l.value-before)+"% ("+number(l.value)+"%)";}
             case "turret_service"->index==0?"터렛 체력 +"+number(l.value):index==1?"터렛 최대 탄약 용량 +"+number(l.value):"터렛 수리 속도 "+number(l.value)+"배";
+            case "spotlight"->index==0?"송신탑 "+number(l.radius)+"블록 안을 조명으로 밝힘"
+                    :index==1?"자외선 램프 · 조명 안의 은신 몹을 드러냄"
+                    :"눈부신 빛 · 조명 안의 적 이동속도·공격속도 "+number(l.value)+"% 감소";
             case "broadcast_fee"->"송신탑이 "+number(l.radius)+"블록 안 무작위 적 "+l.targets+"명에게 "+number(l.interval)+"초마다 레이저 피해 "+number(l.value);
             default->"";
         };
@@ -231,8 +234,9 @@ public final class BaseDefenseMatch {
         if(id.equals("fortify")&&!modulesDisabled){objectives.fortify((int)Math.round(next.value));maxHealth=objectives.maximum();health=objectives.health();}
         for(var other:players())other.displayClientMessage(Component.literal("송신탑 모듈 · "+m.name+" Lv."+(level+1)+" · "+effect(m,level)+" · "+p.getGameProfile().getName()),true);
     }
-    /** Every second, day and night: 자가 수리 and 적십자 구호현장. */
+    /** Every second, day and night: 자가 수리, 적십자 구호현장 and 스포트라이트. */
     private void modulesEverySecond(){
+        spotlight();
         int regen=(int)Math.round(moduleValue("regen"));
         if(regen>0){for(var site:objectives.sites())if(site.health>0&&site.health<site.maximum)objectives.repair(site,regen);health=objectives.health();}
         var medic=moduleAt("medic");
@@ -270,6 +274,24 @@ public final class BaseDefenseMatch {
         if(index==0&&durable(w))return;
         k.ammo[index*2+1]=(int)Math.min(Integer.MAX_VALUE,(long)k.ammo[index*2+1]+unit(w));count(id,"moduleMagazines",1);
         BotManager.defenseAmmo(id);
+    }
+    private final BaseDefenseSpotlight lights;
+    /**
+     * 스포트라이트: Lv.1 lights the ground around every standing tower, Lv.2 (UV) reveals invisible zombies in that
+     * light, Lv.3 dazzles every enemy in it (movement and attack rate cut by the level's value %). Off in a blackout.
+     */
+    private void spotlight(){
+        var m=config.module("spotlight");int lv=modulesDisabled||m==null?0:Math.min(moduleLevel("spotlight"),m.levels.size());
+        double radius=lv>0?m.levels.get(lv-1).radius:0;
+        lights.update(objectives.sites(),lv>0,radius);
+        if(lv<2)return;
+        double r2=radius*radius,slow=lv>=3?m.levels.get(lv-1).value:0;
+        for(var enemy:enemies){
+            if(!enemy.isAlive()||enemy.isRemoved())continue;
+            if(objectives.sites().stream().noneMatch(s->s.health>0&&enemy.distanceToSqr(s.position)<=r2))continue;
+            enemy.reveal();
+            if(slow>0)enemy.dazzle(slow,30);
+        }
     }
     /** TV가 없어도 납부하는 수신료의 가치: every standing tower lasers random enemies in its radius. */
     private void broadcastFee(BaseDefenseConfig.ModuleLevel fee){
@@ -389,7 +411,7 @@ public final class BaseDefenseMatch {
         int max=config.weaponDurability.get(w.id()),missing=max-durabilityLeft(w,stored);
         return (int)Math.ceil(config.weaponRepairPrices.getOrDefault(w.id(),0)*(double)missing/max*(1-Math.max(0,Math.min(100,moduleValue("discount")))/100));
     }
-    private String ammoUnitLabel(Loadouts.Weapon w){int n=unit(w);return config.ammoUnits.containsKey(w.id())||config.perRound(w.id())?n+"발":"1탄창 ("+n+"발)";}
+    private String ammoUnitLabel(Loadouts.Weapon w){int n=unit(w);return config.ammoUnits.containsKey(w.id())||config.perRound(w.id())?n+"발":magazines(w)+"탄창 ("+n+"발)";}
     // ---- team receipt ----
     private static final int RECEIPT_ROWS=60;
     private final int createdTick;
@@ -596,7 +618,7 @@ public final class BaseDefenseMatch {
         defaultPrimary=config.defaultSecondary.isEmpty()?null:catalog.secondary().stream().filter(w->w.id().equals(config.defaultSecondary)).findFirst()
                 .orElseThrow(()->new IllegalArgumentException("기지방어 기본 주무기 '"+config.defaultSecondary+"'를 찾을 수 없습니다."));
         facilities=new BaseDefenseFacilities(this,level,config);
-        supplies=new BaseDefenseSupplies(this,catalog);
+        supplies=new BaseDefenseSupplies(this,catalog);lights=new BaseDefenseSpotlight(level);
         missions=new BaseDefenseMissions(this,level,plan);
     }
     private void validatePoint(BaseDefensePlan.Point p,String label){
@@ -686,13 +708,14 @@ public final class BaseDefenseMatch {
     /** Hotbar slot of the laser pistol while a bought primary holds slot 0. */
     private static final int LASER_SLOT=1;
     private static int slotOf(int index){return index==0?0:40;}
-    /** Rounds one ammo purchase adds: a full magazine (the weapon's issued load), or one round for per-round weapons. */
+    /** Rounds one ammo purchase adds: ammoUnits, one round for per-round weapons, else ammoMagazines full magazines. */
     private int unit(Loadouts.Weapon w){
         if(config.ammoUnits.containsKey(w.id()))return config.ammoUnits.get(w.id());
         if(config.perRound(w.id()))return 1;
         var tag=w.stack().getTag();int loaded=tag==null?0:tag.getInt(LOADED);
-        return Math.max(1,loaded);
+        return magazines(w)*Math.max(1,loaded);
     }
+    private int magazines(Loadouts.Weapon w){return Math.max(1,config.ammoMagazines.getOrDefault(w.id(),1));}
     /** Writes the stored ammunition onto the issued stack (TaCZ dummy reserve, or the bow's arrow count). */
     private void applyAmmo(ServerPlayer p,int index){
         var stack=LobbyManager.issuedStack(p,slotOf(index));if(stack.isEmpty())return;
@@ -811,7 +834,15 @@ public final class BaseDefenseMatch {
         state[index*2+1]=(int)Math.min(Integer.MAX_VALUE,(long)state[index*2+1]+rounds);
         applyAmmo(p,index);
     }
-    public void start(){if(started)return;started=true;rosterPlayers=Math.max(1,members.size());prepareRoster();MapEnvironment.override(18000L);missions.start(wave);announce("기지방어 시작 · 웨이브 1/"+WAVES+" · "+config.timing.waveSeconds+"초 동안 송신탑을 지키세요.");}
+    /**
+     * The match runs from its first tick: wave 1 opens with the same daytime preparation as every later wave (shop,
+     * facilities, deployables), and what is placed then stays into the night. Wave 1 itself starts when it runs out.
+     */
+    public void start(){
+        if(started)return;started=true;rosterPlayers=Math.max(1,members.size());
+        resting=true;remaining=PREPARATION_SECONDS*20;MapEnvironment.override(6000L);
+        announce("기지방어 시작 · 낮 · "+PREPARATION_SECONDS+"초 준비 후 웨이브 1/"+WAVES+" · 무기와 시설을 정비하세요.");
+    }
     public int seconds(){return (remaining+19)/20;}
     public int wave(){return wave;}
     public String status(){return "기지방어 "+wave+"/"+WAVES+" · "+(!started||resting?"낮 · 준비":spawnStopped?"밤 · 방어 / 스폰 중지":"밤 · 방어")+" · "+objectives.status()+" · 적 "+enemies.size()+" · 미출현 "+pending.size();}
@@ -954,7 +985,7 @@ public final class BaseDefenseMatch {
         if(wave<WAVES)beaverCoin();
         if(wave==WAVES){LobbyManager.finish("ALPHA");return;}
         wave++;resting=true;remaining=PREPARATION_SECONDS*20;MapEnvironment.override(6000L);
-        announce("낮 · 60초 준비 · 무기와 시설을 정비하세요.");
+        announce("낮 · "+PREPARATION_SECONDS+"초 준비 · 무기와 시설을 정비하세요.");
         for(var p:players()){if(dead.remove(p.getUUID()))LobbyManager.reviveDefense(p);else if(!p.isSpectator()){p.setHealth(p.getMaxHealth());equip(p);}}
         for(var bot:livingBots()){bot.setHealth(bot.getMaxHealth());BotManager.defenseLoadout(bot.getUUID());}
         dead.clear(); // dead bots respawn on their next tick
@@ -1473,7 +1504,7 @@ public final class BaseDefenseMatch {
         blockedSince=-1;spawnWarning=false;
     }
     public void close(){
-        if(closed)return;finish("ABORTED");closed=true;supplies.close();objectives.close();repairedPacks.clear();dead.clear();disconnected.clear();missions.endWave();facilities.close();clearEnemies();
+        if(closed)return;finish("ABORTED");closed=true;supplies.close();lights.close();objectives.close();repairedPacks.clear();dead.clear();disconnected.clear();missions.endWave();facilities.close();clearEnemies();
         for(var id:members){var p=server.getPlayerList().getPlayer(id);if(p!=null)GungangNetwork.send(p,new GungangNetwork.DefenseShopView(ServerFiles.GSON.toJson(new BaseDefenseShop.View(session,false,false,false,0,0,0,false,"경기 종료",0,List.of()))));}
         members.clear();ammo.clear();switched.clear();bought.clear();botKits.clear();ownedPrimaries.clear();ownedSecondaries.clear();shopSequences.clear();shopRequests.clear();
     }

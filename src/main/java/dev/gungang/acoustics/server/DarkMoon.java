@@ -199,7 +199,6 @@ public final class DarkMoon {
             modifiers(p,s);s.shield=Math.min(s.shield,p.getAbsorptionAmount());
             if(now%20==0)s.extensions.entrySet().removeIf(e->now-e.getValue()>20);
             updateItemState(p,s);
-            if(s.domainEnd>now&&now%10==0)boundary(p);
         }
         for(var it=ECHOES.iterator();it.hasNext();){var e=it.next();if(e.level.getGameTime()<e.due)continue;it.remove();
             var p=server.getPlayerList().getPlayer(e.owner);var s=STATES.get(e.owner);
@@ -463,14 +462,6 @@ public final class DarkMoon {
     @SubscribeEvent public static void logout(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event){reset(event.getEntity());STATES.remove(event.getEntity().getUUID());}
     @SubscribeEvent public static void dimension(net.minecraftforge.event.entity.player.PlayerEvent.PlayerChangedDimensionEvent event){reset(event.getEntity());}
     @SubscribeEvent public static void stopped(net.minecraftforge.event.server.ServerStoppedEvent event){STATES.clear();LAST_FRAME.clear();WAVES.clear();ECHOES.clear();WAVE_MARKS.clear();BLOOD_MARKS.clear();}
-    private static void boundary(ServerPlayer p){
-        var dust=new DustParticleOptions(new org.joml.Vector3f(.35f,.48f,1),1.1f);
-        for(int i=-10;i<=10;i+=2)for(int a:new int[]{-10,10})for(int b:new int[]{-10,10}){
-            p.serverLevel().sendParticles(dust,p.getX()+i,p.getY()+a,p.getZ()+b,1,0,0,0,0);
-            p.serverLevel().sendParticles(dust,p.getX()+a,p.getY()+i,p.getZ()+b,1,0,0,0,0);
-            p.serverLevel().sendParticles(dust,p.getX()+a,p.getY()+b,p.getZ()+i,1,0,0,0,0);
-        }
-    }
     private static void sendLevel(ServerLevel level,Object packet){for(var p:level.players())GungangNetwork.send(p,packet);}
     private static void sync(net.minecraft.server.MinecraftServer server){
         for(var level:server.getAllLevels()){

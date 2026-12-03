@@ -92,9 +92,9 @@ final class BaseDefenseEditor {
             if(!primary&&BaseDefenseSupplies.product(w.id())!=null)continue;
             var fields=new LinkedHashMap<String,Field>();
             String price=(primary?"primaryPrices.":"secondaryPrices.")+w.id(),unlock=(primary?"primaryUnlocks.":"secondaryUnlocks.")+w.id();
-            for(String key:List.of(price,"ammoPrices."+w.id(),"ammoUnits."+w.id(),"weaponDurability."+w.id(),"weaponRepairPrices."+w.id(),unlock)){
+            for(String key:List.of(price,"ammoPrices."+w.id(),"ammoMagazines."+w.id(),"ammoUnits."+w.id(),"weaponDurability."+w.id(),"weaponRepairPrices."+w.id(),unlock)){
                 JsonElement value=ConfigModify.value(full,key);
-                fields.put(key,new Field(key.startsWith("ammoUnits")?"탄약 1구매 발수 (비우면 1탄창)":key.startsWith("weaponDurability")?"최대 내구도 (비우면 내구도 없음)":key.startsWith("weaponRepairPrices")?"내구도 100% 수리 가격":key.startsWith("ammo")?"탄약 1구매 가격 (할인 전)":key.contains("Unlocks")?"해금 웨이브":"무기 구매 가격 (할인 전)",value,true));
+                fields.put(key,new Field(key.startsWith("ammoMagazines")?"탄약 1구매 탄창 수 (비우면 1탄창)":key.startsWith("ammoUnits")?"탄약 1구매 발수 (탄창 수보다 우선)":key.startsWith("weaponDurability")?"최대 내구도 (비우면 내구도 없음)":key.startsWith("weaponRepairPrices")?"내구도 100% 수리 가격":key.startsWith("ammo")?"탄약 1구매 가격 (할인 전)":key.contains("Unlocks")?"해금 웨이브":"무기 구매 가격 (할인 전)",value,true));
             }
             pages.put((primary?"weapon_":"secondary_")+w.id(),new Page((primary?"주무기 ":"보조 ")+w.id()+" · "+w.name(),fields));
         }

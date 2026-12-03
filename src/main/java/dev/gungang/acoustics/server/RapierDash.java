@@ -17,6 +17,7 @@ public final class RapierDash {
         start(p,yaw,0,distance,ticks);
     }
     public static void start(Player p,float yaw,float pitch,double distance,int ticks){
+        if(GluedEffect.glued(p))return; // 37 glue: no dash
         ticks=Math.max(1,ticks);
         var tag=p.getPersistentData();double speed=distance/ticks;
         var direction=Vec3.directionFromRotation(pitch,yaw).scale(speed);
@@ -26,7 +27,7 @@ public final class RapierDash {
     }
     public static boolean active(Player p){return p.getPersistentData().getInt(LEFT)>0
             &&(p.isControlledByLocalInstance()||p.level().getGameTime()<p.getPersistentData().getLong("RapierMotionEnd"))
-            &&p.isAlive()&&!p.isSpectator()&&!p.isPassenger();}
+            &&p.isAlive()&&!p.isSpectator()&&!p.isPassenger()&&!GluedEffect.glued(p);}
     public static boolean travel(Player p){
         // Remote players are interpolated by vanilla; only the locally controlled body travels here.
         if(!p.isControlledByLocalInstance())return false;

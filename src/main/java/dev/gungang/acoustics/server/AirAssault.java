@@ -65,7 +65,7 @@ public final class AirAssault {
         }
     }
     public static void start(ServerPlayer p,ItemStack stack) {
-        if(FLIGHTS.containsKey(p.getUUID())||p.isPassenger()||p.isFallFlying()||SafeZones.contains(p))return;
+        if(FLIGHTS.containsKey(p.getUUID())||p.isPassenger()||p.isFallFlying()||SafeZones.contains(p)||GluedEffect.glued(p))return;
         var flight=new Flight(p);
         p.stopUsingItem();p.setNoGravity(true);p.fallDistance=0;
         FLIGHTS.put(p.getUUID(),flight);
