@@ -20,13 +20,13 @@ final class LoadoutRetirements {
         try(var files=Files.list(root.resolve("weapons"))){
             for(var file:files.filter(p->p.getFileName().toString().endsWith(".json")).toList()){
                 var json=definition(file);
-                // The magic book moved 39 -> 37 -> 38 (37 is now the glue gun); any older ID goes straight to 38.
-                if(json==null||!json.has("id")||!java.util.Set.of("37","39").contains(json.get("id").getAsString())
-                        ||!json.has("itemNbt")||!json.get("itemNbt").getAsString().contains("gungang:magic_book"))continue;
-                json.addProperty("id","38");
-                Files.writeString(file,ServerFiles.GSON.toJson(json));
-                var target=file.resolveSibling("38_magic-book.json");
-                if(!file.equals(target)&&!Files.exists(target))Files.move(file,target);
+                // 38 was reworked from the magic book into the vampire knives: whatever ID a magic book definition
+                // still holds (37, 38, 39 over its history), it goes to the archive as an editable backup.
+                if(json==null||!json.has("itemNbt")||!json.get("itemNbt").getAsString().contains("gungang:magic_book"))continue;
+                var archive=root.resolve("dummy/weapons");Files.createDirectories(archive);
+                var target=archive.resolve(file.getFileName());
+                for(int suffix=1;Files.exists(target);suffix++)target=archive.resolve(file.getFileName()+".backup-"+suffix);
+                Files.move(file,target);
             }
         }
     }

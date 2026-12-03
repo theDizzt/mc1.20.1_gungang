@@ -17,7 +17,8 @@ import net.minecraft.world.entity.HumanoidArm;
  * Third-person full-body rapier motion through Player Animator, for every player in view. The keyframes live in
  * assets/gungang_acoustics/player_animation/rapier_*.json (editable in Blockbench with the Emotecraft plugin); their
  * 0-100 ticks are attack progress, sampled from the same thrust swing / sweep timestamp the hit and the first-person
- * view use, so no extra network sync is needed and the pose never drifts from the strike. Leg pitch and torso pitch are
+ * view use, so no extra network sync is needed. Leg keyframes come from the resource; upper-body poses use
+ * RapierMotion so the arm, wrist and first-person grip share exactly the same interpolation. Leg pitch and torso pitch are
  * added on top of walking and crouching; the arms are replaced. First person stays on {@link RapierAnimation}.
  */
 public final class RapierBodyAnimation implements IAnimation {
@@ -46,6 +47,7 @@ public final class RapierBodyAnimation implements IAnimation {
     private int sampledTick=-1;
     private KeyframeAnimationPlayer frame;
     private float pitchFollow;
+    private RapierMotion.Pose upper=RapierMotion.sample(false,0);
     private RapierBodyAnimation(AbstractClientPlayer player,MirrorModifier mirror){this.player=player;this.mirror=mirror;}
 
     @Override public boolean isActive(){return drives(player);}
@@ -55,6 +57,7 @@ public final class RapierBodyAnimation implements IAnimation {
         float sweep=RapierAnimation.sweepProgress(player.getMainHandItem(),player,partial);
         boolean swept=sweep>=0;
         float progress=Math.max(0,Math.min(.9999f,swept?sweep:player.getAttackAnim(partial)));
+        upper=RapierMotion.sample(swept,progress);
         var animation=PlayerAnimationRegistry.getAnimation(swept?SWEEP:THRUST);
         float at=progress*LENGTH;int tick=(int)at;
         if(frame==null||animation!=sampled||tick!=sampledTick){frame=new KeyframeAnimationPlayer(animation,tick);sampled=animation;sampledTick=tick;}
@@ -68,21 +71,23 @@ public final class RapierBodyAnimation implements IAnimation {
         if(type==TransformType.POSITION){
             if(!arm)return value;
             // Arms are not children of the torso: carry the shoulders around the torso twist by hand.
-            float yaw=frame.get3DTransform("torso",TransformType.ROTATION,partial,Vec3f.ZERO).getY();
+            float yaw=upper.bodyYaw();
             int side="rightArm".equals(part)?1:-1;
             return new Vec3f(-side*SHOULDER*(float)Math.cos(yaw),value.getY(),side*SHOULDER*(float)Math.sin(yaw));
         }
-        Vec3f pose=frame.get3DTransform(part,type,partial,value);
+        if(type!=TransformType.ROTATION)return value;
         return switch(part){
-            case "rightArm"->new Vec3f(pose.getX()+pitchFollow,pose.getY(),pose.getZ());
-            case "leftArm"->pose;
+            case "rightArm"->new Vec3f(upper.armPitch()+pitchFollow,upper.armYaw(),upper.armRoll());
+            case "leftArm"->{
+                float extension=Math.max(0,-upper.armPitch()-.82f);
+                yield new Vec3f(.20f-.18f*extension,-.32f,-(.22f+.24f*extension));
+            }
             case "rightLeg","leftLeg"->{
                 Vec3f offset=frame.get3DTransform(part,type,partial,Vec3f.ZERO);
                 yield new Vec3f(value.getX()+offset.getX(),value.getY()+offset.getY(),value.getZ()+offset.getZ());
             }
             case "torso"->{
-                Vec3f offset=frame.get3DTransform(part,type,partial,Vec3f.ZERO);
-                yield new Vec3f(value.getX()+offset.getX(),offset.getY(),value.getZ());
+                yield new Vec3f(value.getX()+upper.lean(),upper.bodyYaw(),value.getZ());
             }
             default->value;
         };

@@ -71,6 +71,8 @@ public final class GungangNetwork {
     /** One LAS-5 shot: shooter entity id (-1: none), bullet start and the server-side hit point. */
     /** 41 moon staff: a short-lived heal beam from the caster's staff to the ally, refreshed every other tick. */
     public record StaffBeam(int owner,int target) { }
+    /** 38 vampire knives: {@code victim} was drained by {@code owner} (a knife hit or the dark orb). */
+    public record VampireDrain(int owner,int victim,boolean knife) { }
     /** 41 moon staff: allies near the holder with a status effect to cure (purple [!] on the holder's screen only). */
     public record StaffPatients(int[] ailing) { }
     public record TridentShot(int owner,double fx,double fy,double fz,double tx,double ty,double tz,int color,int ticks) { }
@@ -113,6 +115,9 @@ public final class GungangNetwork {
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(66,StaffPatients.class,(p,b)->b.writeVarIntArray(p.ailing),b->new StaffPatients(b.readVarIntArray(256)),(p,context)->{
             var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.MoonStaffInput.patients(p.ailing)));ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(67,VampireDrain.class,(p,b)->{b.writeVarInt(p.owner);b.writeVarInt(p.victim);b.writeBoolean(p.knife);},b->new VampireDrain(b.readVarInt(),b.readVarInt(),b.readBoolean()),(p,context)->{
+            var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.VampireKnivesClient.drain(p)));ctx.setPacketHandled(true);
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(61,StaffBeam.class,(p,b)->{b.writeVarInt(p.owner);b.writeVarInt(p.target);},b->new StaffBeam(b.readVarInt(),b.readVarInt()),(p,context)->{
             var ctx=context.get();ctx.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->dev.gungang.acoustics.client.Las5Beam.receive(p)));ctx.setPacketHandled(true);

@@ -171,6 +171,20 @@ public final class ExtraGadgetConfig {
     public static final MagicBook MAGIC_BOOK_DEFAULTS=new MagicBook(100,.5,30,50,
             24,15,3,8,.9, 6,15,3,16, 4,32,1, 45,15,32,7, 8,9,.3,24, 13,90,3,8,16, 8,12,.3,256, 8,100,60,8,24,2.5, 16,3,128, 11,10,1.1);
     public static MagicBook magicBook=MAGIC_BOOK_DEFAULTS;
+    /**
+     * 38 vampire knives ({@link VampireKnives}): each left click spends one round of the magazine and throws
+     * knivesPerThrow knives fanned fanAngle degrees apart (attackIntervalSeconds between throws, held to repeat). Every
+     * knife that hurts a body deals knifeDamage and heals the thrower knifeLifesteal. Right click spends orbHealthCost
+     * health (the thrower must have more) and sends a dark orb orbRange blocks straight ahead at orbSpeed blocks per
+     * second; every orbDrainIntervalSeconds it drains orbDrainPerSecond (per second) from each enemy within orbRadius,
+     * healing the thrower orbLifestealPercent of what it took. orbCooldownSeconds between orbs.
+     */
+    public record VampireKnives(int magazine,double reloadSeconds,double attackIntervalSeconds,int knivesPerThrow,double fanAngle,
+                                double knifeDamage,double knifeLifesteal,double projectileSpeed,double flightSeconds,double spreadDegrees,
+                                double orbHealthCost,double orbRange,double orbSpeed,double orbRadius,double orbDrainPerSecond,
+                                double orbDrainIntervalSeconds,double orbLifestealPercent,double orbCooldownSeconds,boolean orbLineOfSight,boolean orbStopsAtWalls){}
+    public static final VampireKnives VAMPIRE_KNIVES_DEFAULTS=new VampireKnives(30,1.5,.35,5,7,11,2,2.2,.8,.4,30,32,4,8,8,.5,100,15,false,true);
+    public static VampireKnives vampireKnives=VAMPIRE_KNIVES_DEFAULTS;
     public record Toe(int initialLength,int maximumLength,int criticalLength,double growthSeconds,
                       double damagePerSecond,double damagePerSecondPerLength,double criticalMultiplier,double damageIntervalSeconds,
                       double stationaryGraceSeconds,double jumpHeight,double spikeWidth,double spikeHeight,
@@ -374,6 +388,14 @@ public final class ExtraGadgetConfig {
         GadgetConfig.bounded(ms.beamRange(),1,256);GadgetConfig.bounded(ms.regenMultiplier(),0,1000);GadgetConfig.bounded(ms.healIntervalSeconds(),.05,10);
         GadgetConfig.bounded(ms.cureRange(),1,256);GadgetConfig.bounded(ms.cureCooldownSeconds(),0,86400);
         if(apply)moonStaff=ms;
+        var vk=GadgetConfig.read("vampire_knives",VampireKnives.class,VAMPIRE_KNIVES_DEFAULTS,overrides,apply);
+        GadgetConfig.bounded(vk.magazine(),1,1000);GadgetConfig.bounded(vk.reloadSeconds(),0,60);GadgetConfig.bounded(vk.attackIntervalSeconds(),.05,10);
+        GadgetConfig.bounded(vk.knivesPerThrow(),1,32);GadgetConfig.bounded(vk.fanAngle(),0,90);GadgetConfig.bounded(vk.knifeDamage(),0,10000);GadgetConfig.bounded(vk.knifeLifesteal(),0,10000);
+        GadgetConfig.bounded(vk.projectileSpeed(),.2,8);GadgetConfig.bounded(vk.flightSeconds(),.05,30);GadgetConfig.bounded(vk.spreadDegrees(),0,45);
+        GadgetConfig.bounded(vk.orbHealthCost(),0,10000);GadgetConfig.bounded(vk.orbRange(),1,256);GadgetConfig.bounded(vk.orbSpeed(),.1,100);GadgetConfig.bounded(vk.orbRadius(),.5,64);
+        GadgetConfig.bounded(vk.orbDrainPerSecond(),0,10000);GadgetConfig.bounded(vk.orbDrainIntervalSeconds(),.05,10);GadgetConfig.bounded(vk.orbLifestealPercent(),0,1000);
+        GadgetConfig.bounded(vk.orbCooldownSeconds(),0,86400);
+        if(apply)vampireKnives=vk;
         var cryo=GadgetConfig.read("cryo_beam",CryoBeam.class,CRYO_BEAM_DEFAULTS,overrides,apply);
         GadgetConfig.bounded(cryo.damage(),0,10000);GadgetConfig.bounded(cryo.slowPercent(),0,100);GadgetConfig.bounded(cryo.slowSeconds(),0,60);
         GadgetConfig.bounded(cryo.freezeContactSeconds(),.05,60);GadgetConfig.bounded(cryo.contactGraceSeconds(),.05,5);GadgetConfig.bounded(cryo.freezeSeconds(),.05,60);

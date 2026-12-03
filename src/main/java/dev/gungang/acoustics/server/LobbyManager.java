@@ -364,7 +364,7 @@ public final class LobbyManager {
         try { work.run(); return 1; } catch (Exception error) { source.sendFailure(Component.literal(String.valueOf(error.getMessage()))); return 0; }
     }
     /** Weapon and gadget keys a frozen (빙결) player cannot use. */
-    private static final Set<String> FROZEN_ACTIONS=Set.of("m95Mode","turretReload","gimmickAttack","airCannon","acidPush","acidSpray","bookInput","bookMode","staffInput","staffMode","glueFire","glueReload","shurikenThrow");
+    private static final Set<String> FROZEN_ACTIONS=Set.of("m95Mode","turretReload","gimmickAttack","airCannon","acidPush","acidSpray","bookInput","bookMode","staffInput","staffMode","glueFire","glueReload","vampireThrow","vampireOrb","vampireReload","shurikenThrow");
     public static void action(ServerPlayer sender, GungangNetwork.Action action) {
         if (server == null) return;
         // 빙결: weapon keys do nothing until the ice breaks (held-key weapons are told nothing is held).
@@ -387,6 +387,9 @@ public final class LobbyManager {
         if(action.action().equals("glueFire")){GlueGunItem.fire(sender,action.value().equals("zoom"));return;}
         if(action.action().equals("glueReload")){GlueGunItem.reload(sender);return;}
         if(action.action().equals("shurikenThrow")){ShurikenItem.attack(sender);return;}
+        if(action.action().equals("vampireThrow")){VampireKnives.attack(sender);return;}
+        if(action.action().equals("vampireOrb")){VampireKnives.orb(sender);return;}
+        if(action.action().equals("vampireReload")){VampireKnives.reload(sender);return;}
         if(action.action().equals("shurikenMode")){ShurikenItem.cycleMode(sender,action.value().equals("-1"));return;}
         if(action.action().equals("shurikenReload")){ShurikenItem.reload(sender);return;}
         if(action.action().equals("shurikenJump")){ShurikenItem.doubleJump(sender);return;}

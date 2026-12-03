@@ -40,6 +40,11 @@ public final class GadgetItems {
     public static final RegistryObject<Item> MAGIC_BOOK=ITEMS.register("magic_book",MagicBookItem::new);
     public static final RegistryObject<Item> TOE=ITEMS.register("toe",ToeItem::new);
     public static final RegistryObject<Item> MOON_STAFF=ITEMS.register("moon_staff",MoonStaffItem::new);
+    /** 38 vampire knives (GeckoLib), its thrown knife (model holder of the projectile) and its dark orb. */
+    public static final RegistryObject<Item> VAMPIRE_KNIVES=ITEMS.register("vampire_knives",VampireKnivesItem::new);
+    public static final RegistryObject<Item> VAMPIRE_DAGGER=ITEMS.register("vampire_dagger",()->new Item(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<EntityType<VampireKnifeEntity>> VAMPIRE_KNIFE=ENTITIES.register("vampire_knife",()->EntityType.Builder.<VampireKnifeEntity>of(VampireKnifeEntity::new,MobCategory.MISC).sized(.3f,.3f).clientTrackingRange(10).updateInterval(1).build("gungang_acoustics:vampire_knife"));
+    public static final RegistryObject<EntityType<VampireOrbEntity>> VAMPIRE_ORB=ENTITIES.register("vampire_orb",()->EntityType.Builder.<VampireOrbEntity>of(VampireOrbEntity::new,MobCategory.MISC).sized(.8f,.8f).clientTrackingRange(10).updateInterval(1).build("gungang_acoustics:vampire_orb"));
     /** 37 glue gun, its rounds, its pools and the pools' glued effect. */
     public static final RegistryObject<Item> GLUE_GUN=ITEMS.register("glue_gun",GlueGunItem::new);
     public static final RegistryObject<EntityType<GlueShotEntity>> GLUE_SHOT=ENTITIES.register("glue_shot",()->EntityType.Builder.<GlueShotEntity>of(GlueShotEntity::new,MobCategory.MISC).sized(.25f,.25f).clientTrackingRange(10).updateInterval(1).build("gungang_acoustics:glue_shot"));

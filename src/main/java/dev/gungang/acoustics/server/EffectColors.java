@@ -26,6 +26,8 @@ public final class EffectColors {
             new Effect("m95","34 M95","탄도선",0x85DBD9,-1),
             new Effect("trident","36 LAS-16 트라이던트","레이저 광선",0x00FFFF,-1),
             new Effect("moon_staff","41 은빛 달의 지팡이","치유 광선·해제 입자",0xFFFFFF,-1),
+            new Effect("vampire_knives","38 뱀파이어 칼날","칼날 발광·칼날 광선·흡혈 광선",0xFF1E32,0x8A0014),
+            new Effect("vampire_orb","38 뱀파이어 칼날","암흑 구체·흡혈 범위",0x8A0A1E,0x14000A),
             new Effect("shuriken","33 수리검","비행 궤적",0xB852FF,-1),
             new Effect("orbital_strike","87 궤도폭격","조준 링·광선",0xFF0DD9,-1),
             new Effect("jetpack","93 제트팩","비행 글로우",0xFF3B2E,-1),
