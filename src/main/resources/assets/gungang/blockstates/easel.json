@@ -50,6 +50,54 @@
     },
     "facing=west,part=3": {
       "model": "gungang:block/easel_part"
+    },
+    "facing=north,part=4": {
+      "model": "gungang:block/easel_part"
+    },
+    "facing=north,part=5": {
+      "model": "gungang:block/easel_part"
+    },
+    "facing=north,part=6": {
+      "model": "gungang:block/easel_part"
+    },
+    "facing=north,part=7": {
+      "model": "gungang:block/easel_part"
+    },
+    "facing=east,part=4": {
+      "model": "gungang:block/easel_part"
+    },
+    "facing=east,part=5": {
+      "model": "gungang:block/easel_part"
+    },
+    "facing=east,part=6": {
+      "model": "gungang:block/easel_part"
+    },
+    "facing=east,part=7": {
+      "model": "gungang:block/easel_part"
+    },
+    "facing=south,part=4": {
+      "model": "gungang:block/easel_part"
+    },
+    "facing=south,part=5": {
+      "model": "gungang:block/easel_part"
+    },
+    "facing=south,part=6": {
+      "model": "gungang:block/easel_part"
+    },
+    "facing=south,part=7": {
+      "model": "gungang:block/easel_part"
+    },
+    "facing=west,part=4": {
+      "model": "gungang:block/easel_part"
+    },
+    "facing=west,part=5": {
+      "model": "gungang:block/easel_part"
+    },
+    "facing=west,part=6": {
+      "model": "gungang:block/easel_part"
+    },
+    "facing=west,part=7": {
+      "model": "gungang:block/easel_part"
     }
   }
 }

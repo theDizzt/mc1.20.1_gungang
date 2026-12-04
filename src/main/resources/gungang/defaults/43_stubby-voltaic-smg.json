@@ -1,0 +1,19 @@
+{
+  "id": "43",
+  "category": "히든",
+  "itemNbt": "{Count:1b,id:\"tacz:modern_kinetic_gun\",tag:{GunCurrentAmmoCount:25,GunFireMode:\"AUTO\",GunId:\"deep_rock_galactic:voltaic\",HasBulletInBarrel:1b,VoltaicMode:0}}",
+  "name": "\"Stubby\" Voltaic SMG",
+  "nameEn": "\"Stubby\" Voltaic SMG",
+  "releaseDate": "2027-01-01",
+  "maxHealth": 100,
+  "movementSpeed": 100,
+  "description": "노란 전기를 두른 탄을 쏘는 기관단총. 발당 피해 2, 맞은 대상은 1초간 감전됩니다.\n조정관 BUILD: 좌클릭으로 피뢰침 모양의 코일을 설치합니다 (최대 5개, 넘으면 가장 오래된 코일이 사라집니다).\n코일을 쏘면 24초간 충전되고, 터렛을 쏘면 피해 대신 40초간 충전되어 코일처럼 동작합니다.\n충전된 코일·터렛끼리 16블록 이내면 꼭대기끼리 전류가 이어집니다. 충전된 코일이나 전류에 닿으면 0.25초마다 11 피해(초당 44)와 감전을 받습니다.\n전기는 팀 구분 없이 자신도 맞습니다. 터렛은 전기 피해를 입지 않습니다.",
+  "usage": "좌클릭: 사격 (AUTO) / 코일 설치 (BUILD)\nT 또는 마우스 휠: 조정관 AUTO ↔ BUILD",
+  "specs": {"damage":"발당 2 + 감전 1초","accuracy":"기관단총","stability":"보통","range":"중거리","fireRate":"800 RPM"},
+  "stats": [
+    {"name":"탄창","value":"25발"},
+    {"name":"코일","value":"최대 5개 / 탄에 맞으면 24초 충전"},
+    {"name":"터렛 충전","value":"40초 (터렛은 전기 피해 없음)"},
+    {"name":"전류","value":"16블록 이내 / 0.25초마다 11 (초당 44) + 감전 / 아군·자신 포함"}
+  ]
+}

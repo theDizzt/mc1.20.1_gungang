@@ -48,6 +48,7 @@ public final class BaseDefenseMissionWorld {
             else missions.fail("delivery","수하물 생성 실패");
         }
         if(missions.pending("safe")){safe=installNearTower(Blocks.BARREL);if(safe==null)missions.fail("safe","송신탑 주변 금고 설치 공간 부족");else label(Vec3.atBottomCenterOf(safe).add(0,1.3,0),"와정규의 금고 · 폭탄 해체 키",false);}
+        if(missions.pending("cleanup"))stains();
         if(missions.pending("slots")){slots=installNearTower(PartyBlocks.SLOT_MACHINE.get());if(slots==null)missions.fail("slots","송신탑 주변 슬롯머신 설치 공간 부족");else label(Vec3.atBottomCenterOf(slots).add(0,2.2,0),"강원랜드 · 같은 그림 3개",false);}
     }
     private BlockPos installNearTower(Block block){
@@ -89,6 +90,17 @@ public final class BaseDefenseMissionWorld {
         var used=new HashSet<Integer>(List.of(first));var codes=new ArrayList<String>();codes.add(password);codes.add(password);
         while(used.size()<4){int fake=level.random.nextInt(10000);if(used.add(fake)){String text=String.format(Locale.ROOT,"%04d",fake);codes.add(text);codes.add(text);}}
         Collections.shuffle(codes,new Random(level.random.nextLong()));
+        var candidates=reachableFloors(true);
+        var points=spread(candidates,8,new int[]{8,5,3});
+        if(points.size()<8){missions.fail("safe","송신탑 밖 암호를 새길 바닥 8곳이 부족합니다.");return;}
+        for(int i=0;i<8;i++)label(Vec3.atBottomCenterOf(points.get(i)).add(0,.025,0),codes.get(i),true);
+        match.announceMission("금고 암호가 바닥 8곳에 새겨졌습니다. 진짜 1개 · 가짜 3개, 각각 2곳씩!");
+    }
+    /**
+     * Open floors players can walk to from their spawns or the towers, shuffled: the map's preview box alone reaches
+     * past walls and onto roofs. {@code awayFromTowers}: none within 12 blocks of a tower.
+     */
+    private List<BlockPos> reachableFloors(boolean awayFromTowers){
         var area=match.missionMap().previewArea();
         var anchors=new ArrayList<Vec3>();anchors.add(spawn(match.missionMap().alphaSpawn()));anchors.add(spawn(match.missionMap().bravoSpawn()));for(var e:plan.entrances())anchors.add(e.spawn().vector());for(var p:plan.sites())anchors.add(p.vector());
         int minX=area!=null?area.minX():(int)anchors.stream().mapToDouble(p->p.x).min().orElse(0)-8,maxX=area!=null?area.maxX():(int)anchors.stream().mapToDouble(p->p.x).max().orElse(0)+8;
@@ -100,18 +112,94 @@ public final class BaseDefenseMissionWorld {
         var candidates=new ArrayList<BlockPos>();
         for(var at:reachable(starts,bounds)){
             if(!clueFloor(at))continue;var pos=Vec3.atBottomCenterOf(at);
-            if(plan.sites().stream().anyMatch(p->{var v=p.vector().subtract(pos);return v.x*v.x+v.z*v.z<=144;}))continue;
+            if(awayFromTowers&&plan.sites().stream().anyMatch(p->{var v=p.vector().subtract(pos);return v.x*v.x+v.z*v.z<=144;}))continue;
             candidates.add(at);
         }
         Collections.shuffle(candidates,new Random(level.random.nextLong()));
+        return candidates;
+    }
+    /** Up to {@code count} of {@code candidates}, as far apart as the spacings (blocks, widest first) allow. */
+    private static List<BlockPos> spread(List<BlockPos> candidates,int count,int[] spacings){
         var points=new ArrayList<BlockPos>();
-        for(int spacing:new int[]{64,25,9}){
-            for(var at:candidates){if(points.size()>=8)break;if(points.stream().noneMatch(p->p.distSqr(at)<spacing))points.add(at);}
-            if(points.size()>=8)break;
+        for(int spacing:spacings){
+            int squared=spacing*spacing;
+            for(var at:candidates){if(points.size()>=count)break;if(points.stream().noneMatch(p->p.distSqr(at)<squared))points.add(at);}
+            if(points.size()>=count)break;
         }
-        if(points.size()<8){missions.fail("safe","송신탑 밖 암호를 새길 바닥 8곳이 부족합니다.");return;}
-        for(int i=0;i<8;i++)label(Vec3.atBottomCenterOf(points.get(i)).add(0,.025,0),codes.get(i),true);
-        match.announceMission("금고 암호가 바닥 8곳에 새겨졌습니다. 진짜 1개 · 가짜 3개, 각각 2곳씩!");
+        return points;
+    }
+
+    // ---- [08] 환경미화: stains on the floor, wiped by the 35 blower's wind ----
+    private final List<Display.BlockDisplay> stains=new ArrayList<>();
+    private int wiped;
+    private void stains(){
+        int count=match.config.missions.cleanupStains;
+        var points=spread(reachableFloors(false),count,new int[]{8,5,3,1});
+        if(points.size()<count){missions.fail("cleanup","얼룩을 남길 바닥 "+count+"곳이 부족합니다.");return;}
+        var blocks=List.of(Blocks.MUD,Blocks.BROWN_CONCRETE_POWDER,Blocks.PACKED_MUD,Blocks.SOUL_SOIL);
+        for(var at:points){
+            var display=EntityType.BLOCK_DISPLAY.create(level);if(display==null)continue;
+            var tag=new net.minecraft.nbt.CompoundTag();
+            tag.put("block_state",net.minecraft.nbt.NbtUtils.writeBlockState(blocks.get(level.random.nextInt(blocks.size())).defaultBlockState()));
+            // A thin, randomly sized and turned slab of dirt-coloured block, centred on the floor block.
+            float size=.75f+level.random.nextFloat()*.5f,yaw=level.random.nextFloat()*(float)Math.PI;
+            float cos=(float)Math.cos(yaw),sin=(float)Math.sin(yaw);
+            var transformation=new net.minecraft.nbt.CompoundTag();
+            transformation.put("left_rotation",floats(0,(float)Math.sin(yaw/2),0,(float)Math.cos(yaw/2)));
+            transformation.put("right_rotation",floats(0,0,0,1));
+            // The block's corner, turned with it, so the turned slab stays centred.
+            float half=size/2;
+            transformation.put("translation",floats(-(half*cos+half*sin),0,-(-half*sin+half*cos)));
+            transformation.put("scale",floats(size,.02f,size));
+            tag.put("transformation",transformation);
+            display.load(tag);
+            display.setPos(at.getX()+.5,at.getY()+.01,at.getZ()+.5);
+            if(level.addFreshEntity(display))stains.add(display);
+        }
+        match.announceMission("맵 곳곳 바닥에 얼룩 "+stains.size()+"개가 생겼습니다. 송풍기 바람으로 모두 지우세요!");
+    }
+    private static net.minecraft.nbt.ListTag floats(float... values){var list=new net.minecraft.nbt.ListTag();for(float v:values)list.add(net.minecraft.nbt.FloatTag.valueOf(v));return list;}
+    /** A blower's wind cone this tick ({@link WindBlower}): stains it reaches in the open are wiped. */
+    public static void blown(ServerLevel at,LivingEntity owner,Vec3 eye,Vec3 look,double range,double slope){
+        var m=MatchManager.baseDefense();if(m==null)return;var world=m.missions().world();
+        if(world.level!=at||world.stains.isEmpty()||!world.missions.pending("cleanup"))return;
+        boolean any=false;
+        for(var it=world.stains.iterator();it.hasNext();){
+            var stain=it.next();var spot=stain.position().add(0,.05,0);
+            var offset=spot.subtract(eye);double along=offset.dot(look);
+            if(along<0||along>range||offset.subtract(look.scale(along)).length()>along*slope+.6)continue;
+            if(at.clip(new net.minecraft.world.level.ClipContext(eye,spot.add(0,.15,0),net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,owner)).getType()!=net.minecraft.world.phys.HitResult.Type.MISS)continue;
+            at.sendParticles(net.minecraft.core.particles.ParticleTypes.CLOUD,spot.x,spot.y+.1,spot.z,6,.3,.05,.3,.02);
+            at.playSound(null,spot.x,spot.y,spot.z,net.minecraft.sounds.SoundEvents.BRUSH_GENERIC,net.minecraft.sounds.SoundSource.PLAYERS,.8f,1.2f);
+            stain.discard();it.remove();world.wiped++;any=true;
+        }
+        if(any)world.missions.progress("cleanup",world.wiped);
+    }
+
+    // ---- [10] 점등: mission coils that must each be joined into a 43 Voltaic current ----
+    private final List<VoltaicCoilEntity> coils=new ArrayList<>();
+    private boolean coilsPlaced;
+    private void coils(){
+        coilsPlaced=true;var c=match.config.missions;int count=c.lightingCoils;
+        var candidates=new ArrayList<BlockPos>();
+        for(var at:reachableFloors(false)){
+            var box=new net.minecraft.world.phys.AABB(at.getX(),at.getY(),at.getZ(),at.getX()+1,at.getY()+VoltaicCoilEntity.HEIGHT,at.getZ()+1);
+            if(SafeZones.contains(level,at.getX()+.5,at.getY()+.1,at.getZ()+.5)||LobbyManager.inEitherSpawn(level,box)||!level.noCollision(box))continue;
+            candidates.add(at);
+        }
+        var points=spread(candidates,count,new int[]{Math.max(1,c.lightingSpacing)});
+        if(points.size()<count){missions.fail("lighting","코일 "+count+"개를 "+c.lightingSpacing+"블록 간격으로 설치할 바닥이 부족합니다.");return;}
+        for(var at:points){
+            var coil=GadgetItems.VOLTAIC_COIL.get().create(level);if(coil==null)continue;
+            coil.mission(Vec3.atBottomCenterOf(at));
+            if(level.addFreshEntity(coil))coils.add(coil);
+        }
+        match.announceMission("미션 코일 "+coils.size()+"개가 설치되었습니다. 스터비 볼테익으로 충전해 모두 전류로 연결하세요!");
+    }
+    private void lighting(){
+        int lit=0;
+        for(var coil:coils)if(coil.lit())lit++;
+        missions.progress("lighting",lit);
     }
     /** Walk the floor from {@code starts}: steps of one block up, drops of up to four, doors and gates passable. */
     private List<BlockPos> reachable(List<Vec3> starts,net.minecraft.world.level.levelgen.structure.BoundingBox bounds){
@@ -154,11 +242,14 @@ public final class BaseDefenseMissionWorld {
     public String description(String id){int seconds=match.config.missions.sideLimitSeconds;return switch(id){
         case "delivery"->"알파 기지 수하물 → 브라보 기지 · 폭탄 해체 키로 들기/내려놓기 · 운반 중 무기 불가, 이동 -10% · "+seconds+"초 제한";
         case "safe"->"시작 "+match.config.missions.safeRevealSeconds+"초 후 송신탑 반경 12블록 밖 바닥 암호 8개 (진짜 1종 · 가짜 3종, 각 2곳) · 송신탑 금고 조준 후 폭탄 해체 키 · 키패드 입력 · "+seconds+"초 제한";
+        case "cleanup"->"맵 바닥 곳곳의 얼룩 "+match.config.missions.cleanupStains+"개를 송풍기 [35] 바람으로 모두 지우기 · 라운드 시간 안에";
+        case "lighting"->"시작 "+match.config.missions.lightingDelaySeconds+"초 후 미션 코일 "+match.config.missions.lightingCoils+"개 설치 · 스터비 볼테익 [43]으로 충전해 코일마다 한 번씩 전류로 연결 (설치 코일·터렛 중계 가능) · 라운드 시간 안에";
         default->"송신탑 영역의 슬롯머신 우클릭 · 같은 그림 3개 (777 외에도 성공) · "+seconds+"초 제한";
     };}
     public void tick(int ticks){
         for(String id:List.of("delivery","safe","slots"))if(missions.pending(id)&&ticks>match.config.missions.sideLimitSeconds*20)missions.fail(id,"제한 시간 초과");
         if(missions.pending("safe")&&!revealed&&ticks>=match.config.missions.safeRevealSeconds*20)reveal();
+        if(missions.pending("lighting")){if(!coilsPlaced&&ticks>=match.config.missions.lightingDelaySeconds*20)coils();else if(coilsPlaced&&ticks%10==0)lighting();}
         if(carrier!=null){
             if(!missions.pending("delivery")||!eligible(carrier)){drop();}
             else{
@@ -219,6 +310,8 @@ public final class BaseDefenseMissionWorld {
         drop();if(cargo!=null)cargo.discard();cargo=null;
         for(var e:displays)e.discard();displays.clear();
         for(var entry:originals.entrySet())level.setBlock(entry.getKey(),entry.getValue(),3);originals.clear();
+        for(var e:stains)e.discard();stains.clear();wiped=0;
+        for(var e:coils)e.discard();coils.clear();coilsPlaced=false;
         safe=null;slots=null;password=null;revealed=false;lastSpin=-1;nextCode=0;safeSessions.clear();
     }
 }

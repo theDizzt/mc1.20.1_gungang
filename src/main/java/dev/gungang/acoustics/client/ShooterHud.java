@@ -56,9 +56,6 @@ public final class ShooterHud {
         int y = Math.max(0, screenHeight - HEIGHT - AcousticConfig.HUD_OFFSET_Y.get());
         gui.setupOverlayRenderState(true, false);
         int team = TeamHud.teamColor(player);
-        // One soft backing under portrait, name and slots, so the card reads as a unit over bright ground.
-        TacticalStyle.round(graphics, x - 3, y - 1, WIDTH + 6, HEIGHT + 3, 0x50141511);
-        graphics.fillGradient(x + 64, y + 2, x + WIDTH + 2, y + HEIGHT, 0x10141511, 0x60141511);
         portrait(graphics, x, y + 2, 62, team);
         if (player instanceof net.minecraft.client.player.AbstractClientPlayer human)
             PlayerFaceRenderer.draw(graphics, human.getSkinTextureLocation(), x + 3, y + 5, 56, human.isModelPartShown(PlayerModelPart.HAT), false);

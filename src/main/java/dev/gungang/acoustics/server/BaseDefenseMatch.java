@@ -591,7 +591,7 @@ public final class BaseDefenseMatch {
         double blast=config.combat.creeperBlastRadius;
         for(var target:level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,enemy.getBoundingBox().inflate(blast),e->!(e instanceof BaseDefenseSoldier)&&!e.isSpectator()&&e.isAlive()))
             if(enemy.distanceToSqr(target)<=blast*blast&&enemy.hasLineOfSight(target))target.hurt(level.damageSources().explosion(enemy,enemy),(float)enemy.damage());
-        for(var site:objectives.sites())if(site.health>0&&enemy.distanceToSqr(site.position)<=blast*blast)damageBase(site,(int)Math.ceil(enemy.damage()));
+        for(var site:objectives.sites())if(site.health>0&&enemy.distanceToSqr(site.position)<=blast*blast)damageBase(site,(int)Math.ceil(enemy.damage()*missions.damageMultiplier()));
         level.sendParticles(ParticleTypes.EXPLOSION_EMITTER,enemy.getX(),enemy.getY(),enemy.getZ(),1,0,0,0,0);
         level.playSound(null,enemy.blockPosition(),net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE,net.minecraft.sounds.SoundSource.HOSTILE,2,1);
     }
@@ -929,7 +929,7 @@ public final class BaseDefenseMatch {
             if(deployment==null)continue;
             var site=objectives.nearest(enemy.position());
             if(elapsed%20==0&&enemy.distanceToSqr(site.position)<16&&seesSite(enemy,site)){
-                if(enemy.kind().creeper())enemy.ignite();else damageBase(site,(int)Math.ceil(enemy.damage()));
+                if(enemy.kind().creeper())enemy.ignite();else damageBase(site,(int)Math.ceil(enemy.damage()*missions.damageMultiplier()));
             }
             // Stuck or strayed enemies are moved only while untouched: one that was attacked stays where it is.
             if(elapsed%100==0&&!deployment.attacked&&(enemy.distanceToSqr(site.position)>80*80||enemy.getY()>site.position.y+16||deployment.stalled>=100)){
@@ -979,8 +979,9 @@ public final class BaseDefenseMatch {
         supplies.repairArmor();
         awardWave(wave==WAVES);
         spawnStopped=false;
-        count(null,"cleared",1);count(null,"clearBaseHealth",health);missions.endWave();clearEnemies();
-        int bonus=waveReward(wave);rewardAll(bonus);
+        count(null,"cleared",1);count(null,"clearBaseHealth",health);
+        double moon=missions.moneyMultiplier();missions.endWave();clearEnemies();
+        int bonus=(int)Math.round(waveReward(wave)*moon);rewardAll(bonus);
         announce("웨이브 "+wave+" 방어 성공 · 클리어 보너스 +$"+bonus);
         if(wave<WAVES)beaverCoin();
         if(wave==WAVES){LobbyManager.finish("ALPHA");return;}
@@ -1104,7 +1105,9 @@ public final class BaseDefenseMatch {
         enemy.setCustomName(Component.literal(kind.label+(kind==BaseDefenseRoster.Kind.SLIME?" "+new String[]{"대","중","소"}[stage]:"")+" · W"+wave));
         return enemy;
     }
-    public void killed(BaseDefenseSoldier enemy,net.minecraft.world.entity.Entity killer){
+    public void killed(BaseDefenseSoldier enemy,net.minecraft.world.entity.Entity killer){killed(enemy,killer,false);}
+    /** {@code toe}: the killing blow came from 39 발가락's spikes or body slam ([09] 꼬리물기). */
+    public void killed(BaseDefenseSoldier enemy,net.minecraft.world.entity.Entity killer,boolean toe){
         if(!started||resting||!enemies.remove(enemy))return;
         var deployment=deployments.remove(enemy);
         if(enemy.kind()==BaseDefenseRoster.Kind.SLIME&&enemy.stage()<2&&deployment!=null){
@@ -1118,7 +1121,7 @@ public final class BaseDefenseMatch {
         if(helpers!=null)for(var id:helpers)if(killer==null||!id.equals(killer.getUUID()))count(id,"assists",1);
         // Every soldier that dies counts for the team (kill mission, HUD) and pays its reward into the shared balance,
         // whoever or whatever killed it (players, bots, turrets, the map); players also get it in their own stats.
-        int reward=bounty(enemy.reward());
+        int reward=(int)Math.round(bounty(enemy.reward())*missions.moneyMultiplier());
         earn(reward);kills++;totalKills++;
         if(killer instanceof net.minecraft.world.entity.LivingEntity living&&member(living)){
             waveKills.merge(living.getUUID(),1,Integer::sum);
@@ -1127,7 +1130,7 @@ public final class BaseDefenseMatch {
         }else if(killer!=null&&BotManager.identity(killer.getUUID()))count(null,"botKills",1);
         else count(null,"otherKills",1);
         count(null,"killIncome",reward);
-        missions.killed(enemy);
+        missions.killed(enemy,toe);
     }
     private int quota(){return missionQuota(wave);}
     int missionQuota(int wave){

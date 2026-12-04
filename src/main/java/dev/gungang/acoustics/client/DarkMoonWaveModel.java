@@ -21,7 +21,7 @@ final class DarkMoonWaveModel {
     @SuppressWarnings("unchecked") private static List<float[]>[] load(){
         List<float[]>[] all=new List[4];
         for(int i=0;i<4;i++){
-            try(var input=DarkMoonWaveModel.class.getResourceAsStream("/assets/gungang/models/moon_slash/"+NAMES[i]+".json")){
+            try(var input=DarkMoonWaveModel.class.getResourceAsStream("/assets/gungang/meshes/moon_slash/"+NAMES[i]+".json")){
                 if(input==null)throw new IllegalStateException("Missing moon slash mesh: "+NAMES[i]);
                 var faces=new ArrayList<float[]>();
                 for(var face:JsonParser.parseReader(new InputStreamReader(input,StandardCharsets.UTF_8)).getAsJsonArray()){

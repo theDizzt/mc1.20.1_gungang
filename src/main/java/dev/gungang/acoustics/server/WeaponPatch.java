@@ -467,6 +467,7 @@ public final class WeaponPatch {
             var stack = weapon.stack();
             if (Trident.is(stack)) return "trident";
             if (Cryo.is(stack)) return "cryo_beam";
+            if (Voltaic.is(stack)) return "voltaic_smg";
             if (M95.is(stack)) return "m95";
             if (KatanaSpin.katana(stack)) return "katana";
             if (TwinBlades.is(stack)) return "twin_blades";

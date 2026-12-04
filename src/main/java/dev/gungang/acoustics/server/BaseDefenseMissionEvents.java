@@ -29,7 +29,8 @@ public final class BaseDefenseMissionEvents {
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public static void projectile(net.minecraftforge.event.entity.EntityJoinLevelEvent e){if(e.getEntity() instanceof net.minecraft.world.entity.projectile.Projectile projectile&&projectile.getOwner() instanceof LivingEntity owner&&BaseDefenseMissionWorld.blocked(owner))e.setCanceled(true);}
     @SubscribeEvent(priority=EventPriority.HIGHEST)
-    public static void damage(net.minecraftforge.event.entity.living.LivingAttackEvent e){if(e.getSource().getEntity() instanceof LivingEntity owner&&BaseDefenseMissionWorld.blocked(owner))e.setCanceled(true);}
+    // 39 발가락 is worn, not wielded: its spikes and body slam keep working while carrying the delivery cargo.
+    public static void damage(net.minecraftforge.event.entity.living.LivingAttackEvent e){if(e.getSource().getEntity() instanceof LivingEntity owner&&!(e.getSource().getDirectEntity() instanceof ToeTrailEntity)&&BaseDefenseMissionWorld.blocked(owner))e.setCanceled(true);}
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void death(net.minecraftforge.event.entity.living.LivingDeathEvent e){var w=world();if(w!=null&&!e.isCanceled()&&e.getEntity() instanceof ServerPlayer p)w.leaving(p);}
     @SubscribeEvent public static void logout(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent e){var w=world();if(w!=null&&e.getEntity() instanceof ServerPlayer p)w.leaving(p);}

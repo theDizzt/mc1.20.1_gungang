@@ -47,13 +47,15 @@ public final class BaseDefenseEvents {
     }
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void death(net.minecraftforge.event.entity.living.LivingDeathEvent event){
-        var match=MatchManager.baseDefense();if(match!=null&&!event.isCanceled()&&event.getEntity() instanceof BaseDefenseSoldier soldier)match.killed(soldier,DamageCredit.attacker(soldier,event.getSource()));
+        var match=MatchManager.baseDefense();if(match!=null&&!event.isCanceled()&&event.getEntity() instanceof BaseDefenseSoldier soldier)match.killed(soldier,DamageCredit.attacker(soldier,event.getSource()),event.getSource().getDirectEntity() instanceof ToeTrailEntity);
     }
     @SubscribeEvent public static void stop(net.minecraftforge.event.server.ServerStoppingEvent event){var match=MatchManager.baseDefense();if(match!=null)match.close();}
     @SubscribeEvent public static void hurt(net.minecraftforge.event.entity.living.LivingHurtEvent event){
         var match=MatchManager.baseDefense();if(match==null)return;
         var attacker=DamageCredit.attacker(event.getEntity(),event.getSource());
         if(event.getEntity() instanceof BaseDefenseSoldier&&attacker instanceof BaseDefenseSoldier)event.setCanceled(true);
+        // [11] 붉은 달: enemy attacks on defenders hit harder.
+        else if(attacker instanceof BaseDefenseSoldier&&!(event.getEntity() instanceof BaseDefenseSoldier))event.setAmount((float)(event.getAmount()*match.missions().damageMultiplier()));
         if(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer victim&&attacker instanceof net.minecraft.server.level.ServerPlayer player
                 &&victim!=player&&match.participant(victim)&&match.participant(player))event.setCanceled(true);
     }

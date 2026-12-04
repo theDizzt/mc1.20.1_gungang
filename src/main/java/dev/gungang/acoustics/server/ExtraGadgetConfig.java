@@ -199,11 +199,13 @@ public final class ExtraGadgetConfig {
     public record Toe(int initialLength,int maximumLength,int criticalLength,double growthSeconds,
                       double damagePerSecond,double damagePerSecondPerLength,double criticalMultiplier,double damageIntervalSeconds,
                       double stationaryGraceSeconds,double jumpHeight,double spikeWidth,double spikeHeight,
-                      double sprintLengthPerSecond,double sprintMovementSpeed,double sprintCooldownSeconds){
+                      double sprintLengthPerSecond,double sprintMovementSpeed,double sprintCooldownSeconds,
+                      double slamDamagePerLength,double slamMinimumSpeed,double slamKnockback,double slamCooldownSeconds,
+                      int criticalGapLength){
         /** Normal spike DPS at {@code length}: the initial-length DPS plus a fixed amount per block grown. */
         public double damageAt(int length){return damagePerSecond+damagePerSecondPerLength*Math.max(0,length-initialLength);}
     }
-    public static final Toe TOE_DEFAULTS=new Toe(8,100,3,3,16,.25,3,.25,.5,3,.8,1.5,1,150,5);
+    public static final Toe TOE_DEFAULTS=new Toe(8,100,3,3,16,.25,3,.25,.5,3,.8,1.5,1,150,5,.5,3,1,.75,7);
     public static Toe toe=TOE_DEFAULTS;
     /**
      * 41 silver moon staff ({@link MoonStaff}): holding left latches the beam onto the ally marked within aimDegrees of
@@ -229,6 +231,12 @@ public final class ExtraGadgetConfig {
                            double freezeSeconds,double decayDelaySeconds,double decayPercentPerSecond,double fireMultiplier){}
     public static final CryoBeam CRYO_BEAM_DEFAULTS=new CryoBeam(1,15,.5,3,.25,5,3,20,1.5);
     public static CryoBeam cryoBeam=CRYO_BEAM_DEFAULTS;
+    /** 43 "Stubby" Voltaic SMG: rounds, BUILD-mode coils and the currents between charged coils and turrets ({@link Voltaic}). */
+    public record VoltaicSmg(double bulletDamage,double bulletShockSeconds,int shockSlownessLevel,int maxCoils,double placeRange,
+                             double coilChargeSeconds,double turretChargeSeconds,double arcRange,double electricDamagePerSecond,
+                             double damageIntervalSeconds,double contactShockSeconds,double arcHitWidth){}
+    public static final VoltaicSmg VOLTAIC_SMG_DEFAULTS=new VoltaicSmg(2,1,1,5,6,24,40,16,44,.25,1,.5);
+    public static VoltaicSmg voltaicSmg=VOLTAIC_SMG_DEFAULTS;
     /**
      * 37 glue gun ({@link GlueGunItem}): roundsPerMinute while the attack key is held (whole ticks: 1200 / RPM); each shot spends one of the magazine's rounds and fires a white glue round
      * (projectileSpeed blocks/tick, falling by projectileGravity per tick, gone without a pool after range blocks). A direct hit deals
@@ -390,11 +398,12 @@ public final class ExtraGadgetConfig {
             if(apply)java.nio.file.Files.writeString(toeGrounded,"Grounded spikes: default height migrated to 1.5 blocks.\n");
         }
         GadgetConfig.bounded(toes.initialLength(),1,100);GadgetConfig.bounded(toes.maximumLength(),toes.initialLength(),100);
-        GadgetConfig.bounded(toes.criticalLength(),0,toes.maximumLength());GadgetConfig.bounded(toes.growthSeconds(),.05,3600);
+        GadgetConfig.bounded(toes.criticalLength(),0,toes.maximumLength());GadgetConfig.bounded(toes.criticalGapLength(),0,toes.maximumLength());GadgetConfig.bounded(toes.growthSeconds(),.05,3600);
         GadgetConfig.bounded(toes.damagePerSecond(),0,10000);GadgetConfig.bounded(toes.damagePerSecondPerLength(),0,1000);GadgetConfig.bounded(toes.criticalMultiplier(),0,100);
         GadgetConfig.bounded(toes.damageIntervalSeconds(),.05,5);GadgetConfig.bounded(toes.stationaryGraceSeconds(),0,10);
         GadgetConfig.bounded(toes.jumpHeight(),0,16);GadgetConfig.bounded(toes.spikeWidth(),.1,2);GadgetConfig.bounded(toes.spikeHeight(),.1,3);
         GadgetConfig.bounded(toes.sprintLengthPerSecond(),.05,100);GadgetConfig.bounded(toes.sprintMovementSpeed(),1,1000);GadgetConfig.bounded(toes.sprintCooldownSeconds(),0,3600);
+        GadgetConfig.bounded(toes.slamDamagePerLength(),0,1000);GadgetConfig.bounded(toes.slamMinimumSpeed(),0,100);GadgetConfig.bounded(toes.slamKnockback(),0,10);GadgetConfig.bounded(toes.slamCooldownSeconds(),.05,60);
         if(apply)toe=toes;
         var gg=GadgetConfig.read("glue_gun",GlueGun.class,GLUE_GUN_DEFAULTS,overrides,apply);
         GadgetConfig.bounded(gg.magazine(),1,1000);GadgetConfig.bounded(gg.reloadSeconds(),0,60);GadgetConfig.bounded(gg.roundsPerMinute(),6,1200);
@@ -422,6 +431,12 @@ public final class ExtraGadgetConfig {
         GadgetConfig.bounded(cryo.freezeContactSeconds(),.05,60);GadgetConfig.bounded(cryo.contactGraceSeconds(),.05,5);GadgetConfig.bounded(cryo.freezeSeconds(),.05,60);
         GadgetConfig.bounded(cryo.decayDelaySeconds(),0,60);GadgetConfig.bounded(cryo.decayPercentPerSecond(),0,1000);GadgetConfig.bounded(cryo.fireMultiplier(),.1,100);
         if(apply)cryoBeam=cryo;
+        var volt=GadgetConfig.read("voltaic_smg",VoltaicSmg.class,VOLTAIC_SMG_DEFAULTS,overrides,apply);
+        GadgetConfig.bounded(volt.bulletDamage(),0,10000);GadgetConfig.bounded(volt.bulletShockSeconds(),0,60);GadgetConfig.bounded(volt.shockSlownessLevel(),0,10);
+        GadgetConfig.bounded(volt.maxCoils(),1,50);GadgetConfig.bounded(volt.placeRange(),1,32);GadgetConfig.bounded(volt.coilChargeSeconds(),.05,3600);
+        GadgetConfig.bounded(volt.turretChargeSeconds(),.05,3600);GadgetConfig.bounded(volt.arcRange(),1,64);GadgetConfig.bounded(volt.electricDamagePerSecond(),0,10000);
+        GadgetConfig.bounded(volt.damageIntervalSeconds(),.05,5);GadgetConfig.bounded(volt.contactShockSeconds(),0,60);GadgetConfig.bounded(volt.arcHitWidth(),.05,4);
+        if(apply)voltaicSmg=volt;
         GadgetConfig.bounded(mb.manaCapacity(),1,10000);GadgetConfig.bounded(mb.manaRegenSeconds(),.05,60);GadgetConfig.bounded(mb.lightningCount(),1,200);
         GadgetConfig.bounded(mb.fireballIntervalSeconds(),.05,10);GadgetConfig.bounded(mb.lightIntervalSeconds(),.05,10);GadgetConfig.bounded(mb.flightSpeed(),.1,4);
         for(double d:new double[]{mb.slamRange(),mb.quakeRadius(),mb.holyRange(),mb.dropRange(),mb.fireballRange(),mb.flameRange(),mb.lightRange(),mb.ruinRange()})GadgetConfig.bounded(d,1,512);

@@ -31,7 +31,9 @@ public final class ArcShock {
     private static final Map<LivingEntity,Long> STUNNED=new WeakHashMap<>();
     /** Hit by the stun baton within the last {@link #STUN_TICKS} (health bar 감전 icon). */
     /** Marks 감전 (health bar icon) for {@link #STUN_TICKS}, as a stun baton hit does (38 magic book's light). */
-    static void stun(LivingEntity body){STUNNED.put(body,body.level().getGameTime()+STUN_TICKS);}
+    static void stun(LivingEntity body){stun(body,STUN_TICKS);}
+    /** Marks 감전 for {@code ticks}, never shortening a longer one already running (43 Voltaic SMG). */
+    static void stun(LivingEntity body,int ticks){long end=body.level().getGameTime()+ticks;Long old=STUNNED.get(body);STUNNED.put(body,old==null?end:Math.max(old,end));}
     static boolean stunned(LivingEntity body){Long end=STUNNED.get(body);return end!=null&&body.level().getGameTime()<end;}
     static boolean shocked(LivingEntity body){var shock=ACTIVE.get(body);return stunned(body)||shock!=null&&body.level().getGameTime()<shock.end();}
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)

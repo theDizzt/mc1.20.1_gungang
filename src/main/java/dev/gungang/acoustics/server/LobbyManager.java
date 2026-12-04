@@ -365,7 +365,7 @@ public final class LobbyManager {
     }
     /** Weapon and gadget keys a frozen (빙결) player cannot use. */
     /** Weapon and ability keys a frozen (42 빙결) player cannot use. 39's sprint is stopped in ToeWeapon. */
-    private static final Set<String> FROZEN_ACTIONS=Set.of("m95Mode","turretReload","gimmickAttack","airCannon","acidPush","acidSpray","bookInput","bookMode","staffInput","glueFire","glueReload","vampireThrow","vampireOrb","vampireReload","vampireFan",
+    private static final Set<String> FROZEN_ACTIONS=Set.of("m95Mode","voltaicMode","voltaicBuild","turretReload","gimmickAttack","airCannon","acidPush","acidSpray","bookInput","bookMode","staffInput","glueFire","glueReload","vampireThrow","vampireOrb","vampireReload","vampireFan",
             "shurikenThrow","shurikenMode","shurikenReload","shurikenJump","shurikenClimb","moonAttack","moonMode","moonUse","rapierAttack","hermesDash","place","emote");
     private static final Set<String> GLUED_ACTIONS=Set.of("shurikenJump","shurikenClimb","hermesDash");
     public static void action(ServerPlayer sender, GungangNetwork.Action action) {
@@ -379,6 +379,8 @@ public final class LobbyManager {
         // 37 글루: movement skills do nothing while glued (the jetpack, dashes and the rest check it themselves).
         if(GluedEffect.glued(sender)&&GLUED_ACTIONS.contains(action.action()))return;
         if(action.action().equals("m95Mode")){M95.cycle(sender);return;}
+        if(action.action().equals("voltaicMode")){Voltaic.cycle(sender);return;}
+        if(action.action().equals("voltaicBuild")){Voltaic.build(sender);return;}
         if(action.action().equals("turretReload")){Turrets.key(sender,action.value());return;}
         if(action.action().equals("gimmickAttack")){GimmickEvents.request(sender);return;}
         if(action.action().equals("airCannon")){WindBlower.fire(sender);return;}

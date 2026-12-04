@@ -100,6 +100,65 @@ public final class ToeWeapon {
             var level=(ServerLevel)owner.level();var trail=GadgetItems.TOE_TRAIL.get().create(level);
             if(trail!=null){trail.start(owner);if(level.addFreshEntity(trail))TRAILS.put(owner.getUUID(),trail);}
         }
+        slams(bodies);
+    }
+
+    // ---- body slam: running into an enemy hits them for the spike length and shoves them back ----
+    /** Each body's position at the end of the last tick, for its own movement (players move on their client). */
+    private static final Map<UUID,net.minecraft.world.phys.Vec3> LAST_POSITION=new HashMap<>();
+    /** Game time a rammer may hit a target again: rammer UUID → target UUID → time. */
+    private static final Map<UUID,Map<UUID,Long>> SLAMMED=new HashMap<>();
+    private static void slams(List<LivingEntity> bodies){
+        var c=ExtraGadgetConfig.toe;var seen=new HashSet<UUID>();
+        for(var owner:bodies){
+            var position=owner.position();var previous=LAST_POSITION.put(owner.getUUID(),position);seen.add(owner.getUUID());
+            if(previous==null||!ToeItem.is(owner.getMainHandItem())||!allowed(owner))continue;
+            var trail=TRAILS.get(owner.getUUID());if(trail==null)continue;
+            var motion=new net.minecraft.world.phys.Vec3(position.x-previous.x,0,position.z-previous.z);
+            double speed=motion.length()*20;
+            // A teleport or respawn is not a charge.
+            if(speed<c.slamMinimumSpeed()||speed>60)continue;
+            var heading=motion.normalize();long now=owner.level().getGameTime();
+            var reach=owner.getBoundingBox().inflate(.15,0,.15);
+            for(var target:owner.level().getEntitiesOfClass(LivingEntity.class,reach,t->t!=owner&&HiddenWeaponTargets.valid(t))){
+                if(!VampireKnives.enemy(owner,target)||SafeZones.contains(target)||FreeForAllMatch.blocked(target)
+                        ||LobbyManager.respawning(target.getUUID())||LobbyManager.inEitherSpawn(owner.level(),target.getBoundingBox()))continue;
+                var away=new net.minecraft.world.phys.Vec3(target.getX()-owner.getX(),0,target.getZ()-owner.getZ());
+                if(away.lengthSqr()<1e-6)away=heading;else away=away.normalize();
+                // Only a charge into them: moving toward the target, not brushing past or backing off.
+                if(heading.dot(away)<.5)continue;
+                var times=SLAMMED.computeIfAbsent(owner.getUUID(),id->new HashMap<>());
+                if(now<times.getOrDefault(target.getUUID(),Long.MIN_VALUE))continue;
+                times.put(target.getUUID(),now+ExtraGadgetConfig.ticks(c.slamCooldownSeconds()));
+                // Two toes colliding bounce off each other once, not once for each one's own charge.
+                if(steady(target))SLAMMED.computeIfAbsent(target.getUUID(),id->new HashMap<>()).put(owner.getUUID(),now+ExtraGadgetConfig.ticks(c.slamCooldownSeconds()));
+                slam(owner,trail,target,away,length(ToeItem.carried(owner)));
+            }
+        }
+        LAST_POSITION.keySet().retainAll(seen);SLAMMED.keySet().retainAll(seen);
+    }
+    private static void slam(LivingEntity owner,ToeTrailEntity trail,LivingEntity target,net.minecraft.world.phys.Vec3 away,int length){
+        var c=ExtraGadgetConfig.toe;var level=(ServerLevel)owner.level();
+        float amount=(float)(c.slamDamagePerLength()*length);
+        if(amount>0){
+            int immunity=target.invulnerableTime;target.invulnerableTime=0;
+            // Through the trail like the spikes (the toe's own melee is cancelled); our shove replaces vanilla knockback.
+            CombatRules.quietly(()->target.hurt(owner.damageSources().indirectMagic(trail,owner),amount));
+            if(target.isAlive())target.invulnerableTime=Math.min(immunity,target.invulnerableTime);
+        }
+        if(!target.isAlive())return;
+        // Two toes colliding push each other apart: the steady stance (no knockback) gives way to another toe.
+        boolean bothToes=steady(target);
+        var resistance=target.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE);
+        double strength=c.slamKnockback()*(bothToes?1:1-Math.max(0,Math.min(1,resistance==null?0:resistance.getValue())));
+        if(strength>0){
+            // The rammer owns a fall the shove causes (kill and damage credit), and in a toe clash the other way too.
+            DamageCredit.wind(target,owner);shove(target,away,strength);
+            if(bothToes&&owner.isAlive()){DamageCredit.wind(owner,target);shove(owner,away.reverse(),strength);}
+        }
+        level.playSound(null,target.getX(),target.getY(),target.getZ(),net.minecraft.sounds.SoundEvents.PLAYER_ATTACK_KNOCKBACK,net.minecraft.sounds.SoundSource.PLAYERS,1,.8f);
+        level.playSound(null,target.getX(),target.getY(),target.getZ(),net.minecraft.sounds.SoundEvents.IRON_GOLEM_ATTACK,net.minecraft.sounds.SoundSource.PLAYERS,.7f,1.1f);
+        level.sendParticles(net.minecraft.core.particles.ParticleTypes.CRIT,target.getX(),target.getY()+target.getBbHeight()*.5,target.getZ(),10,.3,.3,.3,.2);
     }
     /** Integrate vanilla vertical drag/gravity to find a velocity whose apex is the configured height. */
     public static double jumpVelocity(double height){
@@ -123,7 +182,14 @@ public final class ToeWeapon {
         if(event.getSource().getEntity() instanceof LivingEntity owner&&event.getSource().getDirectEntity()==owner
                 &&(ToeItem.is(owner.getMainHandItem())||ToeItem.blocksSecondary(owner,owner.getMainHandItem())))event.setCanceled(true);
     }
-    @SubscribeEvent public static void stopped(net.minecraftforge.event.server.ServerStoppedEvent event){TRAILS.clear();SPRINTING.clear();}
+    /** Shoves {@code body} along {@code direction} (horizontal, unit) with a little lift, past its knockback resistance. */
+    private static void shove(LivingEntity body,net.minecraft.world.phys.Vec3 direction,double strength){
+        var velocity=body.getDeltaMovement();
+        var push=new net.minecraft.world.phys.Vec3(velocity.x*.3+direction.x*strength,Math.max(velocity.y,.3*Math.min(1,strength)+.1),velocity.z*.3+direction.z*strength);
+        if(body instanceof net.minecraft.server.level.ServerPlayer player)PlayerImpulse.apply(player,push);
+        else{body.setDeltaMovement(push);body.hasImpulse=true;body.hurtMarked=true;}
+    }
+    @SubscribeEvent public static void stopped(net.minecraftforge.event.server.ServerStoppedEvent event){TRAILS.clear();SPRINTING.clear();LAST_POSITION.clear();SLAMMED.clear();}
     // ---- steady stance: 39 in the main hand ignores knockback and pushes ----
     private static final java.util.UUID STEADY=java.util.UUID.fromString("0b6f3d52-9c1e-4e57-a3a8-2d4e7c915b60");
     /** Holding 39 in the main hand: knockback and pushes (wind, slams, jet impacts, shotgun shoves) do not move this body. */

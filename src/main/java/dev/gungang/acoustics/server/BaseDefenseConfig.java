@@ -127,6 +127,12 @@ public final class BaseDefenseConfig {
         public int blackoutReward=85,blackoutSeconds=60;
         public int deliveryReward=200,safeReward=165,slotsReward=150,sideLimitSeconds=240,safeRevealSeconds=60;
         public int goldenReward=185,goldenSpawnSeconds=120;public double goldenHealth=333,goldenSpeedMultiplier=2.4;
+        /** [08]~[11]: from which round they can be drawn. */
+        public int lateMissionsFromRound=8;
+        public int cleanupReward=175,cleanupStains=32;
+        public int tailReward=175,tailKills=32;
+        public int lightingReward=175,lightingCoils=20,lightingDelaySeconds=60,lightingSpacing=8;
+        public double redMoonDamageMultiplier=2,redMoonMoneyMultiplier=2;
     }
     /** Enemy attacks beyond kind stats: burns (damage per second, x round growth), creeper blasts, arrow headshots, boss knockback. */
     public static final class Combat{
@@ -239,6 +245,11 @@ public final class BaseDefenseConfig {
         if(ms.sideLimitSeconds<1||ms.sideLimitSeconds>1800||ms.safeRevealSeconds<0||ms.safeRevealSeconds>=ms.sideLimitSeconds)throw new IllegalArgumentException("missions: 보조미션 제한 1~1800초, 암호 출현은 제한 시간 미만");
         if(ms.blackoutSeconds<1||ms.blackoutSeconds>1800||ms.goldenSpawnSeconds<1||ms.goldenSpawnSeconds>1800)throw new IllegalArgumentException("missions: 정전·황금 슬라임 시간은 1~1800초");
         if(!(ms.goldenHealth>=1&&ms.goldenHealth<=100000)||!(ms.goldenSpeedMultiplier>=.1&&ms.goldenSpeedMultiplier<=10))throw new IllegalArgumentException("missions: 황금 슬라임 체력 1~100000, 속도 배수 0.1~10");
+        for(int n:new int[]{ms.cleanupReward,ms.tailReward,ms.lightingReward})if(n<0||n>1000000)throw new IllegalArgumentException("missions: 보상은 0~1000000");
+        if(ms.lateMissionsFromRound<1||ms.lateMissionsFromRound>1000||ms.cleanupStains<1||ms.cleanupStains>256||ms.tailKills<1||ms.tailKills>10000||ms.lightingCoils<1||ms.lightingCoils>128
+                ||ms.lightingDelaySeconds<0||ms.lightingDelaySeconds>1800||ms.lightingSpacing<1||ms.lightingSpacing>64)
+            throw new IllegalArgumentException("missions: [08]~[11] 등장 라운드 1~1000, 얼룩 1~256, 처치 1~10000, 코일 1~128, 설치 시간 0~1800초, 간격 1~64");
+        if(!(ms.redMoonDamageMultiplier>=0&&ms.redMoonDamageMultiplier<=100)||!(ms.redMoonMoneyMultiplier>=0&&ms.redMoonMoneyMultiplier<=100))throw new IllegalArgumentException("missions: 붉은 달 배수 0~100");
         var cb=c.combat;
         if(!(cb.magmaBurnDamage>=0&&cb.magmaBurnDamage<=10000)||!(cb.fireArrowBurnDamage>=0&&cb.fireArrowBurnDamage<=10000)||cb.magmaBurnSeconds<0||cb.magmaBurnSeconds>60||cb.fireArrowBurnSeconds<0||cb.fireArrowBurnSeconds>60)
             throw new IllegalArgumentException("combat: 화상 피해 0~10000, 화상 시간 0~60초");

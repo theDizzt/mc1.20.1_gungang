@@ -135,6 +135,7 @@ public final class SecondaryRuntime {
     public static void registerTacz() {
         PropAwn.registerReload();
         AcidSprayer.registerReload();
+        Voltaic.registerShootHook();
         for(String name:List.of("GunFireEvent","GunMeleeEvent"))try {
             Class<net.minecraftforge.eventbus.api.Event> type=(Class<net.minecraftforge.eventbus.api.Event>)Class.forName("com.tacz.guns.api.event.common."+name);
             var shooter=type.getMethod("getShooter");var item=type.getMethod("getGunItemStack");

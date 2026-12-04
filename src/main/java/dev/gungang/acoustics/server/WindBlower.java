@@ -126,6 +126,7 @@ public final class WindBlower {
         double slope=slope();
         var end=eye.add(look.scale(range));
         var area=new AABB(eye,end).inflate(range*slope+1);
+        BaseDefenseMissionWorld.blown(level,owner,eye,look,range,slope);
         for(var target:level.getEntities(owner,area,e->e.isAlive()&&!e.isSpectator()&&e.isPickable())){
             if(target.isPassengerOfSameVehicle(owner)||owner.getVehicle()==target)continue;
             if(LobbyManager.respawning(target.getUUID())||SafeZones.contains(target))continue;

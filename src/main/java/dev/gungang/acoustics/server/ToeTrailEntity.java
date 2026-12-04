@@ -133,7 +133,10 @@ public final class ToeTrailEntity extends Entity {
             for(double x:new double[]{p.x-r,p.x,p.x+r})for(double z:new double[]{p.z-r,p.z,p.z+r})
                 if(SafeZones.contains(level(),x,p.y+.01,z)||SafeZones.contains(level(),x,p.y+c.spikeHeight(),z))safe=true;
             if(safe)continue;
-            spikes.add(new Spike(p,i,i/2>=Math.max(0,samples-c.criticalLength()*2)));
+            // From the tail end: criticalLength critical blocks, then criticalGapLength normal ones, repeating (two samples a block).
+            int fromTail=(samples-1-i/2)/2,period=c.criticalLength()+c.criticalGapLength();
+            boolean critical=c.criticalLength()>0&&(c.criticalGapLength()<=0||fromTail%period<c.criticalLength());
+            spikes.add(new Spike(p,i,critical));
         }
     }
     private void sync(){

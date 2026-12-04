@@ -17,7 +17,9 @@ public final class BaseDefenseMissions {
                     :id.equals("blackout")?progress+"/"+target+"초":progress+"/"+target;
         }
     }
-    private static final List<String> SIDE=List.of("telepathy","blackout","golden","delivery","safe","slots");
+    private static final List<String> SIDE=List.of("telepathy","blackout","golden","delivery","safe","slots","cleanup","tail","lighting","red_moon");
+    /** [08]~[11] join the draw from round {@code Missions.lateMissionsFromRound}. */
+    private static final Set<String> LATE=Set.of("cleanup","tail","lighting","red_moon");
     private static final class State {
         final String id;int progress;boolean paid,failed;
         State(String id){this.id=id;}
@@ -41,7 +43,8 @@ public final class BaseDefenseMissions {
     public List<BaseDefenseFacility> entities(){return world.entities();}
     private List<String> selection(int wave){
         return selections.computeIfAbsent(wave,w->{
-            var side=new ArrayList<>(SIDE);Collections.shuffle(side,new Random(level.random.nextLong()));
+            var side=new ArrayList<>(SIDE);if(w<settings().lateMissionsFromRound)side.removeAll(LATE);
+            Collections.shuffle(side,new Random(level.random.nextLong()));
             return List.of("round_kills",side.get(0),side.get(1));
         });
     }
@@ -55,12 +58,16 @@ public final class BaseDefenseMissions {
     }
     private static String name(String id){return switch(id){
         case "round_kills"->"[01] 킬 미션";case "telepathy"->"[02] 텔레파시";
-        case "blackout"->"[03] 정전";case "delivery"->"[05] 배달의 민족";case "safe"->"[06] 와정규의 금고";case "slots"->"[07] 강원랜드";default->"[04] 쌀슝좍 샤낭꾼";
+        case "blackout"->"[03] 정전";case "delivery"->"[05] 배달의 민족";case "safe"->"[06] 와정규의 금고";case "slots"->"[07] 강원랜드";
+        case "cleanup"->"[08] 환경미화";case "tail"->"[09] 꼬리물기";case "lighting"->"[10] 점등";case "red_moon"->"[11] 붉은 달";default->"[04] 쌀슝좍 샤낭꾼";
     };}
-    private int target(String id,int wave){return switch(id){case "round_kills"->match.missionQuota(wave);case "telepathy"->settings().telepathyHoldSeconds*10;case "blackout"->settings().blackoutSeconds;default->1;};}
+    private int target(String id,int wave){return switch(id){case "round_kills"->match.missionQuota(wave);case "telepathy"->settings().telepathyHoldSeconds*10;case "blackout"->settings().blackoutSeconds;
+        case "cleanup"->settings().cleanupStains;case "tail"->settings().tailKills;case "lighting"->settings().lightingCoils;default->1;};}
     private int reward(String id,int wave){
         if(id.equals("round_kills"))return match.missionReward(match.missionQuota(wave)*settings().killRewardPerTarget);
-        int base=switch(id){case "telepathy"->settings().telepathyReward;case "blackout"->settings().blackoutReward;case "delivery"->settings().deliveryReward;case "safe"->settings().safeReward;case "slots"->settings().slotsReward;default->settings().goldenReward;};
+        if(id.equals("red_moon"))return 0;
+        int base=switch(id){case "telepathy"->settings().telepathyReward;case "blackout"->settings().blackoutReward;case "delivery"->settings().deliveryReward;case "safe"->settings().safeReward;case "slots"->settings().slotsReward;
+            case "cleanup"->settings().cleanupReward;case "tail"->settings().tailReward;case "lighting"->settings().lightingReward;default->settings().goldenReward;};
         // Round scaling and then roster scaling both round upward, with exact integer arithmetic.
         var s=match.config.scaling;
         int roundBase=(int)(((long)base*(s.missionRoundBase+(long)s.missionRoundPer*wave)+99)/100);
@@ -72,11 +79,14 @@ public final class BaseDefenseMissions {
         return switch(id){
             case "round_kills"->"전체 몹의 "+m.killQuotaPercent+"% 처치 (올림 · 슬라임 분열 및 황금 슬라임 포함)";
             case "telepathy"->active&&ticks>limit*20&&state("telepathy")!=null&&!state("telepathy").paid?"시간 초과 · "+limit+"초 내 집결 유지 실패":"같은 송신탑 "+radius+"블록 안에 전원 집결 · "+m.telepathyHoldSeconds+"초 연속 유지 · "+limit+"초 제한";
-            case "delivery","safe","slots"->world.description(id);
+            case "delivery","safe","slots","cleanup","lighting"->world.description(id);
+            case "tail"->"라운드 시간 안에 종료의 화신: 발가락 [39] 가시·몸빵으로 적 "+m.tailKills+"마리 처치";
+            case "red_moon"->"이번 라운드 동안 적의 피해 "+fmt(m.redMoonDamageMultiplier)+"배 · 획득 자금 "+fmt(m.redMoonMoneyMultiplier)+"배";
             case "blackout"->"라운드 시작부터 "+m.blackoutSeconds+"초간 모든 송신탑 모듈 비활성화";
             default->golden!=null&&golden.isAlive()?"황금 슬라임 출현 · 라운드 시간 종료 전까지 처치 (못 잡으면 실패)":"종료 "+m.goldenSpawnSeconds+"초 전 황금 슬라임 출현 · 찾아서 처치";
         };
     }
+    private static String fmt(double v){return v==Math.rint(v)?Long.toString((long)v):Double.toString(v);}
     public List<View> view(int wave){
         return selection(wave).stream().map(id->{
             State s=active&&this.wave==wave?state(id):null;
@@ -88,12 +98,23 @@ public final class BaseDefenseMissions {
     /** 텔레파시 is running and not yet done: everyone should gather at one tower. */
     public boolean gathering(){State s=state("telepathy");return active&&s!=null&&!s.paid&&!s.failed&&ticks<=settings().telepathyLimitSeconds*20;}
     public boolean killDone(){State s=state("round_kills");return s!=null&&s.paid;}
-    public boolean blocksClear(){return List.of("golden","delivery","safe","slots").stream().anyMatch(this::pending);}
+    public boolean blocksClear(){return List.of("golden","delivery","safe","slots","cleanup","lighting").stream().anyMatch(this::pending);}
+    /** [11] 붉은 달 is this round's: enemies hit harder and income is multiplied. */
+    public boolean redMoon(){return active&&state("red_moon")!=null;}
+    double damageMultiplier(){return redMoon()?settings().redMoonDamageMultiplier:1;}
+    double moneyMultiplier(){return redMoon()?settings().redMoonMoneyMultiplier:1;}
+    /** Progress counted by the mission world (stains wiped, coils lit); completes at the target. */
+    void progress(String id,int value){
+        var s=state(id);if(!pending(id))return;
+        s.progress=Math.min(target(id,wave),value);if(s.progress>=target(id,wave))complete(s);
+    }
     /** The round's time ran out: every side mission not yet done fails (the golden slime leaves with it). */
     public void timeUp(){
         if(!active)return;
         for(var s:states){
             if(s.id.equals("round_kills")||s.paid||s.failed)continue;
+            // 붉은 달 is not a task: it simply lasted the round.
+            if(s.id.equals("red_moon")){s.paid=true;s.progress=1;continue;}
             s.failed=true;match.count(null,"missionFailed:"+s.id,1);
             match.announceMission("미션 실패: "+name(s.id)+" · 라운드 시간 종료");
         }
@@ -117,7 +138,7 @@ public final class BaseDefenseMissions {
         }
         State hunt=state("golden");
         if(hunt!=null&&!hunt.paid&&!hunt.failed&&ticks>=Math.max(0,BaseDefenseMatch.WAVE_TICKS-settings().goldenSpawnSeconds*20)){
-            if(golden!=null&&golden.isDeadOrDying()){match.killed(golden,null);if(hunt.paid)return;}
+            if(golden!=null&&golden.isDeadOrDying()){match.killed(golden,null,false);if(hunt.paid)return;}
             // Retry cancelled spawns/removals; only a credited death completes the mission.
             if(golden==null||golden.isRemoved()){
                 golden=match.spawnGoldenSlime();
@@ -125,8 +146,10 @@ public final class BaseDefenseMissions {
             }
         }
     }
-    public void killed(BaseDefenseSoldier enemy){
+    public void killed(BaseDefenseSoldier enemy,boolean toe){
         if(!active)return;
+        State tail=state("tail");
+        if(toe&&tail!=null&&pending("tail")){tail.progress=Math.min(target("tail",wave),tail.progress+1);if(tail.progress>=target("tail",wave))complete(tail);}
         State kill=state("round_kills");
         if(kill!=null&&!kill.paid){kill.progress=Math.min(target(kill.id,wave),kill.progress+1);if(kill.progress>=target(kill.id,wave))complete(kill);}
         if(enemy.golden()){
@@ -136,7 +159,7 @@ public final class BaseDefenseMissions {
     }
     private void complete(State s){
         if(s.paid)return;
-        s.paid=true;int money=reward(s.id,wave);
+        s.paid=true;int money=(int)Math.round(reward(s.id,wave)*moneyMultiplier());
         match.count(null,"mission:"+s.id,1);
         match.count(null,s.id.equals("round_kills")?"killMissions":"sideMissions",1);
         match.payMission(money);

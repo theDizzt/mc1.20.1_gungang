@@ -29,7 +29,7 @@ public final class GadgetManager {
             for(var entity:level.getAllEntities())if(entity instanceof DeployableEntity placed)entities.add(placed);
             for(var entity:entities) {entity.discard();count++;}
         }
-        PLACED.clear();count+=BearTraps.clearAll(server);count+=Turrets.clearAll(server);
+        PLACED.clear();count+=BearTraps.clearAll(server);count+=Turrets.clearAll(server);count+=Voltaic.clearAll(server);
         for(var player:server.getPlayerList().getPlayers()) {cancel(player);AirAssault.clear(player);}
         PREVIEW.clear();return count;
     }
@@ -244,7 +244,7 @@ public final class GadgetManager {
     /** Mines and barriers of one owner, player or bot. */
     static void clearOwned(net.minecraft.server.MinecraftServer server,UUID owner) {
         CommandFlags.clear(owner);
-        Turrets.clear(server,owner);
+        Turrets.clear(server,owner);Voltaic.clearOwned(server,owner);
         DeployableLedger.get(server).clear(owner);
         for(var level:server.getAllLevels()) {
             var owned=new ArrayList<DeployableEntity>();
