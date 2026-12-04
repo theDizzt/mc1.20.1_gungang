@@ -68,6 +68,28 @@ def load(path):
     return scene, blob, parts
 
 
+def simplify(parts, divisions, by_uv=True):
+    """Vertex clustering: welds the vertices of each part that share one of `divisions` cells across the longest side
+    of all parts (and, with by_uv, one 1/32 texture cell, so texture seams stay apart), dropping the triangles that
+    collapse. Projectiles and held items are drawn vertex by vertex on the CPU every frame: detail finer than a cell
+    costs frame time and is never seen."""
+    points = np.concatenate([p[0] for p in parts])
+    cell = (points.max(0) - points.min(0)).max() / divisions
+    for part in parts:
+        pos, normal, uv, faces = part[0], part[1], part[2], part[3]
+        key = np.floor(pos / cell)
+        if by_uv: key = np.concatenate([key, np.floor(uv * 32)], 1)
+        _, inverse = np.unique(key.astype(np.int64), axis=0, return_inverse=True); inverse = inverse.reshape(-1)
+        count = np.bincount(inverse)[:, None]
+        mean = lambda values: np.add.at(out := np.zeros((len(count), values.shape[1])), inverse, values) or out / count
+        welded = inverse[faces]
+        welded = welded[(welded[:, 0] != welded[:, 1]) & (welded[:, 1] != welded[:, 2]) & (welded[:, 0] != welded[:, 2])]
+        welded = welded[np.sort(np.unique(np.sort(welded, 1), axis=0, return_index=True)[1])]
+        n = mean(normal); n /= np.maximum(np.linalg.norm(n, axis=1)[:, None], 1e-9)
+        part[0], part[1], part[2], part[3] = mean(pos), n, mean(uv), welded
+    return parts
+
+
 def write_obj(name, parts, uv_of, material, texture=None):
     lines = [f'mtllib {name}.mtl', f'o {name}', f'usemtl {material}']
     base = 0
@@ -121,7 +143,8 @@ palette.save(assets / 'textures/item/vampire_knives.png')
 GLOW = {2, 4}
 uv = lambda uv, mat: [((mat + .5) / cells, .5)] * len(uv)
 vertices = write_obj('vampire_knives', [p for p in parts if p[4] not in GLOW], uv, 'knives')
-vertices += write_obj('vampire_knives_glow', [p for p in parts if p[4] in GLOW], uv, 'knives', 'vampire_knives')
+# The glow mesh is drawn three times a frame (solid and two halos): a finer grid than the dagger, it is held close.
+vertices += write_obj('vampire_knives_glow', simplify([p for p in parts if p[4] in GLOW], 64, by_uv=False), uv, 'knives', 'vampire_knives')
 display = {k: {'scale': [1, 1, 1]} for k in ['gui', 'ground', 'fixed', 'head', 'firstperson_righthand', 'firstperson_lefthand', 'thirdperson_righthand', 'thirdperson_lefthand']}
 for name in ('vampire_knives', 'vampire_knives_glow'):
     (assets / f'models/item/{name}_mesh.json').write_text(json.dumps({
@@ -154,7 +177,8 @@ view = scene['bufferViews'][image['bufferView']]
 texture = Image.open(io.BytesIO(blob[view.get('byteOffset', 0):view.get('byteOffset', 0) + view['byteLength']])).convert('RGBA')
 if max(texture.size) > 256: texture = texture.resize((256, 256), Image.LANCZOS)
 texture.save(assets / 'textures/item/vampire_dagger.png')
-vertices_dagger = write_obj('vampire_dagger', parts, lambda uv, mat: uv.tolist(), 'dagger')
+# Up to dozens fly at once, small and spinning: a quarter of the source's triangles.
+vertices_dagger = write_obj('vampire_dagger', simplify(parts, 32), lambda uv, mat: uv.tolist(), 'dagger')
 (assets / 'models/item/vampire_dagger.json').write_text(json.dumps({
     'loader': 'forge:obj', 'model': 'gungang:models/vampire_dagger.obj', 'automatic_culling': False, 'flip_v': True,
     'render_type': 'minecraft:cutout', 'textures': {'particle': 'gungang:item/vampire_dagger'},

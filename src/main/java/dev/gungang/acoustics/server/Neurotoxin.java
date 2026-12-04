@@ -33,7 +33,22 @@ public final class Neurotoxin {
         int cooldown=body.invulnerableTime;body.invulnerableTime=0;
         try{CombatRules.quietly(()->body.hurt(new DamageSource(type,null,source),(float)amount));}finally{body.invulnerableTime=cooldown;}
     }
-    @SubscribeEvent(priority=EventPriority.LOWEST) public static void death(net.minecraftforge.event.entity.living.LivingDeathEvent e){if(!e.isCanceled())cure(e.getEntity());}
+    @SubscribeEvent(priority=EventPriority.LOWEST) public static void death(net.minecraftforge.event.entity.living.LivingDeathEvent e){
+        if(e.isCanceled()||!(e.getEntity().level() instanceof ServerLevel level))return;
+        cure(e.getEntity());sourceDied(level.getServer(),e.getEntity().getUUID());
+    }
+    /**
+     * The 36 user died (a real death, a match death turned into a respawn wait, or a bot's match death): every
+     * neurotoxin it applied is cured at once, wherever the infected are, rather than when each one next ticks.
+     */
+    public static void sourceDied(net.minecraft.server.MinecraftServer server,java.util.UUID source){
+        if(server==null||source==null)return;
+        for(var level:server.getAllLevels())for(var entity:level.getAllEntities())
+            if(entity instanceof LivingEntity body&&body.getPersistentData().contains(KEY)){
+                var tag=body.getPersistentData().getCompound(KEY);
+                if(tag.hasUUID("source")&&source.equals(tag.getUUID("source")))cure(body);
+            }
+    }
     /**
      * The toxin dies with the 36 user who applied it. Match deaths are usually cancelled into a respawn wait (and life
      * support cancels them too), so the source's state is checked here rather than on its death event.

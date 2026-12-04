@@ -23,6 +23,11 @@ public final class GluedEffect extends MobEffect {
     @Override public double getAttributeModifierValue(int amplifier,AttributeModifier modifier){
         return -ExtraGadgetConfig.glueGun.slowPercent()/100;
     }
+    /**
+     * Glued: mobility skills do nothing (jetpack, Hermes dash, rapier dash, air assault, 39 sprint, shuriken jump and
+     * climb), and those already running stop. The jump pad is held down by {@link #jump} like any jump.
+     */
+    public static boolean glued(net.minecraft.world.entity.LivingEntity entity){return entity!=null&&entity.hasEffect(GadgetItems.GLUED.get());}
     /** After every other jump handler (the 39 toe's higher jump included): glued bodies stay on the ground. */
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void jump(net.minecraftforge.event.entity.living.LivingEvent.LivingJumpEvent event){

@@ -16,14 +16,16 @@ import net.minecraft.client.gui.screens.controls.KeyBindsScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.common.ForgeConfigSpec;
 
-public final class AcousticConfigScreen extends Screen {
-    private static final int TABS = 4, ROWS_TOP = 60;
+/** GunGang settings in the shared ArenaScreen look: tabs, two columns of rows that scroll when they do not fit, footer. */
+public final class AcousticConfigScreen extends ArenaScreen {
+    private static final int TABS = 4, ROW = 18, GAP = 4, INVALID = 0xFFFF7777;
     private final Screen parent;
     private final List<Option> options = new ArrayList<>();
     private final List<EditBox> inputs = new ArrayList<>();
     private int page;
     private Button saveButton;
     private Component status = Component.empty();
+    private int scroll, maxScroll, keyBindingsY;
 
     public AcousticConfigScreen(Screen parent) {
         super(text("title"));
@@ -93,84 +95,102 @@ public final class AcousticConfigScreen extends Screen {
 
     @Override protected void init() {
         inputs.clear();
-        int left = left(), body = bodyWidth();
+        int left = left(), body = body(), inner = body - 24, tabWidth = inner / TABS;
         for (int i = 0; i < TABS; i++) {
             final int target = i;
-            Button tab = Button.builder(text("tab." + i), b -> { page = target; rebuildWidgets(); })
-                    .bounds(left + i * (body / TABS), 32, body / TABS - 2, 20).build();
-            tab.active = page != i;
-            addRenderableWidget(tab);
+            tabButton(text("tab." + i), left + 12 + i * tabWidth, 58, tabWidth - (i < TABS - 1 ? 4 : 0), 18, page == i,
+                    () -> { if (page != target) { page = target; scroll = 0; rebuildWidgets(); } });
         }
-        int bottom = layout();
+        int contentHeight = layout();
+        maxScroll = Math.max(0, contentHeight - (rowsBottom() - rowsTop()));
+        scroll = Math.max(0, Math.min(maxScroll, scroll));
         for (Option option : options) {
             if (option.page != page) continue;
+            option.shownY = option.y - scroll;
+            // Rows only partly inside the scrolling area are left out until scrolled fully into view.
+            if (option.shownY < rowsTop() || option.shownY + option.height() > rowsBottom()) { option.shown = false; continue; }
+            option.shown = true;
+            int y = option.shownY;
             Tooltip tip = Tooltip.create(text(option.key + ".tip"));
             if (option.value == AcousticConfig.FONT_PRESET) {
-                addRenderableWidget(Button.builder(presetLabel(option), b -> {
+                var b = button(presetLabel(option), option.x, y, option.width, ROW, true, ACCENT, () -> {
                     FontPreset[] presets = FontPreset.values();
                     option.draft = presets[(FontPreset.valueOf(option.draft).ordinal()+1)%presets.length].name();
-                    b.setMessage(presetLabel(option));
                     status = Component.empty();
-                }).bounds(option.x, option.y, option.width, 20).tooltip(tip).build());
+                    rebuildWidgets();
+                });
+                b.setTooltip(tip);
             } else if (option.toggle) {
-                addRenderableWidget(Button.builder(toggleLabel(option), b -> {
+                boolean on = Boolean.parseBoolean(option.draft);
+                var b = toggleButton(text(option.key), option.x, y, option.width, ROW, !AcousticPolicy.locked(option.value), on, () -> {
                     option.draft = Boolean.toString(!Boolean.parseBoolean(option.draft));
-                    b.setMessage(toggleLabel(option));
                     status = Component.empty();
-                }).bounds(option.x, option.y, option.width, 20).tooltip(tip).build()).active = !AcousticPolicy.locked(option.value);
+                    rebuildWidgets();
+                });
+                b.setTooltip(tip);
             } else {
                 // Inputs sit right of their label; list inputs go under it.
-                int inputWidth = option.list ? option.width : columns() ? option.width * 2 / 5 : option.width / 2;
-                int inputY = option.list ? option.y + 15 : option.y;
-                EditBox box = new TacticalEditBox(font, option.x + option.width - inputWidth, inputY, inputWidth, 20, text(option.key));
+                int inputWidth = option.list ? option.width : option.width * 2 / 5;
+                int inputY = option.list ? y + 13 : y;
+                EditBox box = new TacticalEditBox(font, option.x + option.width - inputWidth, inputY, inputWidth, ROW, text(option.key));
                 box.setMaxLength(Math.max(32767, option.draft.length()));
                 box.setValue(option.draft);
                 box.setTooltip(tip);
                 box.setResponder(value -> {
                     option.draft = value;
-                    box.setTextColor(option.valid() ? 0xFFFFFF : 0xFF7777);
+                    box.setTextColor(option.valid() ? INK : INVALID);
                     status = Component.empty();
                     validate();
                 });
-                box.setTextColor(option.valid() ? 0xFFFFFF : 0xFF7777);
+                box.setTextColor(option.valid() ? INK : INVALID);
                 box.setEditable(!AcousticPolicy.locked(option.value));
                 inputs.add(addRenderableWidget(box));
             }
         }
-        int buttonWidth = body / 3 - 2;
-        if (page == 2) {
-            addRenderableWidget(Button.builder(text("keyBindings"), b -> minecraft.setScreen(new KeyBindsScreen(this, minecraft.options)))
-                    .bounds(left + body - columnWidth(), bottom, columnWidth(), 20).tooltip(Tooltip.create(text("keyBindings.tip"))).build());
+        if (page == 2 && keyBindingsY - scroll >= rowsTop() && keyBindingsY - scroll + ROW <= rowsBottom()) {
+            button(text("keyBindings"), left + body - 12 - columnWidth(), keyBindingsY - scroll, columnWidth(), ROW, true, MUTED,
+                    () -> minecraft.setScreen(new KeyBindsScreen(this, minecraft.options))).setTooltip(Tooltip.create(text("keyBindings.tip")));
         }
-        addRenderableWidget(Button.builder(text("defaults"), b -> {
+        int footer = height - 34, buttonWidth = (inner - 12) / 3;
+        button(text("defaults"), left + 12, footer, buttonWidth, 20, true, MUTED, () -> {
             options.forEach(option -> { if (!AcousticPolicy.locked(option.value)) option.draft = Option.format(option.value.getDefault()); });
             status = Component.empty();
             rebuildWidgets();
-        }).bounds(left, height - 28, buttonWidth, 20).tooltip(Tooltip.create(text("defaults.tip"))).build());
-        addRenderableWidget(Button.builder(text("cancel"), b -> onClose())
-                .bounds(left + body / 3, height - 28, buttonWidth, 20).build());
-        saveButton = addRenderableWidget(Button.builder(text("save"), b -> save())
-                .bounds(left + 2 * (body / 3), height - 28, buttonWidth, 20).build());
+        }).setTooltip(Tooltip.create(text("defaults.tip")));
+        button(text("cancel"), left + 12 + buttonWidth + 6, footer, buttonWidth, 20, true, MUTED, this::onClose);
+        saveButton = button(text("save"), left + 12 + 2 * (buttonWidth + 6), footer, inner - 2 * (buttonWidth + 6), 20, true, ACCENT, this::save);
         validate();
     }
 
-    /** Places this page's options and returns the next free row of the right column. */
+    /** Places this page's options (unscrolled) and returns the height they take. */
     private int layout() {
-        int left = left(), body = bodyWidth(), step = columns() ? 22 : 23;
-        int[] rows = {ROWS_TOP, ROWS_TOP};
+        int left = left(), body = body();
+        int[] rows = {rowsTop() + 2, rowsTop() + 2};
         for (Option option : options) {
             if (option.page != page) continue;
-            int column = columns() ? option.column : 0;
-            option.x = column == 0 ? left : left + body - columnWidth();
-            option.width = columns() ? columnWidth() : body;
+            int column = option.column;
+            option.x = column == 0 ? left + 12 : left + body - 12 - columnWidth();
+            option.width = columnWidth();
             option.y = rows[column];
-            rows[column] += option.list ? 60 : step;
+            rows[column] += option.height() + GAP;
         }
-        return rows[1];
+        keyBindingsY = rows[1];
+        if (page == 2) rows[1] += ROW + GAP;
+        return Math.max(rows[0], rows[1]) - rowsTop();
     }
-    /** Two columns leave space for the footer at the minimum GUI height. */
-    private boolean columns() { return true; }
-    private int columnWidth() { return (bodyWidth() - 6) / 2; }
+    private int columnWidth() { return (body() - 24 - 10) / 2; }
+    /** The scrolling rows: under the tabs, above the status line and the footer buttons. */
+    private int rowsTop() { return 84; }
+    private int rowsBottom() { return height - 52; }
+
+    @Override public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (maxScroll > 0 && mouseY >= rowsTop() && mouseY <= rowsBottom()) {
+            int next = Math.max(0, Math.min(maxScroll, scroll - (int) Math.round(delta * (ROW + GAP))));
+            if (next != scroll) { scroll = next; rebuildWidgets(); }
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, delta);
+    }
 
     private void validate() {
         if (saveButton != null) saveButton.active = options.stream().allMatch(Option::valid);
@@ -208,29 +228,36 @@ public final class AcousticConfigScreen extends Screen {
     }
 
     @Override public void onClose() { minecraft.setScreen(parent); }
+    @Override public boolean isPauseScreen() { return true; }
     @Override public void tick() { inputs.forEach(EditBox::tick); }
 
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics);
-        graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
+        shell(graphics, text("hint." + page));
+        int left = left(), right = left + body();
+        // The scrolling rows sit in one inset card; labels are clipped to the room left of their input.
+        card(graphics, left + 8, rowsTop() - 4, right - 8, rowsBottom() + 2);
         for (Option option : options) {
-            if (option.page != page) continue;
-            if (!option.toggle && option.value != AcousticConfig.FONT_PRESET) graphics.drawString(font, text(option.key), option.x, option.y + (option.list ? 0 : 6), 0xEEEEEE);
+            if (option.page != page || !option.shown || option.toggle || option.value == AcousticConfig.FONT_PRESET) continue;
+            int room = option.list ? option.width : option.width - option.width * 2 / 5 - 8;
+            Marquee.draw(graphics, font, text(option.key), option.x + 2, option.shownY + (option.list ? 2 : (ROW - 8) / 2), room,
+                    AcousticPolicy.locked(option.value) ? DIM : INK, false);
         }
-        Component message = !status.getString().isEmpty() ? status :
-                options.stream().anyMatch(o -> !o.valid()) ? text("invalid") : text("hint." + page);
-        if (status.getString().isEmpty() && options.stream().anyMatch(o -> o.page == page && AcousticPolicy.locked(o.value)))
-            message = Component.literal(Lang.tr("서버 음향 설정 적용 중 · 서버에서 변경할 수 있습니다."));
-        graphics.drawCenteredString(font, message, width / 2, height - 43, 0xCCCCCC);
+        if (maxScroll > 0) {
+            int track = rowsBottom() - rowsTop(), thumb = Math.max(16, track * track / (track + maxScroll));
+            int y = rowsTop() + Math.round((track - thumb) * (scroll / (float) maxScroll));
+            graphics.fill(right - 11, rowsTop(), right - 10, rowsBottom(), TacticalStyle.HAIRLINE);
+            graphics.fill(right - 12, y, right - 9, y + thumb, ACCENT);
+        }
+        Component message = !status.getString().isEmpty() ? status
+                : options.stream().anyMatch(o -> !o.valid()) ? text("invalid")
+                : options.stream().anyMatch(o -> o.page == page && AcousticPolicy.locked(o.value)) ? Component.literal(Lang.tr("서버 음향 설정 적용 중 · 서버에서 변경할 수 있습니다."))
+                : null;
+        if (message != null) Marquee.draw(graphics, font, message, left + 14, height - 47, body() - 28,
+                options.stream().anyMatch(o -> !o.valid()) || !status.getString().isEmpty() ? 0xFFFF8866 : MUTED, false);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
-    private int bodyWidth() { return Math.min(440, width - 20); }
-    private int left() { return (width - bodyWidth()) / 2; }
     private static Component text(String key) { return Component.translatable("gungang.options." + key); }
-    private static Component toggleLabel(Option option) {
-        return Component.translatable("gungang.options.toggle", text(option.key), text(Boolean.parseBoolean(option.draft) ? "on" : "off"));
-    }
     private static Component presetLabel(Option option) {
         return text("fontPreset").copy().append(": ").append(text("fontPreset."+option.draft));
     }
@@ -243,7 +270,9 @@ public final class AcousticConfigScreen extends Screen {
         final boolean toggle;
         boolean list;
         String draft;
-        int column, x, y, width;
+        int column, x, y, width, shownY;
+        boolean shown;
+        int height() { return list ? 13 + ROW : ROW; }
         Option(int page, String key, ForgeConfigSpec.ConfigValue<?> value, Function<String, Object> parse, boolean toggle) {
             this.page = page; this.key = key; this.value = value; this.parse = parse; this.toggle = toggle;
             this.draft = format(AcousticPolicy.get(value));

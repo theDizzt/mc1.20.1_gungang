@@ -33,6 +33,8 @@ final class BotGadgets {
     private float healPerTick,shieldHealth,lastScore;
     private long lastHurt;
     private boolean lifeActive,disabled;
+    /** Mk. II only: temporary health drained per interval down to death (0: a Mk. I life support). */
+    private float lifeStep;
     private Vec3 jetDirection,jetPrevious;
     /** A fixed-step dash in progress (Hermes' Boots, rapier): steps left and the move per step. */
     private int dashSteps;private Vec3 dashStep=Vec3.ZERO;
@@ -62,6 +64,7 @@ final class BotGadgets {
             case "orbital_strike"->ExtraGadgetConfig.ticks(ExtraGadgetConfig.orbital.cooldownSeconds());
             case "perimeter_barrage"->ExtraGadgetConfig.ticks(ExtraGadgetConfig.barrage.cooldownSeconds());
             case "life_support"->ExtraGadgetConfig.ticks(ExtraGadgetConfig.life.cooldownSeconds());
+            case "life_support_mk2"->ExtraGadgetConfig.ticks(ExtraGadgetConfig.lifeMk2.cooldownSeconds());
             case "jetpack"->ExtraGadgetConfig.ticks(ExtraGadgetConfig.jet.cooldownSeconds());
             case "infrared_scanner"->ExtraGadgetConfig.ticks(ExtraGadgetConfig.scanner.cooldownSeconds());
             default->(int)Math.ceil(weapon.cooldownSeconds()*20);
@@ -82,7 +85,7 @@ final class BotGadgets {
             if(lifeActive)bot.setAbsorptionAmount(0);
             if(healEnd>bot.level().getGameTime())HealCue.interrupted(bot);
         }
-        healEnd=boostEnd=jetEnd=lifeEnd=raisedUntil=shieldRepair=0;lifeActive=false;jetDirection=null;lifeSource=null;dashSteps=0;
+        healEnd=boostEnd=jetEnd=lifeEnd=raisedUntil=shieldRepair=0;lifeActive=false;lifeStep=0;jetDirection=null;lifeSource=null;dashSteps=0;
     }
     /** Recovery potion health still to come. */
     float pendingHeal(long now) {return now<healEnd?(healEnd-now)*healPerTick:0;}
@@ -91,6 +94,7 @@ final class BotGadgets {
     String describe(BotEntity bot) {
         if(kind.isEmpty())return "보조 판단 없음(손에 드는 무기)";
         if(kind.equals("life_support"))return "보조="+id+" 치명상 시 자동 발동";
+        if(kind.equals("life_support_mk2"))return "보조="+id+" 치명상 시 자동 발동 · 처치해야 생존"+(lifeActive&&lifeStep>0&&bot!=null?String.format(java.util.Locale.ROOT," (%.1f초 남음)",Math.max(0,lifeEnd-bot.level().getGameTime())/20.0):"");
         long left=bot==null?0:Math.max(0,deadlines.getOrDefault(id,0L)-bot.level().getGameTime());
         return String.format(java.util.Locale.ROOT,"보조=%s 점수 %.2f(기준 %.2f) 쿨타임 %.1f초%s",id,lastScore,BotGadgetScore.THRESHOLD,left/20.0,disabled?" · 사용 불가로 중지":"");
     }
@@ -165,7 +169,7 @@ final class BotGadgets {
         effects(bot,level,now);
         if(kind.equals("turret")&&!seen){var turret=Turrets.owned(bot.getUUID());if(turret!=null&&bot.distanceToSqr(turret)<=Turrets.config.reloadRange()*Turrets.config.reloadRange())turret.keepReloading();}
         if(!think||kind.isEmpty()||!ready(now)||!bot.isAlive()||jetting())return;
-        if(SafeZones.contains(bot)&&!Set.of("recovery_potion","shield","life_support").contains(kind))return;
+        if(SafeZones.contains(bot)&&!Set.of("recovery_potion","shield","life_support","life_support_mk2").contains(kind))return;
         // 기지방어 supplies are bought for the bot by players: none left, nothing to use.
         if(!BaseDefenseMatch.botSupplyReady(bot.getUUID(),id))return;
         if(kind.equals("mercy")&&BaseDefenseSupplies.active(bot.getUUID())){
@@ -256,7 +260,17 @@ final class BotGadgets {
             else if(config.outOfCombatRegen()&&shieldHealth>0&&now-shieldCombat>=ExtraGadgetConfig.ticks(config.regenDelaySeconds()))
                 shieldHealth=(float)Math.min(config.capacity(),shieldHealth+config.regenPerSecond()/20);
         }
-        if(lifeActive) {
+        if(lifeActive&&lifeStep>0) {
+            // Mk. II: the temporary health runs down to death; only a kill (mk2Kill) stops it.
+            if(now>=lifeDrain){bot.setAbsorptionAmount(Math.max(0,bot.getAbsorptionAmount()-lifeStep));lifeDrain=now+Math.max(1,ExtraGadgetConfig.ticks(ExtraGadgetConfig.lifeMk2.drainIntervalSeconds()));}
+            if(now>=lifeEnd||bot.getAbsorptionAmount()<=0){
+                bot.setAbsorptionAmount(0);bot.setHealth(0);
+                // Stay active while die() runs so the same device cannot revive twice.
+                bot.die(lifeSource==null?bot.damageSources().generic():lifeSource);
+                lifeActive=false;lifeStep=0;
+            }
+        }
+        else if(lifeActive) {
             if(now>=lifeDrain) {bot.setAbsorptionAmount(SurvivalRules.drain(bot.getAbsorptionAmount()));lifeDrain=now+ExtraGadgetConfig.ticks(ExtraGadgetConfig.life.drainIntervalSeconds());}
             if(now>=lifeEnd||bot.getAbsorptionAmount()<=0) {
                 float rest=bot.getAbsorptionAmount();
@@ -275,12 +289,34 @@ final class BotGadgets {
     /** Lethal damage: the life support catches it if it is ready. Returns true to cancel the death. */
     boolean lifeSupport(BotEntity bot,DamageSource source) {
         long now=bot.level().getGameTime();
-        if(!kind.equals("life_support")||lifeActive||!ready(now)||source.is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL)||!BaseDefenseMatch.botSupplyReady(bot.getUUID(),id))return false;
+        boolean mk2=kind.equals("life_support_mk2");
+        if(!(mk2||kind.equals("life_support"))||lifeActive||!ready(now)||source.is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL)||!BaseDefenseMatch.botSupplyReady(bot.getUUID(),id))return false;
+        if(mk2){
+            // 83 Mk. II, as for players: 0 health and draining temporary health, a kill away from surviving.
+            var c=ExtraGadgetConfig.lifeMk2;
+            BaseDefenseMatch.botSupplyUsed(bot.getUUID(),id);
+            bot.setHealth(SurvivalRules.LIFE_HEALTH);bot.setAbsorptionAmount((float)c.temporaryHealth());StatusCure.cure(bot);
+            int duration=Math.max(1,ExtraGadgetConfig.ticks(c.durationSeconds())),interval=Math.max(1,ExtraGadgetConfig.ticks(c.drainIntervalSeconds()));
+            lifeActive=true;lifeSource=source;lifeEnd=now+duration;lifeDrain=now+interval;
+            lifeStep=(float)Math.max(1e-4,c.temporaryHealth()*interval/duration);commit(now);
+            bot.level().playSound(null,bot.blockPosition(),SoundEvents.TOTEM_USE,SoundSource.PLAYERS,.8f,.9f);
+            bot.level().playSound(null,bot.blockPosition(),SoundEvents.WARDEN_HEARTBEAT,SoundSource.PLAYERS,1.2f,1.2f);
+            return true;
+        }
         BaseDefenseMatch.botSupplyUsed(bot.getUUID(),id);
         bot.setHealth(SurvivalRules.LIFE_HEALTH);bot.setAbsorptionAmount((float)ExtraGadgetConfig.life.absorption());StatusCure.cure(bot);
         lifeActive=true;lifeSource=source;lifeEnd=now+ExtraGadgetConfig.ticks(ExtraGadgetConfig.life.durationSeconds());
         lifeDrain=now+ExtraGadgetConfig.ticks(ExtraGadgetConfig.life.drainIntervalSeconds());commit(now);
         bot.level().playSound(null,bot.blockPosition(),SoundEvents.TOTEM_USE,SoundSource.PLAYERS,.8f,1.3f);
+        return true;
+    }
+    /** The bot killed an enemy while its Mk. II runs: the countdown stops and the kill heals. False when none runs. */
+    boolean mk2Kill(BotEntity bot) {
+        if(!lifeActive||lifeStep<=0||!bot.isAlive())return false;
+        var c=ExtraGadgetConfig.lifeMk2;
+        lifeActive=false;lifeStep=0;lifeSource=null;
+        if(!c.keepTemporaryHealthOnKill())bot.setAbsorptionAmount(0);
+        bot.heal((float)c.killHeal());HealCue.received(bot);
         return true;
     }
     /** Raised shield: frontal hits drain the shield first, melee is softened from any side, like the player shield. */
@@ -386,7 +422,7 @@ final class BotGadgets {
     }
 
     private boolean startJet(BotEntity bot,ServerLevel level,Vec3 goal) {
-        if(goal==null||!bot.onGround()||bot.isPassenger()||SafeZones.contains(bot))return false;
+        if(goal==null||!bot.onGround()||bot.isPassenger()||SafeZones.contains(bot)||GluedEffect.glued(bot))return false;
         Vec3 d=goal.subtract(bot.position());double flat=d.horizontalDistance();
         if(flat<20)return false;
         Vec3 direction=new Vec3(d.x/flat,0,d.z/flat);
@@ -402,7 +438,7 @@ final class BotGadgets {
     }
     private void jet(BotEntity bot,ServerLevel level,long now) {
         var config=ExtraGadgetConfig.jet;
-        if(now>=jetEnd||!bot.isAlive()||bot.horizontalCollision&&now>jetEnd-ExtraGadgetConfig.ticks(config.durationSeconds())+2||SafeZones.contains(bot)) {stopJet(bot,level,now);return;}
+        if(now>=jetEnd||!bot.isAlive()||bot.horizontalCollision&&now>jetEnd-ExtraGadgetConfig.ticks(config.durationSeconds())+2||SafeZones.contains(bot)||GluedEffect.glued(bot)) {stopJet(bot,level,now);return;}
         Vec3 motion=jetDirection.scale(config.speed());
         var swept=bot.getBoundingBox().expandTowards(jetPrevious.subtract(bot.position())).expandTowards(motion).inflate(.1);
         var hit=level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,swept,q->q!=bot&&BotEntity.participant(q)&&!SafeZones.contains(q)).stream()

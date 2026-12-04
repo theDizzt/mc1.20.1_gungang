@@ -78,6 +78,8 @@ final class BotLoadoutChoice {
         score+=o.combatScore(distance);
         if(secondary)score+=switch(o.role()) {
             case "recovery_potion","shield","life_support"->fragile?4:1;
+            // A second chance only for a bot that is fighting anyway.
+            case "life_support_mk2"->fragile?2:distance<=24?2:0;
             case "molotov","use"->distance>=5&&distance<=20?3:0;
             case "orbital_strike"->distance>=28?4:-3;
             case "perimeter_barrage"->distance>=36?4:-3;

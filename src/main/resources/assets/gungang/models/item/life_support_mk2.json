@@ -1,53 +1,51 @@
 {
   "loader": "forge:obj",
-  "model": "gungang:models/dark_moon_2.obj",
+  "model": "gungang:models/life_support_mk2.obj",
   "automatic_culling": false,
   "flip_v": true,
   "render_type": "minecraft:cutout",
   "textures": {
-    "particle": "gungang:item/dark_moon"
+    "particle": "gungang:item/life_support_mk2_0"
   },
   "display": {
     "gui": {
       "rotation": [
-        0,
-        0,
-        -35
+        20,
+        -30,
+        0
       ],
       "translation": [
         0,
-        -5,
+        0,
         0
       ],
       "scale": [
-        0.4,
-        0.4,
-        0.4
+        1,
+        1,
+        1
       ]
     },
     "ground": {
-      "translation": [
+      "rotation": [
         0,
-        6,
+        0,
         0
       ],
-      "scale": [
-        0.3,
-        0.3,
-        0.3
-      ]
-    },
-    "fixed": {
+      "translation": [
+        0,
+        2,
+        0
+      ],
       "scale": [
         0.5,
         0.5,
         0.5
       ]
     },
-    "thirdperson_righthand": {
+    "fixed": {
       "rotation": [
         0,
-        0,
+        180,
         0
       ],
       "translation": [
@@ -59,57 +57,91 @@
         1,
         1,
         1
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0,
+        13,
+        7
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        0,
+        -30,
+        0
+      ],
+      "translation": [
+        0,
+        2.5,
+        1.5
+      ],
+      "scale": [
+        0.45,
+        0.45,
+        0.45
       ]
     },
     "thirdperson_lefthand": {
       "rotation": [
         0,
-        0,
+        30,
         0
       ],
       "translation": [
         0,
-        0,
-        0
+        2.5,
+        1.5
       ],
       "scale": [
-        1,
-        1,
-        1
+        0.45,
+        0.45,
+        0.45
       ]
     },
     "firstperson_righthand": {
       "rotation": [
         0,
-        -15,
-        -25
+        -25,
+        0
       ],
       "translation": [
         0,
-        0,
-        0
+        5.5,
+        -1
       ],
       "scale": [
-        0.8,
-        0.8,
-        0.8
+        0.42,
+        0.42,
+        0.42
       ]
     },
     "firstperson_lefthand": {
       "rotation": [
         0,
-        -15,
-        -25
+        25,
+        0
       ],
       "translation": [
         0,
-        0,
-        0
+        5.5,
+        -1
       ],
       "scale": [
-        0.8,
-        0.8,
-        0.8
+        0.42,
+        0.42,
+        0.42
       ]
     }
   }

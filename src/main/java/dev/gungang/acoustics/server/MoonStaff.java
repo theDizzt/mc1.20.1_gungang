@@ -157,7 +157,8 @@ public final class MoonStaff {
         else{
             // The beam moves straight to a newly marked ally: no cooldown.
             if(state.target!=null&&!state.target.equals(target.getUUID()))stopBeam(p,state,stack);
-            if(state.target==null){state.target=target.getUUID();state.nextHeal=now;state.beamStart=now;}
+            // The heal clock keeps running across beam restarts: clicking again does not heal again before the interval.
+            if(state.target==null){state.target=target.getUUID();state.nextHeal=Math.max(state.nextHeal,now);state.beamStart=now;}
             setTarget(p,stack,target.getId());beam(p,target,state,now);
         }
         if(state.right&&!state.wasRight)cure(p,state,stack,now);

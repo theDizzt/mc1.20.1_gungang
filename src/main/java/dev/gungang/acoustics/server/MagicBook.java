@@ -281,7 +281,7 @@ public final class MagicBook {
             if(flat.length()>range||Math.abs(to.y)>3||flat.lengthSqr()>1e-4&&flat.normalize().dot(look)<Math.cos(Math.toRadians(45)))continue;
             if(!p.hasLineOfSight(target))continue;
             hurt(p,target,(float)c.slamDamage());
-            if(!target.isAlive())continue;
+            if(!target.isAlive()||ToeWeapon.steady(target))continue;
             var old=target.getDeltaMovement();var lifted=new Vec3(old.x,c.slamLift(),old.z);
             if(target instanceof ServerPlayer victim)PlayerImpulse.apply(victim,lifted);
             else{target.setDeltaMovement(lifted);target.hasImpulse=true;target.hurtMarked=true;}

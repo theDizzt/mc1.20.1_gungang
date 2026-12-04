@@ -21,6 +21,8 @@ public final class ToeTrailEntity extends Entity {
     private int length;
     private record Spike(Vec3 position,int pathIndex,boolean critical){}
     private final ArrayList<Spike> spikes=new ArrayList<>();
+    /** Client only: the tick the renderer last spawned trail particles (once per tick, not per frame). */
+    public int lastParticleTick=-1;
     public boolean ownedBy(LivingEntity entity){return owner==entity;}
     public boolean validOwner(){return !isRemoved()&&ToeWeapon.allowed(owner)&&owner.level()==level();}
     public ToeTrailEntity(EntityType<? extends ToeTrailEntity> type,Level level){super(type,level);noPhysics=true;}

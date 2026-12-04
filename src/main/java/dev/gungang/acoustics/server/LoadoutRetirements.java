@@ -10,7 +10,9 @@ final class LoadoutRetirements {
         try(var files=Files.list(root.resolve("sub_weapons"))){
             for(var file:files.filter(p->p.getFileName().toString().endsWith(".json")).toList()){
                 var json=definition(file);
+                // 83 was the stun baton (a TaCZ gun); 83 is now the life support Mk. II, which stays.
                 if(json==null||!json.has("id")||!json.get("id").getAsString().equals("83"))continue;
+                if(json.has("itemNbt")&&json.get("itemNbt").getAsString().contains("gungang:life_support_mk2"))continue;
                 var archive=root.resolve("dummy/sub_weapons");Files.createDirectories(archive);
                 var target=archive.resolve(file.getFileName());
                 for(int suffix=1;Files.exists(target);suffix++)target=archive.resolve(file.getFileName()+".backup-"+suffix);

@@ -11,13 +11,15 @@ import net.minecraft.resources.ResourceLocation;
 public final class TeamEmblems {
     private static final ResourceLocation ALPHA=new ResourceLocation("gungang","textures/team/alpha.png");
     private static final ResourceLocation BRAVO=new ResourceLocation("gungang","textures/team/bravo.png");
+    /** Pixel size of both emblem textures (scripts/compact_resources.py scales them to this). */
+    private static final int SIZE=512;
     public static ResourceLocation texture(String team){
         return "ALPHA".equals(team)||"Red".equals(team)?ALPHA:"BRAVO".equals(team)||"Blue".equals(team)?BRAVO:null;
     }
     public static boolean draw(GuiGraphics g,String team,int x,int y,int size){
         var texture=texture(team);if(texture==null)return false;
         RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();
-        g.blit(texture,x,y,size,size,0,0,1254,1254,1254,1254);
+        g.blit(texture,x,y,size,size,0,0,SIZE,SIZE,SIZE,SIZE);
         return true;
     }
     /** A decal in local XY, with its bottom at y; each face reads normally from its own side. */

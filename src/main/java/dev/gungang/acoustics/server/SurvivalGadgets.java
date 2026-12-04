@@ -18,7 +18,15 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid=GungangAcoustics.ID)
 public final class SurvivalGadgets {
     public record View(UUID player,long lifeEnd,long jetEnd,int color) { }
-    private record Life(long end,long nextDrain,DamageSource source) { }
+    /**
+     * A running life support. Mk. I ({@code step} 0) drains {@link SurvivalRules#drain} and survives on what is left;
+     * Mk. II drains {@code step} per interval down to nothing and dies at {@code end} unless its holder kills an enemy.
+     */
+    private record Life(long end,long nextDrain,DamageSource source,float step) {
+        Life(long end,long nextDrain,DamageSource source){this(end,nextDrain,source,0);}
+        boolean mk2(){return step>0;}
+        Life next(long nextDrain){return new Life(end,nextDrain,source,step);}
+    }
     private record Jet(long end,Vec3 previous,boolean originalNoGravity,boolean verticalFlight) { }
     private record Trail(ServerLevel level,UUID owner,Vec3 position,long end) { }
     private static final Map<UUID,Life> LIFE=new HashMap<>();
@@ -50,14 +58,55 @@ public final class SurvivalGadgets {
     @SubscribeEvent(priority=EventPriority.HIGHEST) public static void death(LivingDeathEvent event) {
         if(!(event.getEntity() instanceof ServerPlayer p)||p.isSpectator()||LIFE.containsKey(p.getUUID())||event.getSource().is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL))return;
         var stack=p.getOffhandItem();
+        if(CombatGadgets.is(stack,"life_support_mk2")&&SecondaryRuntime.ready(p,stack)){mk2(p,stack,event);return;}
         if(!CombatGadgets.is(stack,"life_support")||!SecondaryRuntime.ready(p,stack))return;
         event.setCanceled(true);p.setHealth(SurvivalRules.LIFE_HEALTH);p.setAbsorptionAmount((float)ExtraGadgetConfig.life.absorption());
         long now=p.level().getGameTime();LIFE.put(p.getUUID(),new Life(now+ExtraGadgetConfig.ticks(ExtraGadgetConfig.life.durationSeconds()),now+ExtraGadgetConfig.ticks(ExtraGadgetConfig.life.drainIntervalSeconds()),event.getSource()));
         SecondaryRuntime.commit(p,stack);StatusCure.cure(p);sync(p); // clears every debuff: harmful effects, burning, bleeding
         p.level().playSound(null,p.blockPosition(),net.minecraft.sounds.SoundEvents.TOTEM_USE,net.minecraft.sounds.SoundSource.PLAYERS,.8f,1.3f);
     }
+    /** 83 Mk. II catches lethal damage: 0 health and draining temporary health, a kill away from surviving. */
+    private static void mk2(ServerPlayer p,ItemStack stack,LivingDeathEvent event) {
+        var c=ExtraGadgetConfig.lifeMk2;
+        event.setCanceled(true);p.setHealth(SurvivalRules.LIFE_HEALTH);p.setAbsorptionAmount((float)c.temporaryHealth());
+        int duration=Math.max(1,ExtraGadgetConfig.ticks(c.durationSeconds())),interval=Math.max(1,ExtraGadgetConfig.ticks(c.drainIntervalSeconds()));
+        // Even steps that empty the temporary health exactly when the time runs out.
+        float step=(float)Math.max(1e-4,c.temporaryHealth()*interval/duration);
+        long now=p.level().getGameTime();LIFE.put(p.getUUID(),new Life(now+duration,now+interval,event.getSource(),step));
+        SecondaryRuntime.commit(p,stack);StatusCure.cure(p);sync(p);
+        p.level().playSound(null,p.blockPosition(),net.minecraft.sounds.SoundEvents.TOTEM_USE,net.minecraft.sounds.SoundSource.PLAYERS,.8f,.9f);
+        p.level().playSound(null,p.blockPosition(),net.minecraft.sounds.SoundEvents.WARDEN_HEARTBEAT,net.minecraft.sounds.SoundSource.PLAYERS,1.2f,1.2f);
+        countdown(p,now+duration);
+    }
+    private static void countdown(ServerPlayer p,long end) {
+        double left=Math.max(0,end-p.level().getGameTime())/20.0;
+        p.displayClientMessage(net.minecraft.network.chat.Component.literal("생명 유지 장치 Mk. II · 적을 처치하세요 "+String.format(java.util.Locale.ROOT,"%.1f",left)+"초")
+                .withStyle(net.minecraft.ChatFormatting.RED),true);
+    }
+    /** A Mk. II holder (player) killed an enemy player or bot in time: the countdown stops and the kill heals. */
+    @SubscribeEvent(priority=EventPriority.LOWEST) public static void kill(LivingDeathEvent event) {
+        if(event.isCanceled())return;
+        var victim=event.getEntity();var killer=DamageCredit.attacker(victim,event.getSource());
+        if(killer instanceof BotEntity bot&&bot!=victim&&BotEntity.participant(victim)&&!bot.isAlliedTo(victim)&&BotManager.mk2Kill(bot)){
+            bot.level().playSound(null,bot.blockPosition(),net.minecraft.sounds.SoundEvents.TOTEM_USE,net.minecraft.sounds.SoundSource.PLAYERS,.9f,1.5f);
+            ((ServerLevel)bot.level()).sendParticles(ParticleTypes.HEART,bot.getX(),bot.getY()+bot.getBbHeight()+.3,bot.getZ(),6,.35,.2,.35,0);
+            return;
+        }
+        if(!(killer instanceof ServerPlayer p)||p==victim)return;
+        var life=LIFE.get(p.getUUID());
+        if(life==null||!life.mk2()||!p.isAlive()||!BotEntity.participant(victim)||p.isAlliedTo(victim))return;
+        var c=ExtraGadgetConfig.lifeMk2;
+        LIFE.remove(p.getUUID());
+        if(!c.keepTemporaryHealthOnKill())p.setAbsorptionAmount(0);
+        p.heal((float)c.killHeal());HealCue.received(p);sync(p);
+        p.level().playSound(null,p.blockPosition(),net.minecraft.sounds.SoundEvents.TOTEM_USE,net.minecraft.sounds.SoundSource.PLAYERS,.9f,1.5f);
+        p.level().playSound(null,p.blockPosition(),net.minecraft.sounds.SoundEvents.PLAYER_LEVELUP,net.minecraft.sounds.SoundSource.PLAYERS,.8f,1.4f);
+        p.serverLevel().sendParticles(ParticleTypes.HEART,p.getX(),p.getY()+p.getBbHeight()+.3,p.getZ(),6,.35,.2,.35,0);
+        p.displayClientMessage(net.minecraft.network.chat.Component.literal("생명 유지 장치 Mk. II · 처치로 생존 · 체력 +"+Math.round(c.killHeal()))
+                .withStyle(net.minecraft.ChatFormatting.GREEN),true);
+    }
     public static boolean startJet(ServerPlayer p,ItemStack stack) {
-        if(jetting(p)||p.isPassenger()||p.isFallFlying()||SafeZones.contains(p))return false;
+        if(jetting(p)||p.isPassenger()||p.isFallFlying()||SafeZones.contains(p)||GluedEffect.glued(p))return false;
         p.stopUsingItem();p.setSprinting(false);
         JETS.put(p.getUUID(),new Jet(p.level().getGameTime()+ExtraGadgetConfig.ticks(ExtraGadgetConfig.jet.durationSeconds()),p.position(),p.isNoGravity(),
                 stack.hasTag()&&stack.getTag().getBoolean("GunGangJetpackVerticalFlight")));
@@ -98,6 +147,18 @@ public final class SurvivalGadgets {
         if(life!=null) {
             if(!p.isAlive()||p.isSpectator()||LobbyManager.respawning(p.getUUID())) {LIFE.remove(p.getUUID());p.setAbsorptionAmount(0);sync(p);}
             else {
+                if(life.mk2()) {
+                    // Mk. II: the temporary health runs down to death; only a kill (see kill) stops it.
+                    if(now>=life.nextDrain()) {
+                        p.setAbsorptionAmount(Math.max(0,p.getAbsorptionAmount()-life.step()));
+                        LIFE.put(p.getUUID(),life.next(now+Math.max(1,ExtraGadgetConfig.ticks(ExtraGadgetConfig.lifeMk2.drainIntervalSeconds()))));
+                    }
+                    if(now>=life.end()||p.getAbsorptionAmount()<=0) {
+                        p.setAbsorptionAmount(0);p.setHealth(0);p.die(life.source());
+                        LIFE.remove(p.getUUID());sync(p);
+                    }else if(now%5==0)countdown(p,life.end());
+                }
+                else {
                 if(now>=life.nextDrain()) {
                     p.setAbsorptionAmount(SurvivalRules.drain(p.getAbsorptionAmount()));
                     LIFE.put(p.getUUID(),new Life(life.end(),now+ExtraGadgetConfig.ticks(ExtraGadgetConfig.life.drainIntervalSeconds()),life.source()));
@@ -109,10 +170,11 @@ public final class SurvivalGadgets {
                     if(!SurvivalRules.recovered(p.getHealth())) {if(rest>0)p.setHealth(rest);else {p.setHealth(0);p.die(life.source());}}
                     LIFE.remove(p.getUUID());sync(p);
                 }
+                }
             }
         }
         var jet=JETS.get(p.getUUID());if(jet==null)return;
-        if(now>=jet.end()||!p.isAlive()||p.isSpectator()||p.isPassenger()||SafeZones.contains(p)) {stopJet(p);return;}
+        if(now>=jet.end()||!p.isAlive()||p.isSpectator()||p.isPassenger()||SafeZones.contains(p)||GluedEffect.glued(p)) {stopJet(p);return;}
         p.setNoGravity(true);p.fallDistance=0;
         Vec3 direction=jetDirection(p,jet.verticalFlight()),motion=direction.scale(ExtraGadgetConfig.jet.speed());
         var swept=p.getBoundingBox().expandTowards(jet.previous().subtract(p.position())).expandTowards(motion).inflate(.1);
@@ -155,6 +217,7 @@ public final class SurvivalGadgets {
     static void trail(ServerLevel level,UUID owner,Vec3 position,long end){TRAILS.add(new Trail(level,owner,position,end));}
     static void endTrail(UUID owner,long end){TRAILS.replaceAll(t->t.owner().equals(owner)?new Trail(t.level(),t.owner(),t.position(),Math.min(t.end(),end)):t);}
     static void jetImpact(LivingEntity target,Vec3 direction){
+        if(ToeWeapon.steady(target))return;
         if(target instanceof ServerPlayer player){jetImpact(player,direction);return;}
         // The bot: no client to sync, so set its motion directly.
         double strength=ExtraGadgetConfig.jet.knockback();if(strength<=0)return;
@@ -162,6 +225,7 @@ public final class SurvivalGadgets {
         target.setDeltaMovement(old.x*.5+horizontal.x*strength,Math.max(old.y,.35),old.z*.5+horizontal.z*strength);target.hurtMarked=true;
     }
     static void jetImpact(ServerPlayer target,Vec3 direction){
+        if(ToeWeapon.steady(target))return;
         // A skill impulse must survive gun mods cancelling vanilla LivingKnockBackEvent.
         if(jetting(target))stopJet(target);
         double strength=ExtraGadgetConfig.jet.knockback();if(strength<=0||CombatGadgets.shieldBlocked(target))return;

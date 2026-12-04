@@ -68,6 +68,15 @@ public final class ExtraGadgetConfig {
     public static Trident trident=TRIDENT_DEFAULTS;
     public static Barrage barrage=BARRAGE_DEFAULTS;
     public record Life(double absorption,double durationSeconds,double drainAmount,double drainIntervalSeconds,double cooldownSeconds) { }
+    /**
+     * 83 life support Mk. II ({@link SurvivalGadgets}): lethal damage instead leaves 0 health and temporaryHealth
+     * absorption that drains to nothing over durationSeconds (every drainIntervalSeconds), and the holder dies when it
+     * runs out. Killing an enemy player or bot before then ends the countdown and heals killHeal (the temporary health
+     * left goes, unless keepTemporaryHealthOnKill). cooldownSeconds between uses.
+     */
+    public record LifeMk2(double temporaryHealth,double durationSeconds,double drainIntervalSeconds,double killHeal,boolean keepTemporaryHealthOnKill,double cooldownSeconds) { }
+    public static final LifeMk2 LIFE_MK2_DEFAULTS=new LifeMk2(50,5,.1,50,false,120);
+    public static LifeMk2 lifeMk2=LIFE_MK2_DEFAULTS;
     public record Jet(double speed,double durationSeconds,double collisionDamage,double knockback,int burnSeconds,double trailSeconds,double cooldownSeconds,boolean verticalFlight,double burnDamage) {
         public Jet(double speed,double duration,double damage,double knockback,int burn,double trail,double cooldown,boolean vertical){this(speed,duration,damage,knockback,burn,trail,cooldown,vertical,1);}
     }
@@ -172,8 +181,9 @@ public final class ExtraGadgetConfig {
             24,15,3,8,.9, 6,15,3,16, 4,32,1, 45,15,32,7, 8,9,.3,24, 13,90,3,8,16, 8,12,.3,256, 8,100,60,8,24,2.5, 16,3,128, 11,10,1.1);
     public static MagicBook magicBook=MAGIC_BOOK_DEFAULTS;
     /**
-     * 38 vampire knives ({@link VampireKnives}): each left click spends one round of the magazine and throws
-     * knivesPerThrow knives fanned fanAngle degrees apart (attackIntervalSeconds between throws, held to repeat). Every
+     * 38 vampire knives ({@link VampireKnives}): each left click throws
+     * knivesPerThrow knives (one round of the magazine each) fanned fanAngle degrees apart (the middle of five widths the holder picks with the fire
+     * select key or the mouse wheel: fanAngleNarrowest, between, fanAngle, between, fanAngleWidest) (attackIntervalSeconds between throws, held to repeat). Every
      * knife that hurts a body deals knifeDamage and heals the thrower knifeLifesteal. Right click spends orbHealthCost
      * health (the thrower must have more) and sends a dark orb orbRange blocks straight ahead at orbSpeed blocks per
      * second; every orbDrainIntervalSeconds it drains orbDrainPerSecond (per second) from each enemy within orbRadius,
@@ -182,8 +192,9 @@ public final class ExtraGadgetConfig {
     public record VampireKnives(int magazine,double reloadSeconds,double attackIntervalSeconds,int knivesPerThrow,double fanAngle,
                                 double knifeDamage,double knifeLifesteal,double projectileSpeed,double flightSeconds,double spreadDegrees,
                                 double orbHealthCost,double orbRange,double orbSpeed,double orbRadius,double orbDrainPerSecond,
-                                double orbDrainIntervalSeconds,double orbLifestealPercent,double orbCooldownSeconds,boolean orbLineOfSight,boolean orbStopsAtWalls){}
-    public static final VampireKnives VAMPIRE_KNIVES_DEFAULTS=new VampireKnives(30,1.5,.35,5,7,11,2,2.2,.8,.4,30,32,4,8,8,.5,100,15,false,true);
+                                double orbDrainIntervalSeconds,double orbLifestealPercent,double orbCooldownSeconds,boolean orbLineOfSight,boolean orbStopsAtWalls,
+                                double fanAngleNarrowest,double fanAngleWidest){}
+    public static final VampireKnives VAMPIRE_KNIVES_DEFAULTS=new VampireKnives(30,1.5,.35,5,7,11,2,2.2,.8,.4,30,32,4,8,8,.5,100,15,false,true,3.5,14);
     public static VampireKnives vampireKnives=VAMPIRE_KNIVES_DEFAULTS;
     public record Toe(int initialLength,int maximumLength,int criticalLength,double growthSeconds,
                       double damagePerSecond,double damagePerSecondPerLength,double criticalMultiplier,double damageIntervalSeconds,
@@ -279,6 +290,10 @@ public final class ExtraGadgetConfig {
         GadgetConfig.bounded(pb.blastRadius(),.5,16);GadgetConfig.bounded(pb.flightSeconds(),.05,5);GadgetConfig.bounded(pb.range(),1,128);GadgetConfig.bounded(pb.cooldownSeconds(),0,86400);
         if(pb.volleys()*pb.volleySize()>400)throw new IllegalArgumentException("경계 감시 포격 미사일 수가 너무 많습니다 (최대 400).");
         var l=GadgetConfig.read("life_support",Life.class,new Life(30,2.9,1,.1,120),overrides,apply);
+        var l2=GadgetConfig.read("life_support_mk2",LifeMk2.class,LIFE_MK2_DEFAULTS,overrides,apply);
+        GadgetConfig.bounded(l2.temporaryHealth(),1,10000);GadgetConfig.bounded(l2.durationSeconds(),.1,60);GadgetConfig.bounded(l2.drainIntervalSeconds(),.05,10);
+        GadgetConfig.bounded(l2.killHeal(),0,10000);GadgetConfig.bounded(l2.cooldownSeconds(),0,86400);
+        if(apply)lifeMk2=l2;
         var j=GadgetConfig.read("jetpack",Jet.class,new Jet(.85,3,25,1.5,3,1,24,false),overrides,apply);
         var hb=GadgetConfig.read("hermes_boots",Hermes.class,HERMES_DEFAULTS,overrides,apply);
         GadgetConfig.bounded(hb.dashDistance(),.5,32);GadgetConfig.bounded(hb.dashSeconds(),.05,2);GadgetConfig.bounded(hb.maxCharges(),1,10);
@@ -390,7 +405,7 @@ public final class ExtraGadgetConfig {
         if(apply)moonStaff=ms;
         var vk=GadgetConfig.read("vampire_knives",VampireKnives.class,VAMPIRE_KNIVES_DEFAULTS,overrides,apply);
         GadgetConfig.bounded(vk.magazine(),1,1000);GadgetConfig.bounded(vk.reloadSeconds(),0,60);GadgetConfig.bounded(vk.attackIntervalSeconds(),.05,10);
-        GadgetConfig.bounded(vk.knivesPerThrow(),1,32);GadgetConfig.bounded(vk.fanAngle(),0,90);GadgetConfig.bounded(vk.knifeDamage(),0,10000);GadgetConfig.bounded(vk.knifeLifesteal(),0,10000);
+        GadgetConfig.bounded(vk.knivesPerThrow(),1,32);GadgetConfig.bounded(vk.fanAngle(),0,90);GadgetConfig.bounded(vk.fanAngleNarrowest(),0,90);GadgetConfig.bounded(vk.fanAngleWidest(),0,90);GadgetConfig.bounded(vk.knifeDamage(),0,10000);GadgetConfig.bounded(vk.knifeLifesteal(),0,10000);
         GadgetConfig.bounded(vk.projectileSpeed(),.2,8);GadgetConfig.bounded(vk.flightSeconds(),.05,30);GadgetConfig.bounded(vk.spreadDegrees(),0,45);
         GadgetConfig.bounded(vk.orbHealthCost(),0,10000);GadgetConfig.bounded(vk.orbRange(),1,256);GadgetConfig.bounded(vk.orbSpeed(),.1,100);GadgetConfig.bounded(vk.orbRadius(),.5,64);
         GadgetConfig.bounded(vk.orbDrainPerSecond(),0,10000);GadgetConfig.bounded(vk.orbDrainIntervalSeconds(),.05,10);GadgetConfig.bounded(vk.orbLifestealPercent(),0,1000);

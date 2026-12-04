@@ -58,15 +58,18 @@ public final class PlayerStatsScreen extends ArenaScreen {
     }
     @Override protected void init(){
         left=left()+12;top=62;panelWidth=body()-24;
-        tabButton("전투 기록",left,top+94,80,16,!weaponTab,()->{weaponTab=false;rebuildWidgets();});
-        tabButton("무기 기록",left+84,top+94,80,16,weaponTab,()->{weaponTab=true;rebuildWidgets();});
+        int tabs=top+headerHeight()+6;
+        tabButton("전투 기록",left,tabs,80,16,!weaponTab,()->{weaponTab=false;rebuildWidgets();});
+        tabButton("무기 기록",left+84,tabs,80,16,weaponTab,()->{weaponTab=true;rebuildWidgets();});
         if(!weaponTab)for(int i=0;i<lines.length;i++){
             int index=i,w=64;
-            tabButton(lines[i].label(),left+panelWidth-(lines.length-i)*(w+4)+4,top+94,w,16,mode==index,()->{mode=index;rebuildWidgets();});
+            tabButton(lines[i].label(),left+panelWidth-(lines.length-i)*(w+4)+4,tabs,w,16,mode==index,()->{mode=index;rebuildWidgets();});
         }
         if(own()){
             int w=Math.max(72,font.width(text("닉네임 변경"))+16);
-            button("닉네임 변경",left+64,top+48,w,14,true,ACCENT,()->minecraft.setScreen(new NicknameChangeScreen(this,stats.name())));
+            int nameRight=left+46+Math.round(font.width(text(stats.name()))*1.2f)+8;
+            if(compact())button("닉네임 변경",nameRight,top+9,w,14,true,ACCENT,()->minecraft.setScreen(new NicknameChangeScreen(this,stats.name())));
+            else button("닉네임 변경",left+64,top+48,w,14,true,ACCENT,()->minecraft.setScreen(new NicknameChangeScreen(this,stats.name())));
         }
         closeButton(left+panelWidth-80,height-48,80,22);
         int historyWidth=Math.max(100,font.width(text("전체 경기 기록"))+20);
@@ -75,7 +78,10 @@ public final class PlayerStatsScreen extends ArenaScreen {
     }
     /** Whether these are the viewer's own stats (only they can rename themselves). */
     private boolean own(){var p=Minecraft.getInstance().player;return p!=null&&stats.id()!=null&&p.getUUID().toString().equalsIgnoreCase(stats.id());}
-    private int contentTop(){return top+114;}
+    /** Short windows (a 1080p screen at the automatic GUI scale is 270 high): a flatter header, records in two rows. */
+    private boolean compact(){return height<340;}
+    private int headerHeight(){return compact()?60:88;}
+    private int contentTop(){return top+headerHeight()+26;}
     private int contentBottom(){return height-56;}
 
     @Override public void render(GuiGraphics g,int mouseX,int mouseY,float partialTick){
@@ -88,9 +94,10 @@ public final class PlayerStatsScreen extends ArenaScreen {
     // ---- header: face, name, level, experience, play time ----
     private void header(GuiGraphics g){
         int right=left+panelWidth;
-        card(g,left,top,right,top+88);
+        card(g,left,top,right,top+headerHeight());
         TacticalStyle.band(g,left,top,right,3,ACCENT,PANEL);
         var skin=MatchHud.skin(stats.id()==null?"":stats.id());
+        if(compact()){compactHeader(g,skin,right);return;}
         TacticalStyle.tile(g,left+10,top+12,42,42,TacticalStyle.TRACK,BORDER);
         net.minecraft.client.gui.components.PlayerFaceRenderer.draw(g,skin,left+12,top+14,38,true,false);
         TacticalStyle.brackets(g,left+10,top+12,42,42,6,ACCENT);
@@ -106,6 +113,24 @@ public final class PlayerStatsScreen extends ArenaScreen {
         double fraction=max?1:stats.required()>0?(double)stats.current()/stats.required():0;
         fraction=Math.max(0,Math.min(1,fraction));
         int barLeft=left+40,barTop=top+66;
+        TacticalStyle.goldGauge(g,barLeft,barTop,right-12-barLeft,10,(float)fraction,(float)fraction,false);
+        String xp=max?"MAX":String.format(Locale.ROOT,"%,d/%,d (%.2f%%)",stats.current(),stats.required(),fraction*100);
+        TacticalStyle.gaugeText(g,xp,barLeft+3,barTop,INK);
+    }
+    /** The header in 60 px: face, name and tag in a row of their own, then level and experience. */
+    private void compactHeader(GuiGraphics g,net.minecraft.resources.ResourceLocation skin,int right){
+        TacticalStyle.tile(g,left+8,top+8,32,32,TacticalStyle.TRACK,BORDER);
+        net.minecraft.client.gui.components.PlayerFaceRenderer.draw(g,skin,left+9,top+9,30,true,false);
+        TacticalStyle.brackets(g,left+8,top+8,32,32,5,ACCENT);
+        playTime(g,right-10,top+8);
+        g.pose().pushPose();g.pose().translate(left+46,top+10,0);g.pose().scale(1.2f,1.2f,1);
+        g.drawString(font,text(stats.name()),0,0,INK,false);g.pose().popPose();
+        if(stats.tag()!=null&&!stats.tag().isEmpty())g.drawString(font,text("#"+stats.tag()),left+46,top+26,MUTED,false);
+        LevelEmblem.draw(g,stats.level(),left+8,top+44,12);
+        boolean max=stats.level()>=91;
+        double fraction=max?1:stats.required()>0?(double)stats.current()/stats.required():0;
+        fraction=Math.max(0,Math.min(1,fraction));
+        int barLeft=left+46,barTop=top+45;
         TacticalStyle.goldGauge(g,barLeft,barTop,right-12-barLeft,10,(float)fraction,(float)fraction,false);
         String xp=max?"MAX":String.format(Locale.ROOT,"%,d/%,d (%.2f%%)",stats.current(),stats.required(),fraction*100);
         TacticalStyle.gaugeText(g,xp,barLeft+3,barTop,INK);
@@ -147,6 +172,12 @@ public final class PlayerStatsScreen extends ArenaScreen {
             {new Tile("피해량",String.format(Locale.ROOT,"%,.0f",s.damage()),"",m>0?String.format(Locale.ROOT,"경기당 %,.0f",s.damage()/m):"",DAMAGE),
              new Tile("힐량",String.format(Locale.ROOT,"%,.0f",s.heal()),"",m>0?String.format(Locale.ROOT,"경기당 %,.0f",s.heal()/m):"",HEAL)}
         };
+        if(compact()){
+            // Two rows of four: every tile still fits above the footer.
+            var all=new java.util.ArrayList<Tile>();for(var row:rows)all.addAll(java.util.List.of(row));
+            int split=(all.size()+1)/2;
+            rows=new Tile[][]{all.subList(0,split).toArray(Tile[]::new),all.subList(split,all.size()).toArray(Tile[]::new)};
+        }
         int gap=4,gridTop=y1+20,gridLeft=x1+6,gridWidth=x2-x1-12;
         int tileHeight=Math.max(18,Math.min(58,(y2-6-gridTop-gap*(rows.length-1))/rows.length));
         for(int r=0;r<rows.length;r++){

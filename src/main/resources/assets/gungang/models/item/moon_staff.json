@@ -129,5 +129,6 @@
         1
       ]
     }
-  }
+  },
+  "emissive_ambient": true
 }

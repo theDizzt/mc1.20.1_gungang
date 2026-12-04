@@ -106,6 +106,7 @@ public final class DarkMoonClient implements IClientItemExtensions {
                 pose.pushPose();pose.translate(at.x,at.y+p.getBbHeight()+.65,at.z);pose.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
                 DarkMoonIcons.render(buffers.getBuffer(DarkMoonFx.SURFACE),pose.last().pose(),s.mode());pose.popPose();
             }
+            if(s.domainEnd()>time){double at2=time+event.getPartialTick();DarkMoonDomain.render(buffers.getBuffer(DarkMoonFx.SURFACE),pose.last().pose(),at,s.domainEnd()-at2,at2);}
             if(s.shadowEnd()>time&&s.mode()==DarkMoon.DARK){
                 var behind=Vec3.directionFromRotation(0,p.getYRot()).scale(-1.2);
                 pose.pushPose();pose.translate(at.x+behind.x,at.y+1.4,at.z+behind.z);pose.mulPose(Axis.YP.rotationDegrees(-p.getYRot()));pose.mulPose(Axis.ZP.rotationDegrees(-25));

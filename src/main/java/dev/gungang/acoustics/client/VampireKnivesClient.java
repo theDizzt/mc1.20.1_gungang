@@ -47,8 +47,8 @@ import software.bernie.geckolib.animatable.GeoItem;
 public final class VampireKnivesClient {
     /** Hand pose in camera space for the right hand (x, y, z), mirrored for the left. */
     private static final float HAND_X=.4f,HAND_Y=-.5f,HAND_Z=-.74f,TILT=-26,LEAN=10,TURN=-12,SCALE=.62f;
-    private static KeyMapping reloadKey;
-    private static boolean keyMissing,reloadDown,useDown;
+    private static KeyMapping reloadKey,fireSelectKey;
+    private static boolean keyMissing,reloadDown,useDown,selectDown;
     private static long lastThrow=Long.MIN_VALUE/2;
     /** Throws and orbs the holder already animated on the key press: the counter change they cause is not replayed. */
     private static int predictedThrows,predictedOrbs;
@@ -69,7 +69,7 @@ public final class VampireKnivesClient {
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
         if(event.phase!=TickEvent.Phase.END)return;
         var mc=Minecraft.getInstance();var player=mc.player;
-        if(player==null||mc.level==null||mc.getConnection()==null){SEEN.clear();BEAMS.clear();predictedThrows=predictedOrbs=0;reloadDown=useDown=false;return;}
+        if(player==null||mc.level==null||mc.getConnection()==null){SEEN.clear();BEAMS.clear();predictedThrows=predictedOrbs=0;reloadDown=useDown=selectDown=false;return;}
         var stack=player.getMainHandItem();boolean holding=VampireKnivesItem.is(stack);
         boolean free=holding&&mc.screen==null&&!player.isSpectator()&&player.isAlive();
         long now=mc.level.getGameTime();
@@ -85,12 +85,19 @@ public final class VampireKnivesClient {
         }
         useDown=use;
         if(!keyMissing&&reloadKey==null){
-            try{reloadKey=(KeyMapping)Class.forName("com.tacz.guns.client.input.ReloadKey").getField("RELOAD_KEY").get(null);}
+            try{
+                reloadKey=(KeyMapping)Class.forName("com.tacz.guns.client.input.ReloadKey").getField("RELOAD_KEY").get(null);
+                fireSelectKey=(KeyMapping)Class.forName("com.tacz.guns.client.input.FireSelectKey").getField("FIRE_SELECT_KEY").get(null);
+            }
             catch(ReflectiveOperationException|LinkageError|ClassCastException missing){keyMissing=true;}
         }
         boolean reload=free&&reloadKey!=null&&reloadKey.isDown();
         if(reload&&!reloadDown)send("vampireReload");
         reloadDown=reload;
+        // TaCZ fire select key: the next fan width, round from the widest back to the narrowest.
+        boolean select=free&&fireSelectKey!=null&&fireSelectKey.isDown();
+        if(select&&!selectDown)GungangNetwork.CHANNEL.sendToServer(new GungangNetwork.Action("vampireFan","",""));
+        selectDown=select;
         animate(mc);
     }
     /** Starts the motions the held stacks' counters call for, for every player in view. */

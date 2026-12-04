@@ -139,6 +139,7 @@ public final class WindBlower {
             if(along<0||along>range||offset.subtract(look.scale(along)).length()>along*slope+.3)continue;
             // Walls block the wind.
             if(level.clip(new ClipContext(eye,nearest,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,owner)).getType()!=HitResult.Type.MISS)continue;
+            if(ToeWeapon.steady(target))continue; // 39 held: the wind does not move it
             var old=motion(target);double speed=old.dot(look);
             if(speed>=maxSpeed)continue;
             // All three components of the aim, vertical included.

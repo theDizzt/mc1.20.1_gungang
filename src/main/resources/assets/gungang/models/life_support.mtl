@@ -1,0 +1,8 @@
+newmtl life_support_0
+Kd 1 1 1
+d 1
+map_Kd gungang:item/life_support_0
+newmtl life_support_1
+Kd 1 1 1
+d 1
+map_Kd gungang:item/life_support_1

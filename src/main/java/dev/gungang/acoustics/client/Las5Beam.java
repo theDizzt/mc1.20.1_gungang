@@ -58,9 +58,13 @@ public final class Las5Beam {
         BEAMS.add(new Beam(muzzle(owner,from,to.subtract(from).normalize()),to,mc.level.getGameTime(),false,colors,Math.max(1,Math.min(40,shot.ticks()))));
         if(BEAMS.size()>256)BEAMS.remove(0);
     }
-    /** 42 Z-150: a white core with a blue glow, in the shooter's own first-person view as well (the pack beam is stripped). */
+    /**
+     * 42 Z-150: a white core with a blue glow, for everyone watching and the shooter in third person. The shooter's own
+     * first-person view draws none: the beam starts at the third-person hand, nowhere near the view model.
+     */
     public static void receive(dev.gungang.acoustics.server.GungangNetwork.CryoShot shot){
         var mc=Minecraft.getInstance();if(mc.level==null)return;
+        if(mc.player!=null&&shot.owner()==mc.player.getId()&&mc.getCameraEntity()==mc.player&&mc.options.getCameraType().isFirstPerson())return;
         Vec3 from=new Vec3(shot.fx(),shot.fy(),shot.fz()),to=new Vec3(shot.tx(),shot.ty(),shot.tz());
         if(from.distanceToSqr(to)<1e-8)return;
         var owner=shot.owner()<0?null:mc.level.getEntity(shot.owner());

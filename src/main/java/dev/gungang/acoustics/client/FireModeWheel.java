@@ -27,6 +27,10 @@ public final class FireModeWheel {
         var stack=mc.player.getMainHandItem();
         boolean back=event.getScrollDelta()>0;
         String action=M95.is(stack)?"m95Mode":ShurikenItem.is(stack)?"shurikenMode":MagicBookItem.is(stack)?"bookMode":dev.gungang.acoustics.server.MoonStaffItem.is(stack)?"staffMode":TwinBlades.is(stack)?"bladesReset":null;
+        if(VampireKnivesItem.is(stack)){
+            // Wheel up narrows the knives' fan, wheel down widens it, one level per notch (no cooldown, held at the ends).
+            event.setCanceled(true);GungangNetwork.CHANNEL.sendToServer(new GungangNetwork.Action("vampireFan",back?"-1":"1",""));return;
+        }
         if(action!=null){event.setCanceled(true);if(coolingDown())return;GungangNetwork.CHANNEL.sendToServer(new GungangNetwork.Action(action,back?"-1":"",""));changed();return;}
         if(unavailable)return;
         try{

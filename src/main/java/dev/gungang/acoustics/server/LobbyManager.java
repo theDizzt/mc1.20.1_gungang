@@ -364,7 +364,10 @@ public final class LobbyManager {
         try { work.run(); return 1; } catch (Exception error) { source.sendFailure(Component.literal(String.valueOf(error.getMessage()))); return 0; }
     }
     /** Weapon and gadget keys a frozen (빙결) player cannot use. */
-    private static final Set<String> FROZEN_ACTIONS=Set.of("m95Mode","turretReload","gimmickAttack","airCannon","acidPush","acidSpray","bookInput","bookMode","staffInput","staffMode","glueFire","glueReload","vampireThrow","vampireOrb","vampireReload","shurikenThrow");
+    /** Weapon and ability keys a frozen (42 빙결) player cannot use. 39's sprint is stopped in ToeWeapon. */
+    private static final Set<String> FROZEN_ACTIONS=Set.of("m95Mode","turretReload","gimmickAttack","airCannon","acidPush","acidSpray","bookInput","bookMode","staffInput","staffMode","glueFire","glueReload","vampireThrow","vampireOrb","vampireReload","vampireFan",
+            "shurikenThrow","shurikenMode","shurikenReload","shurikenJump","shurikenClimb","moonAttack","moonMode","moonUse","rapierAttack","hermesDash","place","emote");
+    private static final Set<String> GLUED_ACTIONS=Set.of("shurikenJump","shurikenClimb","hermesDash");
     public static void action(ServerPlayer sender, GungangNetwork.Action action) {
         if (server == null) return;
         // 빙결: weapon keys do nothing until the ice breaks (held-key weapons are told nothing is held).
@@ -373,6 +376,8 @@ public final class LobbyManager {
             if(action.action().equals("staffInput"))MoonStaff.input(sender,"00");
             return;
         }
+        // 37 글루: movement skills do nothing while glued (the jetpack, dashes and the rest check it themselves).
+        if(GluedEffect.glued(sender)&&GLUED_ACTIONS.contains(action.action()))return;
         if(action.action().equals("m95Mode")){M95.cycle(sender);return;}
         if(action.action().equals("turretReload")){Turrets.key(sender,action.value());return;}
         if(action.action().equals("gimmickAttack")){GimmickEvents.request(sender);return;}
@@ -390,6 +395,7 @@ public final class LobbyManager {
         if(action.action().equals("vampireThrow")){VampireKnives.attack(sender);return;}
         if(action.action().equals("vampireOrb")){VampireKnives.orb(sender);return;}
         if(action.action().equals("vampireReload")){VampireKnives.reload(sender);return;}
+        if(action.action().equals("vampireFan")){VampireKnives.fan(sender,action.value().equals("-1")?-1:1,action.value().isEmpty());return;}
         if(action.action().equals("shurikenMode")){ShurikenItem.cycleMode(sender,action.value().equals("-1"));return;}
         if(action.action().equals("shurikenReload")){ShurikenItem.reload(sender);return;}
         if(action.action().equals("shurikenJump")){ShurikenItem.doubleJump(sender);return;}
@@ -772,7 +778,6 @@ public final class LobbyManager {
     private static void prepareReady(ArenaMap arena,DeathmatchRules deathmatch,EscortRoute route){
         // Validate guns, economy and spawn distance before changing lobby state.
         var preparedDefense=selectedMode.equals(BaseDefenseMatch.MODE)?new BaseDefenseMatch(server,arena):null;
-        if(preparedDefense!=null)defensePreparationSeconds=BaseDefenseMatch.PREPARATION_SECONDS;
         activeMode=selectedMode;activeMap=arena;
         if(defenseMode())for(var p:server.getPlayerList().getPlayers()){
             var e=PLAYERS.get(p.getUUID());if(e!=null&&(e.team.equals("ALPHA")||e.team.equals("BRAVO"))){preparedDefense.rememberSpawn(p,e.team);setTeam(p,"ALPHA");e.primary="";e.secondary="";}
@@ -814,10 +819,10 @@ public final class LobbyManager {
         if(phase.equals("RUNNING")&&e.team.equals("BRAVO")&&activeMap.normandy()!=null) spawn=MatchManager.attackSpawn();
         p.stopRiding(); p.teleportTo(level(activeMap), spawn.x(), spawn.y(), spawn.z(), spawn.yaw(), spawn.pitch()); p.fallDistance = 0;
     }
-    /** 기지방어 countdown before wave 1, from base-defense.json of the match being prepared. */
-    private static int defensePreparationSeconds=60;
     public static int preparationSeconds(ArenaMap arena) {
-        if(defenseMode())return defensePreparationSeconds;
+        // 기지방어 starts at once: its first daytime preparation is part of the match (BaseDefenseMatch.start), so
+        // nothing placed then is cleared by the lobby's preparation-to-running reset.
+        if(defenseMode())return 0;
         if(arena.propHunt()!=null)return 0;if(arena.freeForAll()!=null)return 0;if(arena.bomb()!=null)return arena.bomb().preparationSeconds();
         Integer custom=options().game().preparation(activeMode);
         return custom!=null?custom:arena.normandy()==null?30:45;
@@ -1447,7 +1452,7 @@ public final class LobbyManager {
         RESPAWNING.put(victim.getUUID(),new Respawning(server.getTickCount()+duration,duration,killer==null?null:killer.getUUID(),victim.level().dimension(),spot));
         ToeWeapon.reset(victim);
         DarkMoon.reset(victim);
-        victim.setHealth(victim.getMaxHealth()); victim.removeAllEffects();Bleeding.clear(victim);Neurotoxin.cure(victim);Cryo.clear(victim); victim.clearFire(); victim.fallDistance=0;
+        victim.setHealth(victim.getMaxHealth()); victim.removeAllEffects();Bleeding.clear(victim);Neurotoxin.cure(victim);Neurotoxin.sourceDied(server,victim.getUUID());Cryo.clear(victim); victim.clearFire(); victim.fallDistance=0;
         victim.setGameMode(GameType.SPECTATOR);
         if(MatchManager.baseDefense()!=null)victim.sendSystemMessage(Component.literal("기지방어 · 현재 웨이브가 끝나면 선택한 팀 기지에서 부활합니다."));
         if(killer!=null&&killer!=victim&&killer.isAlive()&&!killer.isSpectator()&&killer.level()==victim.level()) victim.setCamera(killer);

@@ -1,0 +1,8 @@
+Life support item models, converted from glTF and resized for Minecraft. Both are licensed CC-BY-4.0
+(http://creativecommons.org/licenses/by/4.0/).
+
+92 Life Support: "Heart in glass" by lukinu (https://sketchfab.com/lukinu)
+https://sketchfab.com/3d-models/heart-in-glass-1dacc91d294141658633cce0a79ecd97
+
+83 Life Support Mk. II: "Crystal Golem Heart" by Artsem Kalitsenya (https://sketchfab.com/DonKalishman)
+https://sketchfab.com/3d-models/crystal-golem-heart-53d0e4d69acc413e99d27680cddd11ac

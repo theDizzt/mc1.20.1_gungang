@@ -383,6 +383,7 @@ public final class MatchManager {
     static void botParticipant(UUID bot,String name,String team){if(map!=null&&bots)ledger.add(bot,name,freeForAll!=null?bot.toString():team);}
     static void botDeath(UUID bot,UUID killer){
         if(!botRunning())return;
+        Neurotoxin.sourceDied(server,bot); // a 36 bot's toxin ends with it
         // Free-for-all opening grace: a fall costs nothing, the bot just goes back to a spawn (as players do).
         if(freeForAll!=null&&freeForAll.opening()){BotManager.openingDeath(bot);return;}
         // 폭탄전: nobody dies between rounds (players are healed the same way).
