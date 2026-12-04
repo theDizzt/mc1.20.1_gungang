@@ -68,9 +68,9 @@ def load(path):
     return scene, blob, parts
 
 
-def simplify(parts, divisions, by_uv=True):
+def simplify(parts, divisions, by_uv=True, uv_cells=32):
     """Vertex clustering: welds the vertices of each part that share one of `divisions` cells across the longest side
-    of all parts (and, with by_uv, one 1/32 texture cell, so texture seams stay apart), dropping the triangles that
+    of all parts (and, with by_uv, one 1/uv_cells texture cell, so texture seams stay apart), dropping the triangles that
     collapse. Projectiles and held items are drawn vertex by vertex on the CPU every frame: detail finer than a cell
     costs frame time and is never seen."""
     points = np.concatenate([p[0] for p in parts])
@@ -78,7 +78,7 @@ def simplify(parts, divisions, by_uv=True):
     for part in parts:
         pos, normal, uv, faces = part[0], part[1], part[2], part[3]
         key = np.floor(pos / cell)
-        if by_uv: key = np.concatenate([key, np.floor(uv * 32)], 1)
+        if by_uv: key = np.concatenate([key, np.floor(uv * uv_cells)], 1)
         _, inverse = np.unique(key.astype(np.int64), axis=0, return_inverse=True); inverse = inverse.reshape(-1)
         count = np.bincount(inverse)[:, None]
         mean = lambda values: np.add.at(out := np.zeros((len(count), values.shape[1])), inverse, values) or out / count
@@ -177,8 +177,9 @@ view = scene['bufferViews'][image['bufferView']]
 texture = Image.open(io.BytesIO(blob[view.get('byteOffset', 0):view.get('byteOffset', 0) + view['byteLength']])).convert('RGBA')
 if max(texture.size) > 256: texture = texture.resize((256, 256), Image.LANCZOS)
 texture.save(assets / 'textures/item/vampire_dagger.png')
-# Up to dozens fly at once, small and spinning: a quarter of the source's triangles.
-vertices_dagger = write_obj('vampire_dagger', simplify(parts, 32), lambda uv, mat: uv.tolist(), 'dagger')
+# Dozens fly at once (5 a throw, every player), small and spinning fast: about 5% of the source's triangles,
+# texture seams kept on a coarse 1/4 grid.
+vertices_dagger = write_obj('vampire_dagger', simplify(parts, 16, uv_cells=4), lambda uv, mat: uv.tolist(), 'dagger')
 (assets / 'models/item/vampire_dagger.json').write_text(json.dumps({
     'loader': 'forge:obj', 'model': 'gungang:models/vampire_dagger.obj', 'automatic_culling': False, 'flip_v': True,
     'render_type': 'minecraft:cutout', 'textures': {'particle': 'gungang:item/vampire_dagger'},

@@ -19,16 +19,20 @@ import net.minecraftforge.fml.common.Mod;
 
 /**
  * 41 silver moon staff ({@link MoonStaffItem}, item config moon_staff). The client reports the attack and use keys as
- * held or not ({@code staffInput}) and the ally it marks with a green [+] ({@code staffTarget}, chosen among the allies
- * on its screen by the targeting mode, {@link #pick}); everything else runs here on the server tick.
+ * held or not ({@code staffInput}) and the ally it marks with a green [+] ({@code staffTarget}: the ally nearest the
+ * crosshair within aimDegrees and beamRange); everything else runs here on the server tick.
  * <ul>
- * <li>조정관 (fire select key or mouse wheel, {@code staffMode}): 근접 marks the nearest ally on screen, 위급 the one with
- * the least health (share of maximum).</li>
- * <li>Left (held): a white beam on the marked ally within beamRange, no cooldown. The ally regenerates regenMultiplier
- * times as fast as the out-of-combat regeneration (health_regeneration percentPerSecond), in combat too, every
- * healIntervalSeconds; their health bar shows the heal, and the recovery potion's heal sounds play on them.</li>
- * <li>Right: the marked ally within cureRange loses their status effects (harmful effects, burning, bleeding,
- * neurotoxin) in a burst of particles and a chime; cureCooldownSeconds, spent only when something was cured.</li>
+ * <li>Left (held): the beam latches onto the marked ally and stays on them while the key is held, wherever the holder
+ * looks, until they are further than breakRange (or, with lineOfSight, out of sight for lineOfSightGraceSeconds). No
+ * cooldown. The ally regenerates regenMultiplier times as fast as the out-of-combat regeneration
+ * (health_regeneration percentPerSecond), in combat too, every healIntervalSeconds; their health bar shows the heal,
+ * and the recovery potion's heal sounds play on them.</li>
+ * <li>Overheal: at full health the beam's heal goes on as absorption up to overhealPercent of maximum health. Once no
+ * beam is on them it drains away over overhealDecaySeconds. Only the absorption the beam added is tracked and drained
+ * ({@link #OVERHEAL}); other shields (Dark Moon, defibrillator, life support) are left alone.</li>
+ * <li>Right: the beamed ally (or, with no beam, the marked one) within cureRange loses their status effects (harmful
+ * effects, burning, bleeding, neurotoxin) in a burst of particles and a chime; cureCooldownSeconds, spent only when
+ * something was cured.</li>
  * </ul>
  * Allies are teammates (players and bots) during a match; without a team, any other player or bot. Holders are told
  * which allies nearby are ailing ({@link GungangNetwork.StaffPatients}) for the purple [!].
@@ -37,17 +41,17 @@ import net.minecraftforge.fml.common.Mod;
 public final class MoonStaff {
     /** Keys count as released when the client has not refreshed them for this long (lost packets, lag). */
     private static final int HOLD_TIMEOUT=30;
-    /** A marked ally further than this from the crosshair cannot be on the client's screen (generous for wide views). */
-    private static final double SERVER_ANGLE=100;
+    /** Degrees the server allows past aimDegrees when latching (the holder's view moves while the packet travels). */
+    private static final double AIM_SLACK=20;
     /** Health share at or below which an ally is 위급 (red [!]). */
     public static final float CRITICAL_SHARE=.3f;
     private static final int PATIENT_INTERVAL=10;
     private static final class State {
-        boolean left,right,wasRight;long refreshed;UUID target;long nextHeal,beamStart;int chosen=-1;
+        boolean left,right,wasRight;long refreshed;UUID target;long nextHeal,beamStart,sightLost=-1;int chosen=-1;
     }
     private static final Map<UUID,State> STATES=new HashMap<>();
-    /** 조정관 per player, kept across respawns (the issued staff is a new stack): true 위급. */
-    private static final Set<UUID> CRITICAL=new HashSet<>();
+    /** Overheal the beam added per body (UUID → absorption): drained once no beam is on them. */
+    private static final Map<UUID,Float> OVERHEAL=new HashMap<>();
     /** Bodies in a beam this tick (target UUID → game time): natural regeneration yields to the beam. */
     private static final Map<UUID,Long> BEAMED=new HashMap<>();
 
@@ -64,21 +68,6 @@ public final class MoonStaff {
     static void choose(ServerPlayer p,String value){
         var state=STATES.computeIfAbsent(p.getUUID(),id->new State());
         try{state.chosen=value.isEmpty()?-1:Integer.parseInt(value);}catch(NumberFormatException e){state.chosen=-1;}
-    }
-    /** 조정관: 근접 ↔ 위급. */
-    static void mode(ServerPlayer p){
-        if(!MoonStaffItem.is(p.getMainHandItem()))return;
-        boolean critical=!CRITICAL.remove(p.getUUID());
-        if(critical)CRITICAL.add(p.getUUID());
-        syncMode(p,p.getMainHandItem());
-        p.displayClientMessage(Component.literal(critical?"조정관: 위급 — 화면에서 체력이 가장 적은 아군":"조정관: 근접 — 화면에서 가장 가까운 아군")
-                .withStyle(critical?net.minecraft.ChatFormatting.RED:net.minecraft.ChatFormatting.GREEN),true);
-        p.level().playSound(null,p.blockPosition(),SoundEvents.UI_BUTTON_CLICK.value(),SoundSource.PLAYERS,.4f,critical?1.4f:1.1f);
-    }
-    private static void syncMode(ServerPlayer p,ItemStack stack){
-        boolean critical=CRITICAL.contains(p.getUUID());
-        if(MoonStaffItem.critical(stack)==critical)return;
-        stack.getOrCreateTag().putInt(MoonStaffItem.MODE,critical?1:0);p.inventoryMenu.broadcastChanges();
     }
     /** Whether a staff beam is healing {@code body} right now (natural regeneration then pauses: the beam replaces it). */
     public static boolean beamed(LivingEntity body){
@@ -97,18 +86,6 @@ public final class MoonStaff {
         return Defibrillator.ally(p,e);
     }
     public static boolean critical(LivingEntity e){return e.getHealth()<=e.getMaxHealth()*CRITICAL_SHARE;}
-    /**
-     * The ally the mode marks among {@code candidates}: 근접 the nearest, 위급 the lowest share of maximum health (the
-     * nearer on a tie). Shared by the client, which passes the allies on its screen.
-     */
-    public static LivingEntity pick(Player p,Collection<? extends LivingEntity> candidates,boolean critical){
-        LivingEntity best=null;double bestHealth=Double.MAX_VALUE,bestDistance=Double.MAX_VALUE;
-        for(var e:candidates){
-            double health=critical?e.getHealth()/Math.max(1,e.getMaxHealth()):0,distance=e.distanceToSqr(p);
-            if(health<bestHealth-1e-6||Math.abs(health-bestHealth)<=1e-6&&distance<bestDistance){best=e;bestHealth=health;bestDistance=distance;}
-        }
-        return best;
-    }
     /** Degrees between the crosshair and the body centre. */
     private static double angle(Player p,LivingEntity target){
         var to=target.getBoundingBox().getCenter().subtract(p.getEyePosition());double length=to.length();
@@ -118,7 +95,7 @@ public final class MoonStaff {
     private static LivingEntity chosen(ServerPlayer p,State state,double range){
         if(state.chosen<0)return null;
         if(!(p.level().getEntity(state.chosen) instanceof LivingEntity e)||!ally(p,e))return null;
-        if(e.distanceToSqr(p)>range*range||angle(p,e)>SERVER_ANGLE)return null;
+        if(e.distanceToSqr(p)>range*range||angle(p,e)>config().aimDegrees()+AIM_SLACK)return null;
         if(config().lineOfSight()&&!p.hasLineOfSight(e))return null;
         return e;
     }
@@ -133,7 +110,24 @@ public final class MoonStaff {
         }
         if(server.getTickCount()%PATIENT_INTERVAL==0)for(var p:server.getPlayerList().getPlayers())
             if(MoonStaffItem.is(p.getMainHandItem())&&GungangNetwork.installed(p))patients(p);
+        if(!OVERHEAL.isEmpty())decay(server);
         if(!BEAMED.isEmpty()){long now=server.overworld().getGameTime();BEAMED.values().removeIf(at->now-at>20);}
+    }
+    /** Overheal drains while no beam is on its body; absorption spent by damage is no longer the beam's to drain. */
+    private static void decay(net.minecraft.server.MinecraftServer server){
+        var c=config();
+        for(var it=OVERHEAL.entrySet().iterator();it.hasNext();){
+            var entry=it.next();LivingEntity body=null;
+            for(var level:server.getAllLevels())if(level.getEntity(entry.getKey()) instanceof LivingEntity living){body=living;break;}
+            if(body==null||!body.isAlive()){it.remove();continue;}
+            float ours=Math.min(entry.getValue(),body.getAbsorptionAmount());
+            if(!beamed(body)){
+                float step=(float)(body.getMaxHealth()*c.overhealPercent()/100/Math.max(1,c.overhealDecaySeconds()*20));
+                float drop=Math.min(ours,Math.max(step,.01f));
+                body.setAbsorptionAmount(Math.max(0,body.getAbsorptionAmount()-drop));ours-=drop;
+            }
+            if(ours<=1e-3f)it.remove();else entry.setValue(ours);
+        }
     }
     /** Allies within beam range with something to cure, for the holder's purple [!]. */
     private static void patients(ServerPlayer p){
@@ -151,19 +145,33 @@ public final class MoonStaff {
             return;
         }
         var stack=p.getMainHandItem();var c=config();
-        syncMode(p,stack);
-        var target=state.left?chosen(p,state,c.beamRange()):null;
-        if(target==null)stopBeam(p,state,stack);
-        else{
-            // The beam moves straight to a newly marked ally: no cooldown.
-            if(state.target!=null&&!state.target.equals(target.getUUID()))stopBeam(p,state,stack);
+        LivingEntity target=null;
+        if(!state.left)stopBeam(p,state,stack);
+        else if(state.target==null){
+            // Latch onto the marked ally (pressing, or holding while sweeping the crosshair onto one).
+            target=chosen(p,state,c.beamRange());
             // The heal clock keeps running across beam restarts: clicking again does not heal again before the interval.
-            if(state.target==null){state.target=target.getUUID();state.nextHeal=Math.max(state.nextHeal,now);state.beamStart=now;}
-            setTarget(p,stack,target.getId());beam(p,target,state,now);
+            if(target!=null){state.target=target.getUUID();state.nextHeal=Math.max(state.nextHeal,now);state.beamStart=now;state.sightLost=-1;}
+        }else{
+            target=attached(p,state,now);
+            if(target==null)stopBeam(p,state,stack);
         }
+        if(target!=null){setTarget(p,stack,target.getId());beam(p,target,state,now);}
         if(state.right&&!state.wasRight)cure(p,state,stack,now);
         state.wasRight=state.right;
         if(state.left&&p.tickCount%8==0)p.swing(net.minecraft.world.InteractionHand.MAIN_HAND,true);
+    }
+    /** The latched ally while the beam holds: alive, an ally, within breakRange and (with lineOfSight) not hidden too long. */
+    private static LivingEntity attached(ServerPlayer p,State state,long now){
+        var c=config();
+        if(!(((ServerLevel)p.level()).getEntity(state.target) instanceof LivingEntity e)||!ally(p,e))return null;
+        if(e.distanceToSqr(p)>c.breakRange()*c.breakRange())return null;
+        if(c.lineOfSight()){
+            if(p.hasLineOfSight(e))state.sightLost=-1;
+            else if(state.sightLost<0)state.sightLost=now;
+            else if(now-state.sightLost>ticks(c.lineOfSightGraceSeconds()))return null;
+        }
+        return e;
     }
     /** Ends the beam, if any, with the heal's end sound on the ally it was on. */
     private static void stopBeam(ServerPlayer p,State state,ItemStack stack){
@@ -176,18 +184,33 @@ public final class MoonStaff {
         if(now>=state.nextHeal){
             int interval=ticks(c.healIntervalSeconds());state.nextHeal=now+interval;
             float amount=(float)(target.getMaxHealth()*ExtraGadgetConfig.regeneration.percentPerSecond()/100*c.regenMultiplier()*interval/20.0);
-            if(amount>0&&target.getHealth()<target.getMaxHealth()){
-                float before=target.getHealth();target.heal(amount);
-                if(target.getHealth()>before){HealCue.mark(target,interval+HealCue.GHOST_TICKS);BaseDefenseMatch.healCredit(p,target,target.getHealth()-before);MatchManager.heal(p.getUUID(),target,target.getHealth()-before,true);}
+            if(amount>0){
+                float before=target.getHealth(),healed=0;
+                if(before<target.getMaxHealth()){target.heal(amount);healed=Math.max(0,target.getHealth()-before);}
+                // What full health cannot take becomes overheal (absorption), up to its cap.
+                float spare=target.getHealth()>=target.getMaxHealth()?amount-healed:0,over=overheal(target,spare);
+                if(healed+over>0){HealCue.mark(target,interval+HealCue.GHOST_TICKS);BaseDefenseMatch.healCredit(p,target,healed+over);MatchManager.heal(p.getUUID(),target,healed+over,true);}
             }
         }
         if(now%2==0)GungangNetwork.CHANNEL.send(net.minecraftforge.network.PacketDistributor.TRACKING_ENTITY_AND_SELF.with(()->p),new GungangNetwork.StaffBeam(p.getId(),target.getId()));
         HealCue.beam(target,now-state.beamStart);
     }
+    /** Adds up to {@code amount} of overheal to {@code body} within its cap; returns what was added. */
+    private static float overheal(LivingEntity body,float amount){
+        var c=config();
+        if(amount<=0||c.overhealPercent()<=0||SurvivalGadgets.lifeSupport(body))return 0;
+        float ours=Math.min(OVERHEAL.getOrDefault(body.getUUID(),0f),body.getAbsorptionAmount());
+        float add=Math.min(amount,(float)(body.getMaxHealth()*c.overhealPercent()/100)-ours);
+        if(add<=0)return 0;
+        body.setAbsorptionAmount(body.getAbsorptionAmount()+add);OVERHEAL.put(body.getUUID(),ours+add);
+        return add;
+    }
     private static void cure(ServerPlayer p,State state,ItemStack stack,long now){
         var c=config();
         if(now<MoonStaffItem.cureReady(stack))return;
-        var target=chosen(p,state,c.cureRange());
+        LivingEntity target=null;
+        if(state.target!=null&&((ServerLevel)p.level()).getEntity(state.target) instanceof LivingEntity beamed&&ally(p,beamed)&&beamed.distanceToSqr(p)<=c.cureRange()*c.cureRange())target=beamed;
+        if(target==null)target=chosen(p,state,c.cureRange());
         if(target==null){p.displayClientMessage(Component.literal("[+] 표시된 아군이 없습니다").withStyle(net.minecraft.ChatFormatting.GRAY),true);return;}
         if(!StatusCure.ailing(target)){p.displayClientMessage(Component.literal(target.getName().getString()+": 해제할 상태 이상이 없습니다").withStyle(net.minecraft.ChatFormatting.GRAY),true);return;}
         StatusCure.cure(target);Neurotoxin.cure(target);
@@ -220,7 +243,7 @@ public final class MoonStaff {
     @SubscribeEvent(priority=EventPriority.HIGHEST) public static void swing(net.minecraftforge.event.entity.player.AttackEntityEvent event){
         if(MoonStaffItem.is(event.getEntity().getMainHandItem()))event.setCanceled(true);
     }
-    @SubscribeEvent public static void logout(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event){STATES.remove(event.getEntity().getUUID());CRITICAL.remove(event.getEntity().getUUID());}
-    @SubscribeEvent public static void stopped(net.minecraftforge.event.server.ServerStoppedEvent event){STATES.clear();BEAMED.clear();CRITICAL.clear();}
+    @SubscribeEvent public static void logout(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event){STATES.remove(event.getEntity().getUUID());}
+    @SubscribeEvent public static void stopped(net.minecraftforge.event.server.ServerStoppedEvent event){STATES.clear();BEAMED.clear();OVERHEAL.clear();}
     private MoonStaff(){}
 }

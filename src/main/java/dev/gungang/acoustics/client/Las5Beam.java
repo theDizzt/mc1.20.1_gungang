@@ -72,25 +72,6 @@ public final class Las5Beam {
         if(BEAMS.size()>256)BEAMS.remove(0);
     }
     private static final int[] CRYO={0x7CC8FF,-1};
-    /** 41 moon staff heal beam: from the staff's head to the ally's chest, in the caster's colours (white by default). */
-    public static void receive(dev.gungang.acoustics.server.GungangNetwork.StaffBeam beam){
-        var mc=Minecraft.getInstance();if(mc.level==null)return;
-        var owner=mc.level.getEntity(beam.owner());var target=mc.level.getEntity(beam.target());
-        if(!(owner instanceof LivingEntity caster)||target==null)return;
-        var to=target.getBoundingBox().getCenter();var look=caster.getLookAngle();
-        Vec3 from;
-        if(caster==mc.player&&mc.getCameraEntity()==mc.player&&mc.options.getCameraType().isFirstPerson()){
-            var right=new Vec3(-look.z,0,look.x);right=right.lengthSqr()<1e-6?Vec3.ZERO:right.normalize();
-            from=caster.getEyePosition().add(right.scale(.32)).add(look.scale(.7)).add(0,-.12,0);
-        }else{
-            // The staff stands up from the right hand: its crescent head is about level with the caster's head.
-            float yaw=(float)Math.toRadians(caster.yBodyRot);var right=new Vec3(-Math.cos(yaw),0,-Math.sin(yaw));
-            from=caster.position().add(right.scale(.38)).add(0,caster.getBbHeight()*.95,0).add(look.multiply(1,0,1).scale(.3));
-        }
-        if(from.distanceToSqr(to)<1e-4)return;
-        BEAMS.add(new Beam(from,to,mc.level.getGameTime(),false,colors(owner,"moon_staff"),3));
-        if(BEAMS.size()>256)BEAMS.remove(0);
-    }
     private static int[] colors(Entity owner,String key){return dev.gungang.acoustics.server.EffectColors.client(owner==null?null:owner.getUUID(),key);}
     /** Roughly the gun's muzzle in the shooter's right hand, not the eye the bullet starts from. */
     private static Vec3 muzzle(Entity owner,Vec3 start,Vec3 dir){

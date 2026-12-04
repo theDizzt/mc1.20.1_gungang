@@ -1,4 +1,3 @@
-// Superseded by scripts/build_toe_model.py (the boot is now built, not imported): running this restores the old boot.
 // mecha-boost/source/model.gltf: shoe shell, trim and sole only (meshes 3,4,5).
 // Mesh 2 is the bare leg; all body, arm and head meshes are deliberately excluded.
 import fs from 'node:fs/promises';

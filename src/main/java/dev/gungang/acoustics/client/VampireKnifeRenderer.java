@@ -23,10 +23,13 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class VampireKnifeRenderer extends EntityRenderer<VampireKnifeEntity> {
     private static final float SCALE=.75f,WIDTH=.13f,CORE=.04f;
+    /** Beyond this distance (blocks) a knife is a pixel or two: only its light trail is drawn, not the dagger mesh. */
+    private static final double MESH_DISTANCE=24;
     private final ItemRenderer items;
     public VampireKnifeRenderer(EntityRendererProvider.Context context){super(context);items=context.getItemRenderer();}
     @Override public void render(VampireKnifeEntity knife,float yaw,float partial,PoseStack pose,MultiBufferSource buffers,int light){
         trail(knife,partial,pose,buffers);
+        if(entityRenderDispatcher.distanceToSqr(knife)>MESH_DISTANCE*MESH_DISTANCE)return;
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(Mth.lerp(partial,knife.yRotO,knife.getYRot())));
         pose.mulPose(Axis.XP.rotationDegrees(-Mth.lerp(partial,knife.xRotO,knife.getXRot())));

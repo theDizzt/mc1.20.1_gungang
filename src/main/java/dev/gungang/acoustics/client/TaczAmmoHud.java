@@ -213,15 +213,17 @@ public final class TaczAmmoHud {
     }
     /**
      * 41 moon staff: the beamed ally's health as the count (000 with no target) and as the bar (white, yellow at half
-     * health, red when 위급), their name where a gun shows its fire modes, and the 조정관 (근접 / 위급) and the right-click
-     * cure cooldown above.
+     * health, red when 위급; overheal as a pale extension past full), their name where a gun shows its fire modes, and
+     * the right-click cure cooldown above.
      */
     public static void moonStaff(net.minecraftforge.client.gui.overlay.ForgeGui gui,GuiGraphics g,float partial,int screenWidth,int screenHeight){
         var mc=Minecraft.getInstance();if(mc.player==null||mc.options.hideGui||mc.player.isSpectator()||mc.level==null||PropHuntClient.hider())return;
         var stack=mc.player.getMainHandItem();if(!dev.gungang.acoustics.server.MoonStaffItem.is(stack))return;
         int id=dev.gungang.acoustics.server.MoonStaffItem.target(stack);
         var target=id<0?null:mc.level.getEntity(id) instanceof net.minecraft.world.entity.LivingEntity living&&living.isAlive()?living:null;
-        int health=target==null?0:(int)Math.ceil(target.getHealth());float max=target==null?1:Math.max(1,target.getMaxHealth());
+        // Overheal (absorption) counts: the number is everything the ally can take.
+        float over=target==null?0:target.getAbsorptionAmount();
+        int health=target==null?0:(int)Math.ceil(target.getHealth()+over);float max=target==null?1:Math.max(1,target.getMaxHealth());
         var font=mc.font;String count=String.valueOf(health);int places=Math.max(3,count.length());
         String padding="0".repeat(places-count.length());
         var l=layout(places);int right=l.right(),w=l.countW(),x0=right-w;
@@ -233,16 +235,15 @@ public final class TaczAmmoHud {
         g.fill(x0+1,barTop+1,right+1,barTop+BAR_H+1,SHADOW);
         g.fill(x0,barTop,right,barTop+BAR_H,0x803A3B32);
         g.fill(x0,barTop,x0+fill,barTop+BAR_H,color);
+        // Overheal: a pale blue strip over the bar's upper half, its share of maximum health.
+        if(over>0)g.fill(x0,barTop,x0+Math.round(w*Math.min(1,over/max)),barTop+Math.max(1,BAR_H/2),0xFF9FE8FF);
         g.pose().pushPose();g.pose().translate(x0,l.countTop(),0);g.pose().scale(AMMO_SCALE,AMMO_SCALE,1);
-        digits(g,font,padding,0,ArenaScreen.blend(0xFF1A2230,color,.35f));digits(g,font,count,padding.length(),target==null?0xFF5A6474:0xFFFFFFFF);g.pose().popPose();
+        digits(g,font,padding,0,ArenaScreen.blend(0xFF1A2230,color,.35f));digits(g,font,count,padding.length(),target==null?0xFF5A6474:over>0?0xFF9FE8FF:0xFFFFFFFF);g.pose().popPose();
         String who=target==null?"—":target.getName().getString();int x=right-font.width(who);
         text(g,font,who,x,l.rowTop()-11,target==null?0xFF5A6474:beam);
         long now=mc.level.getGameTime();
-        boolean critical=dev.gungang.acoustics.server.MoonStaffItem.critical(stack);
-        String mode=critical?"위급":"근접",cooldowns="  R "+seconds(dev.gungang.acoustics.server.MoonStaffItem.cureReady(stack)-now);
-        int modeX=right-font.width(cooldowns)-font.width(mode);
-        text(g,font,mode,modeX,l.rowTop()-22,critical?0xFFFF5555:0xFF39FF14);
-        text(g,font,cooldowns,modeX+font.width(mode),l.rowTop()-22,0xFFB8C2D0);
+        String cooldowns="R "+seconds(dev.gungang.acoustics.server.MoonStaffItem.cureReady(stack)-now);
+        text(g,font,cooldowns,right-font.width(cooldowns),l.rowTop()-22,0xFFB8C2D0);
         String name=stack.getHoverName().getString();int room=Math.max(1,mc.getWindow().getWidth()/4-MARGIN-(right-x+8));
         textMarquee(g,font,name,x-8-Math.min(room,font.width(name)),l.rowTop()-11,room,0xFFE2E8F0);
         g.pose().popPose();

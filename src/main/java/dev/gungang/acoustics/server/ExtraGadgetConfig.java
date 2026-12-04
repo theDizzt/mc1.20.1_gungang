@@ -206,14 +206,18 @@ public final class ExtraGadgetConfig {
     public static final Toe TOE_DEFAULTS=new Toe(8,100,3,3,16,.25,3,.25,.5,3,.8,1.5,1,150,5);
     public static Toe toe=TOE_DEFAULTS;
     /**
-     * 41 silver moon staff ({@link MoonStaff}): holding left beams the marked ally within beamRange (in sight when
-     * lineOfSight), who regenerates regenMultiplier × health_regeneration percentPerSecond, in combat too, every
-     * healIntervalSeconds; no cooldown. Right click clears the marked ally's status effects within cureRange, then
-     * waits cureCooldownSeconds.
+     * 41 silver moon staff ({@link MoonStaff}): holding left latches the beam onto the ally marked within aimDegrees of
+     * the crosshair and beamRange (in sight when lineOfSight); it holds until breakRange (or lineOfSightGraceSeconds
+     * out of sight). The ally regenerates regenMultiplier × health_regeneration percentPerSecond, in combat too, every
+     * healIntervalSeconds, and past full health gains overheal up to overhealPercent of maximum health, draining over
+     * overhealDecaySeconds without a beam. Right click clears the beamed (or marked) ally's status effects within
+     * cureRange, then waits cureCooldownSeconds.
      */
     public record MoonStaff(double beamRange,double regenMultiplier,double healIntervalSeconds,
-                            double cureRange,double cureCooldownSeconds,boolean lineOfSight){}
-    public static final MoonStaff MOON_STAFF_DEFAULTS=new MoonStaff(32,3,.5,32,10,true);
+                            double cureRange,double cureCooldownSeconds,boolean lineOfSight,
+                            double breakRange,double aimDegrees,double lineOfSightGraceSeconds,
+                            double overhealPercent,double overhealDecaySeconds){}
+    public static final MoonStaff MOON_STAFF_DEFAULTS=new MoonStaff(32,3,.5,32,10,true,40,12,1,25,3);
     public static MoonStaff moonStaff=MOON_STAFF_DEFAULTS;
     /**
      * 42 Z-150 Cryogenic Beam and 냉기 ({@link Cryo}): each hit deals damage (no knockback) and slows by slowPercent
@@ -402,6 +406,8 @@ public final class ExtraGadgetConfig {
         var ms=GadgetConfig.read("moon_staff",MoonStaff.class,MOON_STAFF_DEFAULTS,overrides,apply);
         GadgetConfig.bounded(ms.beamRange(),1,256);GadgetConfig.bounded(ms.regenMultiplier(),0,1000);GadgetConfig.bounded(ms.healIntervalSeconds(),.05,10);
         GadgetConfig.bounded(ms.cureRange(),1,256);GadgetConfig.bounded(ms.cureCooldownSeconds(),0,86400);
+        GadgetConfig.bounded(ms.breakRange(),1,256);GadgetConfig.bounded(ms.aimDegrees(),1,90);GadgetConfig.bounded(ms.lineOfSightGraceSeconds(),0,60);
+        GadgetConfig.bounded(ms.overhealPercent(),0,1000);GadgetConfig.bounded(ms.overhealDecaySeconds(),.05,600);
         if(apply)moonStaff=ms;
         var vk=GadgetConfig.read("vampire_knives",VampireKnives.class,VAMPIRE_KNIVES_DEFAULTS,overrides,apply);
         GadgetConfig.bounded(vk.magazine(),1,1000);GadgetConfig.bounded(vk.reloadSeconds(),0,60);GadgetConfig.bounded(vk.attackIntervalSeconds(),.05,10);

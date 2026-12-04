@@ -3,15 +3,12 @@ package dev.gungang.acoustics.client;
 import dev.gungang.acoustics.server.GungangNetwork;
 import dev.gungang.acoustics.server.MoonStaff;
 import dev.gungang.acoustics.server.MoonStaffItem;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
@@ -22,11 +19,10 @@ import net.minecraftforge.fml.common.Mod;
 
 /**
  * 41 moon staff controls: the attack and use keys are reported to the server as held or not ({@code staffInput}, on
- * every change and twice a second while held); vanilla attacking and using are suppressed. TaCZ's fire select key and
- * the mouse wheel ({@link FireModeWheel}) switch the 조정관 (근접 / 위급).
- * <p>While the staff is held, the ally on screen that the mode picks ({@link MoonStaff#pick}) is marked with a
- * fluorescent green [+] and reported to the server ({@code staffTarget}); the beam and the cure go to that ally. While
- * the beam key is held the mark stays on its ally as long as they remain on screen. Holders also see a red [!] over
+ * every change and twice a second while held); vanilla attacking and using are suppressed.
+ * <p>While the staff is held, the ally nearest the crosshair (within aimDegrees and beamRange, in sight) is marked with a
+ * fluorescent green [+] and reported to the server ({@code staffTarget}); the left key latches the beam onto that ally.
+ * While a beam is on, the [+] stays on the beamed ally wherever the holder looks. Holders also see a red [!] over
  * allies in 위급 health and a purple [!] over allies with a status effect to cure.
  */
 @Mod.EventBusSubscriber(modid=dev.gungang.acoustics.GungangAcoustics.ID,value=Dist.CLIENT)
@@ -37,8 +33,6 @@ public final class MoonStaffInput {
     private static final int PATIENTS_TIMEOUT=30;
     private static String sent="00";
     private static int sinceSent,sentTarget=-1;
-    private static KeyMapping fireSelect;
-    private static boolean selectMissing,selectDown;
     private static LivingEntity target;
     private static Set<Integer> ailing=Set.of();
     private static long ailingAt;
@@ -61,12 +55,12 @@ public final class MoonStaffInput {
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
         if(event.phase!=TickEvent.Phase.END)return;
         var mc=Minecraft.getInstance();var player=mc.player;
-        if(player==null||mc.getConnection()==null){sent="00";sentTarget=-1;target=null;selectDown=false;return;}
+        if(player==null||mc.getConnection()==null){sent="00";sentTarget=-1;target=null;return;}
         boolean holding=MoonStaffItem.is(player.getMainHandItem());
         boolean free=holding&&mc.screen==null&&!player.isSpectator()&&player.isAlive();
         String now=free?(mc.options.keyAttack.isDown()?"1":"0")+(mc.options.keyUse.isDown()?"1":"0"):"00";
         // The mark goes out before the keys so the server beams the ally shown.
-        target=holding&&!player.isSpectator()&&player.isAlive()?choose(mc,player,now.charAt(0)=='1'):null;
+        target=holding&&!player.isSpectator()&&player.isAlive()?choose(mc,player):null;
         int id=target==null?-1:target.getId();
         if(holding&&id!=sentTarget){GungangNetwork.CHANNEL.sendToServer(new GungangNetwork.Action("staffTarget",id<0?"":Integer.toString(id),""));sentTarget=id;}
         if(!holding)sentTarget=-1;
@@ -74,37 +68,24 @@ public final class MoonStaffInput {
         if(!now.equals(sent)||!now.equals("00")&&sinceSent>=REFRESH){
             GungangNetwork.CHANNEL.sendToServer(new GungangNetwork.Action("staffInput",now,""));sent=now;sinceSent=0;
         }
-        if(!selectMissing&&fireSelect==null){
-            try{fireSelect=(KeyMapping)Class.forName("com.tacz.guns.client.input.FireSelectKey").getField("FIRE_SELECT_KEY").get(null);}
-            catch(ReflectiveOperationException|LinkageError|ClassCastException missing){selectMissing=true;}
+    }
+    /** The marked ally: the beamed one while a beam is on, otherwise the ally nearest the crosshair within the aim cone. */
+    private static LivingEntity choose(Minecraft mc,LocalPlayer p){
+        int beamed=MoonStaffItem.target(p.getMainHandItem());
+        if(beamed>=0&&mc.level.getEntity(beamed) instanceof LivingEntity e&&e.isAlive())return e;
+        var c=dev.gungang.acoustics.server.ExtraGadgetConfig.moonStaff;double range=c.beamRange();
+        var eye=p.getEyePosition();var look=p.getViewVector(1);
+        LivingEntity best=null;double bestOff=c.aimDegrees();
+        for(var e:p.level().getEntitiesOfClass(LivingEntity.class,p.getBoundingBox().inflate(range),e->MoonStaff.ally(p,e))){
+            var to=e.getBoundingBox().getCenter().subtract(eye);double length=to.length();
+            if(length<1e-6||length>range)continue;
+            // Degrees off the crosshair, less the body's own half width: aiming anywhere on a body close up counts.
+            double angle=Math.toDegrees(Math.acos(Math.max(-1,Math.min(1,look.dot(to)/length))));
+            double off=angle-Math.toDegrees(Math.atan(e.getBbWidth()*.5/length));
+            if(off>bestOff||c.lineOfSight()&&!p.hasLineOfSight(e))continue;
+            best=e;bestOff=off;
         }
-        boolean select=fireSelect!=null&&fireSelect.isDown();
-        if(free&&select&&!selectDown)GungangNetwork.CHANNEL.sendToServer(new GungangNetwork.Action("staffMode","",""));
-        selectDown=select;
-    }
-    /** The marked ally: kept while the beam is held and they stay on screen, otherwise the mode's pick on screen. */
-    private static LivingEntity choose(Minecraft mc,LocalPlayer p,boolean beaming){
-        double range=dev.gungang.acoustics.server.ExtraGadgetConfig.moonStaff.beamRange();
-        if(beaming&&target!=null&&!target.isRemoved()&&onScreen(mc,p,target,range))return target;
-        var candidates=new ArrayList<LivingEntity>();
-        for(var e:p.level().getEntitiesOfClass(LivingEntity.class,p.getBoundingBox().inflate(range),e->MoonStaff.ally(p,e)))
-            if(onScreen(mc,p,e,range))candidates.add(e);
-        return MoonStaff.pick(p,candidates,MoonStaffItem.critical(p.getMainHandItem()));
-    }
-    /** An ally within range, inside the view (vertical field of view, and horizontal by the window's shape) and in sight. */
-    private static boolean onScreen(Minecraft mc,LocalPlayer p,LivingEntity e,double range){
-        if(!MoonStaff.ally(p,e)||e.level()!=p.level())return false;
-        var eye=p.getEyePosition();var to=e.getBoundingBox().getCenter().subtract(eye);
-        if(to.lengthSqr()>range*range)return false;
-        var forward=p.getViewVector(1);
-        var right=forward.cross(new Vec3(0,1,0));
-        if(right.lengthSqr()<1e-6)right=new Vec3(1,0,0);else right=right.normalize();
-        var up=right.cross(forward).normalize();
-        double z=to.dot(forward);if(z<=.1)return false;
-        double halfV=Math.toRadians(mc.options.fov().get()*.5),aspect=(double)mc.getWindow().getWidth()/Math.max(1,mc.getWindow().getHeight());
-        double tanV=Math.tan(halfV),tanH=tanV*aspect;
-        if(Math.abs(to.dot(up))/z>tanV||Math.abs(to.dot(right))/z>tanH)return false;
-        return p.hasLineOfSight(e);
+        return best;
     }
 
     @SubscribeEvent public static void render(RenderLevelStageEvent event){
